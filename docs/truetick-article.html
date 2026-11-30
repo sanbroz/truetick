@@ -1,0 +1,812 @@
+<title>TrueTick WiFi Clock Driver</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+/* Layout: magazine feature. Wide masthead band, one reading column with full-width figures and boxed panels. */
+:root{
+  --paper:#fbfaf6; --ink:#16181d; --mute:#5b6069; --rule:#d9d6cc; --panel:#f1efe7; --panel-ink:#1f232a;
+  --accent:#c0392b; --accent-ink:#ffffff; --band:#14213d; --band-ink:#f4f1e8; --hi:#e9a23b;
+  --head:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#121417; --ink:#e7e5df; --mute:#a2a7b0; --rule:#2d3138; --panel:#1b1e23; --panel-ink:#e7e5df;
+  --accent:#e0624f; --accent-ink:#141414; --band:#0b1222; --band-ink:#f1ede2; --hi:#f0b456; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#121417; --ink:#e7e5df; --mute:#a2a7b0; --rule:#2d3138; --panel:#1b1e23; --panel-ink:#e7e5df;
+  --accent:#e0624f; --accent-ink:#141414; --band:#0b1222; --band-ink:#f1ede2; --hi:#f0b456; color-scheme:dark}
+body{background:var(--paper);color:var(--ink);font:18px/1.62 var(--body)}
+.band{background:var(--band);color:var(--band-ink);margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 34px);padding-bottom:30px}
+.wrap{max-width:860px;margin:0 auto;padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+.kicker{font:600 13px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--hi)}
+h1{font:800 clamp(44px,9vw,92px)/.9 var(--head);margin:14px 0 6px;letter-spacing:-.01em;text-transform:uppercase;text-wrap:balance}
+h1 span{color:var(--hi)}
+.standfirst{font:600 clamp(19px,2.6vw,23px)/1.4 var(--body);max-width:62ch;margin:14px 0 0;color:var(--band-ink)}
+.byline{font:13px/1.4 var(--sans);color:#c9c4b6;margin-top:18px;letter-spacing:.02em}
+main{padding-block:34px 60px}
+h2{font:700 34px/1.05 var(--head);text-transform:uppercase;margin:48px 0 10px;color:var(--accent);letter-spacing:.01em;text-wrap:balance}
+h3{font:600 19px/1.3 var(--sans);margin:28px 0 6px}
+p{margin:0 0 14px;max-width:68ch}
+.lead::first-letter{float:left;font:800 88px/.8 var(--head);color:var(--accent);margin:8px 10px 0 0}
+code{font:15px var(--mono);background:var(--panel);padding:1px 5px;border-radius:3px}
+.panel{background:var(--panel);color:var(--panel-ink);border-top:6px solid var(--accent);padding:18px 22px;margin:26px 0}
+.panel h3{margin-top:0;font:700 26px/1.1 var(--head);text-transform:uppercase;color:var(--accent)}
+.panel ul{margin:6px 0 0;padding-left:20px;font:16px/1.5 var(--sans)}
+.panel li{margin:5px 0}
+.panel p{font:16px/1.55 var(--sans)}
+figure{margin:28px 0;padding:0}
+figure .fig{background:#ffffff;color:#16181d;border:1px solid var(--rule);padding:14px;overflow-x:auto}
+figcaption{font:italic 15px/1.45 var(--body);color:var(--mute);margin-top:8px;max-width:70ch}
+figcaption b{font-style:normal;font-family:var(--sans);font-weight:600;color:var(--ink)}
+.fig svg{display:block;width:100%;height:auto}
+svg.sch{min-width:1000px}
+.sch line,.sch rect,.sch polygon,.sch path,.sch circle{fill:none;stroke:#16181d;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.sch .f{fill:#16181d;stroke:none}
+.sch .u{stroke-width:2}
+.sch .bb{stroke:#cfcbbf;stroke-width:1}
+.sch .ob{stroke:#8a8f98;stroke-width:1;stroke-dasharray:6 5}
+.sch .nl{stroke:#c0392b;stroke-width:1.2}
+.sch text{fill:#16181d;stroke:none;font-family:var(--mono);font-size:12px}
+.sch .h{font-family:var(--sans);font-weight:600;font-size:13px}
+.sch .r{font-weight:600}
+.sch .n{fill:#c0392b;font-size:11px;font-weight:600}
+.sch .p{font-size:11px}
+.wave text{font-family:var(--mono);font-size:12px;fill:#16181d}
+.tbl{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font:15px/1.4 var(--sans);min-width:520px}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--rule)}
+th{font:600 12px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.parts{columns:2 260px;column-gap:28px;font:15px/1.5 var(--sans)}
+.parts h4{font:700 15px var(--sans);margin:12px 0 4px;break-after:avoid}
+.parts p{margin:0 0 3px;break-inside:avoid}
+.note{font:15px/1.5 var(--sans);color:var(--mute);border-left:3px solid var(--rule);padding-left:12px;margin:16px 0}
+ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
+.end{font:13px/1.5 var(--sans);color:var(--mute);border-top:1px solid var(--rule);margin-top:44px;padding-top:12px}
+.end b{color:var(--ink)}
+</style>
+
+<header class="band"><div class="wrap">
+  <div class="kicker">Project · Clocks</div>
+  <h1>TrueTick: the clock that <span>sets itself</span></h1>
+  <p class="standfirst">A cheap quartz wall clock drifts by a minute a month and has to come off the wall twice a year for daylight saving. Give it an ESP32 and your WiFi, and it never needs touching again, apart from a battery change. It even chimes the quarters if you like.</p>
+  <p class="byline">Design and firmware: Sanbroz · based on ESPCLOCK4 by Victor Chew · inspired by the GPS Analog Clock Driver (Silicon Chip, February 2017)</p>
+</div></header>
+
+<div class="wrap"><main>
+
+<p class="lead">Battery quartz clocks are everywhere because they're cheap, quiet and look good. Their weakness is the little crystal oscillator inside: a couple of seconds a day adds up to a minute or more each month, and twice a year somebody has to fetch a chair to change the hour. TrueTick replaces the clock's own circuit board with an ESP32 that fetches the exact time from the internet, drives the hands itself and corrects them so smoothly that you'll rarely see it happen.</p>
+<p>The idea isn't new. The 2017 GPS-synchronised clock driver did the same with a GPS module and a PIC. Most homes now have WiFi on every wall, though, and the ESP32 brings something the PIC never had: a tiny ultra-low-power co-processor that can drive the hands on its own while the main processor sleeps. That co-processor is what makes a WiFi clock practical on a battery.</p>
+
+<div class="panel">
+<h3>Features &amp; specifications</h3>
+<ul>
+<li>Drives most battery quartz movements with a stepped second hand</li>
+<li>Time from the internet (NTP) over WiFi, with automatic daylight saving for any IANA time zone</li>
+<li>Hands move forward at 4 steps per second to catch up, or stop and wait when ahead: never backwards</li>
+<li>Settings page on your phone at <code>http://truetick-xxxx.local/</code>, or any name you choose</li>
+<li>One button: press to open the settings page, hold 3 s before changing the battery</li>
+<li>Status shown by the hands: hold at :55 with no WiFi, :50 with no time server, park at 12:00 on a flat battery</li>
+<li>Optional Westminster or Whittington quarter chimes with hour strikes, and quiet hours</li>
+<li>Firmware updates from a GitHub release, automatic or on request</li>
+<li>Optional 32.768 kHz crystal for a stable timebase between syncs; optional GPS later</li>
+</ul>
+</div>
+
+<h2>How a quartz clock ticks</h2>
+<p>Inside the movement is a Lavet stepper motor: a coil wound on a soft-iron stator, and a small permanent-magnet rotor sitting in a gap in the stator. A short current pulse through the coil magnetises the stator and the rotor turns half a revolution to line up with it. The next pulse has to be the opposite polarity, or the rotor stays put. Gears turn those half-turns into the movement of the hands: one step per second for a stepped second hand.</p>
+<p>So all a driver needs to do is apply a short pulse across the coil once a second, swapping polarity each time. Leave out a pulse and the clock loses a second. Add extra ones quickly and it gains. That's all the control TrueTick needs to keep the hands in step with the right time.</p>
+
+<figure>
+<div class="fig">
+<svg class="wave" viewBox="0 0 860 220" role="img" aria-label="Coil drive waveform: a 31 ms pulse once per second, alternating polarity, each pulse made of 10 kHz PWM at 60% duty.">
+  <g fill="none" stroke="#16181d" stroke-width="1.5">
+    <line x1="60" y1="110" x2="820" y2="110" stroke="#9aa0a8" stroke-dasharray="4 4"/>
+    <polyline points="60,110 120,110 120,50 150,50 150,110 420,110 420,170 450,170 450,110 720,110 720,50 750,50 750,110 820,110"/>
+  </g>
+  <g stroke="#c0392b" stroke-width="1">
+    <line x1="124" y1="50" x2="124" y2="110"/><line x1="130" y1="50" x2="130" y2="110"/><line x1="136" y1="50" x2="136" y2="110"/><line x1="142" y1="50" x2="142" y2="110"/>
+    <line x1="424" y1="110" x2="424" y2="170"/><line x1="430" y1="110" x2="430" y2="170"/><line x1="436" y1="110" x2="436" y2="170"/><line x1="442" y1="110" x2="442" y2="170"/>
+  </g>
+  <text x="20" y="54">+3.3 V</text><text x="40" y="114">0</text><text x="20" y="174">−3.3 V</text>
+  <text x="135" y="38" text-anchor="middle">31 ms</text>
+  <text x="285" y="100" text-anchor="middle">1 s</text>
+  <line x1="150" y1="92" x2="420" y2="92" stroke="#16181d" stroke-width="1"/>
+  <text x="435" y="194" text-anchor="middle">next pulse: opposite polarity</text>
+  <text x="600" y="38">each pulse: 10 kHz PWM, 60% on</text>
+  <text x="120" y="214">GPIO25 high, GPIO27 low</text><text x="560" y="214">then GPIO25 low, GPIO27 high</text>
+</svg>
+</div>
+<figcaption><b>Fig.1:</b> the coil drive. Both ends of the coil go to ESP32 pins, so either can be pulled high. Each pulse is chopped at 10 kHz with 60% on-time, which looks to the coil like about 2 V: close to the 1.5 V cell the movement was designed for, without needing a second supply.</figcaption>
+</figure>
+
+<h2>The co-processor does the ticking</h2>
+<p>An ESP32 with WiFi running draws well over 100 mA, far too much to stay awake on a battery. But the chip also contains an Ultra Low Power (ULP) co-processor: a very simple CPU with its own instruction set that keeps running while the main processors are in deep sleep. TrueTick puts the whole timekeeping job on the ULP.</p>
+<p>The ULP wakes eight times a second. Once in every eight runs it delivers a tick pulse and advances two counters: where the hands point, and what the time really is. Every run it compares them. If the hands are behind, it switches to fast-forward and steps four times a second until they catch up. If they're ahead by less than about six hours, it simply stops them and lets real time catch up, so the hands never run backwards. While stopped it still counts real time, so nothing is lost.</p>
+<p>The ULP also reads the battery voltage once a second, watches the button and blinks the LED. Only when it needs something it can't do, it wakes the main processor: to fetch the time, play a chime, or open the settings page.</p>
+
+<h3>Keeping time between syncs</h3>
+<p>The ULP's wake-up timer runs from the chip's internal 150 kHz RC oscillator, which can be several percent out. TrueTick deals with this the way the GPS driver deals with its crystal: it measures the error. After each internet time check it compares how many seconds the ULP counted with how many really passed, and trims the timer. The first checks come every five minutes. As the timer settles they stretch out to 15 and 30 minutes, then hourly, and finally every two hours.</p>
+<p>Fitting a 32.768 kHz watch crystal to GPIO32 and GPIO33 improves this. The ESP32 can use it as its slow clock, accurate to about 20 parts per million, and TrueTick's <code>xtal</code> firmware build detects it and switches over. If the crystal isn't fitted or doesn't start, the clock carries on with the internal oscillator.</p>
+
+<h3>Getting the time</h3>
+<p>Time comes from NTP, the protocol your computer uses. TrueTick asks the server you choose and falls back to <code>time.google.com</code>, <code>time.cloudflare.com</code> and <code>pool.ntp.org</code>. Time zones are stored by name, such as <code>Europe/London</code> or <code>Australia/Sydney</code>, and converted to the daylight-saving rules for that zone. When the clocks change, the hands fast-forward an hour in spring and wait an hour in autumn.</p>
+
+<div class="panel">
+<h3>What the hands tell you</h3>
+<p>Borrowing an idea from the GPS clock, TrueTick uses the hands themselves to report trouble, so you can read it from across the room:</p>
+<ul>
+<li><b>Stopped at :55:</b> it hasn't reached your WiFi for about a day.</li>
+<li><b>Stopped at :50:</b> WiFi works but no time server answers.</li>
+<li><b>Stopped at 12:00:</b> the battery is flat. Fit a new one and the clock catches up by itself.</li>
+<li><b>Five quick steps at power-on:</b> self-test. <b>Two quick ticks after “Get the time”:</b> sync confirmed.</li>
+</ul>
+<p>Failed syncs are retried every five minutes, six times, then every 12 hours, so a router outage doesn't flatten the battery.</p>
+</div>
+
+<h2>Circuit description</h2>
+<p>The full circuit is shown in Fig.2. It's deliberately minimal: an ESP32-WROOM-32E module and a handful of passives. Blocks are joined by net labels: every label with the same name is the same wire.</p>
+
+<figure>
+<div class="fig">
+<svg class="sch" viewBox="0 0 1400 1070" role="img" aria-label="TrueTick minimum board schematic: ESP32-WROOM-32E powered from a LiFePO4 cell, with reset RC, battery divider on IO34, 32.768 kHz crystal on IO32 and IO33, clock coil on IO25 and IO27, CONFIG button on IO0, LED on IO2, programming header, an optional one-transistor chime amplifier on IO26, an optional switched GPS module, and an 18650 plus regulator alternative.">
+<rect x="640" y="70" width="200" height="560" class="u"/>
+<text x="740.0" y="56" text-anchor="middle" class="h">U1  ESP32-WROOM-32E</text>
+<line x1="600" y1="130" x2="640" y2="130"/>
+<text x="635" y="125" text-anchor="end" class="v">2</text>
+<text x="648" y="134" text-anchor="start" class="p">3V3</text>
+<polygon class="nl" points="600,130 594,122 556,122 556,138 594,138"/>
+<text x="589" y="134" text-anchor="end" class="n">+3V3</text>
+<line x1="600" y1="190" x2="640" y2="190"/>
+<text x="635" y="185" text-anchor="end" class="v">3</text>
+<text x="648" y="194" text-anchor="start" class="p">EN</text>
+<polygon class="nl" points="600,190 594,182 570,182 570,198 594,198"/>
+<text x="589" y="194" text-anchor="end" class="n">EN</text>
+<line x1="600" y1="250" x2="640" y2="250"/>
+<text x="635" y="245" text-anchor="end" class="v">6</text>
+<text x="648" y="254" text-anchor="start" class="p">IO34</text>
+<polygon class="nl" points="600,250 594,242 514,242 514,258 594,258"/>
+<text x="589" y="254" text-anchor="end" class="n">VBAT_SENSE</text>
+<line x1="600" y1="310" x2="640" y2="310"/>
+<text x="635" y="305" text-anchor="end" class="v">8</text>
+<text x="648" y="314" text-anchor="start" class="p">IO32</text>
+<polygon class="nl" points="600,310 594,302 542,302 542,318 594,318"/>
+<text x="589" y="314" text-anchor="end" class="n">XTAL_P</text>
+<line x1="600" y1="370" x2="640" y2="370"/>
+<text x="635" y="365" text-anchor="end" class="v">9</text>
+<text x="648" y="374" text-anchor="start" class="p">IO33</text>
+<polygon class="nl" points="600,370 594,362 542,362 542,378 594,378"/>
+<text x="589" y="374" text-anchor="end" class="n">XTAL_N</text>
+<line x1="840" y1="120" x2="880" y2="120"/>
+<text x="845" y="115" text-anchor="start" class="v">10</text>
+<text x="832" y="124" text-anchor="end" class="p">IO25</text>
+<polygon class="nl" points="880,120 886,112 938,112 938,128 886,128"/>
+<text x="891" y="124" text-anchor="start" class="n">COIL_A</text>
+<line x1="840" y1="160" x2="880" y2="160"/>
+<text x="845" y="155" text-anchor="start" class="v">12</text>
+<text x="832" y="164" text-anchor="end" class="p">IO27</text>
+<polygon class="nl" points="880,160 886,152 938,152 938,168 886,168"/>
+<text x="891" y="164" text-anchor="start" class="n">COIL_B</text>
+<line x1="840" y1="210" x2="880" y2="210"/>
+<text x="845" y="205" text-anchor="start" class="v">11</text>
+<text x="832" y="214" text-anchor="end" class="p">IO26</text>
+<polygon class="nl" points="880,210 886,202 931,202 931,218 886,218"/>
+<text x="891" y="214" text-anchor="start" class="n">CHIME</text>
+<line x1="840" y1="260" x2="880" y2="260"/>
+<text x="845" y="255" text-anchor="start" class="v">25</text>
+<text x="832" y="264" text-anchor="end" class="p">IO0</text>
+<polygon class="nl" points="880,260 886,252 938,252 938,268 886,268"/>
+<text x="891" y="264" text-anchor="start" class="n">CONFIG</text>
+<line x1="840" y1="300" x2="880" y2="300"/>
+<text x="845" y="295" text-anchor="start" class="v">24</text>
+<text x="832" y="304" text-anchor="end" class="p">IO2</text>
+<polygon class="nl" points="880,300 886,292 917,292 917,308 886,308"/>
+<text x="891" y="304" text-anchor="start" class="n">LED</text>
+<line x1="840" y1="350" x2="880" y2="350"/>
+<text x="845" y="345" text-anchor="start" class="v">35</text>
+<text x="832" y="354" text-anchor="end" class="p">TXD0</text>
+<polygon class="nl" points="880,350 886,342 924,342 924,358 886,358"/>
+<text x="891" y="354" text-anchor="start" class="n">TXD0</text>
+<line x1="840" y1="390" x2="880" y2="390"/>
+<text x="845" y="385" text-anchor="start" class="v">34</text>
+<text x="832" y="394" text-anchor="end" class="p">RXD0</text>
+<polygon class="nl" points="880,390 886,382 924,382 924,398 886,398"/>
+<text x="891" y="394" text-anchor="start" class="n">RXD0</text>
+<line x1="840" y1="440" x2="880" y2="440"/>
+<text x="845" y="435" text-anchor="start" class="v">16</text>
+<text x="832" y="444" text-anchor="end" class="p">IO13</text>
+<polygon class="nl" points="880,440 886,432 938,432 938,448 886,448"/>
+<text x="891" y="444" text-anchor="start" class="n">GPS_EN</text>
+<line x1="840" y1="480" x2="880" y2="480"/>
+<text x="845" y="475" text-anchor="start" class="v">27</text>
+<text x="832" y="484" text-anchor="end" class="p">IO16</text>
+<polygon class="nl" points="880,480 886,472 945,472 945,488 886,488"/>
+<text x="891" y="484" text-anchor="start" class="n">GPS_TXD</text>
+<line x1="840" y1="520" x2="880" y2="520"/>
+<text x="845" y="515" text-anchor="start" class="v">28</text>
+<text x="832" y="524" text-anchor="end" class="p">IO17</text>
+<polygon class="nl" points="880,520 886,512 945,512 945,528 886,528"/>
+<text x="891" y="524" text-anchor="start" class="n">GPS_RXD</text>
+<line x1="840" y1="560" x2="880" y2="560"/>
+<text x="845" y="555" text-anchor="start" class="v">7</text>
+<text x="832" y="564" text-anchor="end" class="p">IO35</text>
+<polygon class="nl" points="880,560 886,552 945,552 945,568 886,568"/>
+<text x="891" y="564" text-anchor="start" class="n">GPS_PPS</text>
+<line x1="700" y1="630" x2="700" y2="650"/>
+<text x="704" y="644" text-anchor="start" class="v">1</text>
+<line x1="740" y1="630" x2="740" y2="650"/>
+<text x="744" y="644" text-anchor="start" class="v">15</text>
+<line x1="780" y1="630" x2="780" y2="650"/>
+<text x="784" y="644" text-anchor="start" class="v">38</text>
+<line x1="700" y1="650" x2="780" y2="650"/>
+<circle cx="740" cy="650" r="3" class="f"/>
+<line x1="740" y1="650" x2="740" y2="658"/>
+<line x1="730" y1="658" x2="750" y2="658"/>
+<line x1="734" y1="662" x2="746" y2="662"/>
+<line x1="738" y1="666" x2="742" y2="666"/>
+<text x="740.0" y="620" text-anchor="middle" class="p">GND: 1, 15, 38, pad 39</text>
+<text x="740.0" y="520" text-anchor="middle" class="v">not connected:</text>
+<text x="740.0" y="536" text-anchor="middle" class="v">IO12, IO15</text>
+<rect x="20" y="20" width="490" height="190" rx="6" class="bb"/>
+<text x="32" y="40" text-anchor="start" class="h">Power: LiFePO4 cell straight to 3.3 V</text>
+<line x1="70" y1="90" x2="420" y2="90"/>
+<line x1="140" y1="90" x2="140" y2="80"/>
+<line x1="131" y1="80" x2="149" y2="80"/>
+<text x="140" y="75" text-anchor="middle" class="n">+3V3 = +VBAT</text>
+<line x1="70" y1="90" x2="70" y2="105"/>
+<line x1="56" y1="105" x2="84" y2="105"/>
+<line x1="63" y1="111" x2="77" y2="111"/>
+<line x1="56" y1="117" x2="84" y2="117"/>
+<line x1="63" y1="123" x2="77" y2="123"/>
+<line x1="70" y1="123" x2="70" y2="130"/>
+<text x="52" y="103" text-anchor="end" class="v">+</text>
+<text x="89" y="110" text-anchor="start" class="r">BT1</text>
+<text x="89" y="124" text-anchor="start" class="v">LiFePO4</text>
+<line x1="70" y1="130" x2="70" y2="138"/>
+<line x1="60" y1="138" x2="80" y2="138"/>
+<line x1="64" y1="142" x2="76" y2="142"/>
+<line x1="68" y1="146" x2="72" y2="146"/>
+<circle cx="230" cy="90" r="3" class="f"/>
+<line x1="230" y1="90" x2="230" y2="107"/>
+<line x1="219" y1="107" x2="241" y2="107"/>
+<path d="M219 117 Q230 110 241 117"/>
+<text x="216" y="105" text-anchor="end" class="v">+</text>
+<line x1="230" y1="113" x2="230" y2="130"/>
+<text x="245" y="108" text-anchor="start" class="r">C1</text>
+<text x="245" y="122" text-anchor="start" class="v">220 µF</text>
+<line x1="230" y1="130" x2="230" y2="138"/>
+<line x1="220" y1="138" x2="240" y2="138"/>
+<line x1="224" y1="142" x2="236" y2="142"/>
+<line x1="228" y1="146" x2="232" y2="146"/>
+<circle cx="320" cy="90" r="3" class="f"/>
+<line x1="320" y1="90" x2="320" y2="107"/>
+<line x1="309" y1="107" x2="331" y2="107"/>
+<line x1="309" y1="113" x2="331" y2="113"/>
+<line x1="320" y1="113" x2="320" y2="130"/>
+<text x="335" y="108" text-anchor="start" class="r">C2</text>
+<text x="335" y="122" text-anchor="start" class="v">10 µF</text>
+<line x1="320" y1="130" x2="320" y2="138"/>
+<line x1="310" y1="138" x2="330" y2="138"/>
+<line x1="314" y1="142" x2="326" y2="142"/>
+<line x1="318" y1="146" x2="322" y2="146"/>
+<circle cx="410" cy="90" r="3" class="f"/>
+<line x1="410" y1="90" x2="410" y2="107"/>
+<line x1="399" y1="107" x2="421" y2="107"/>
+<line x1="399" y1="113" x2="421" y2="113"/>
+<line x1="410" y1="113" x2="410" y2="130"/>
+<text x="425" y="108" text-anchor="start" class="r">C3</text>
+<text x="425" y="122" text-anchor="start" class="v">100 nF</text>
+<line x1="410" y1="130" x2="410" y2="138"/>
+<line x1="400" y1="138" x2="420" y2="138"/>
+<line x1="404" y1="142" x2="416" y2="142"/>
+<line x1="408" y1="146" x2="412" y2="146"/>
+<text x="36" y="196" text-anchor="start" class="v">C2, C3 next to U1 pin 2</text>
+<rect x="20" y="230" width="220" height="200" rx="6" class="bb"/>
+<text x="32" y="250" text-anchor="start" class="h">Reset</text>
+<line x1="70" y1="280" x2="70" y2="270"/>
+<line x1="61" y1="270" x2="79" y2="270"/>
+<text x="70" y="265" text-anchor="middle" class="n">+3V3</text>
+<line x1="70" y1="280" x2="70" y2="295"/>
+<rect x="64" y="295" width="12" height="30"/>
+<line x1="70" y1="325" x2="70" y2="340"/>
+<text x="81" y="308" text-anchor="start" class="r">R1</text>
+<text x="81" y="322" text-anchor="start" class="v">10 kΩ</text>
+<circle cx="70" cy="340" r="3" class="f"/>
+<line x1="70" y1="340" x2="130" y2="340"/>
+<polygon class="nl" points="130,340 136,332 160,332 160,348 136,348"/>
+<text x="141" y="344" text-anchor="start" class="n">EN</text>
+<line x1="70" y1="340" x2="70" y2="357"/>
+<line x1="59" y1="357" x2="81" y2="357"/>
+<line x1="59" y1="363" x2="81" y2="363"/>
+<line x1="70" y1="363" x2="70" y2="380"/>
+<text x="85" y="358" text-anchor="start" class="r">C4</text>
+<text x="85" y="372" text-anchor="start" class="v">1 µF</text>
+<line x1="70" y1="380" x2="70" y2="388"/>
+<line x1="60" y1="388" x2="80" y2="388"/>
+<line x1="64" y1="392" x2="76" y2="392"/>
+<line x1="68" y1="396" x2="72" y2="396"/>
+<rect x="260" y="230" width="250" height="200" rx="6" class="bb"/>
+<text x="272" y="250" text-anchor="start" class="h">Battery voltage</text>
+<line x1="300" y1="280" x2="300" y2="270"/>
+<line x1="291" y1="270" x2="309" y2="270"/>
+<text x="300" y="265" text-anchor="middle" class="n">+VBAT</text>
+<line x1="300" y1="280" x2="300" y2="295"/>
+<rect x="294" y="295" width="12" height="30"/>
+<line x1="300" y1="325" x2="300" y2="340"/>
+<text x="311" y="308" text-anchor="start" class="r">R2</text>
+<text x="311" y="322" text-anchor="start" class="v">1 MΩ</text>
+<circle cx="300" cy="340" r="3" class="f"/>
+<line x1="300" y1="340" x2="410" y2="340"/>
+<line x1="300" y1="340" x2="300" y2="355"/>
+<rect x="294" y="355" width="12" height="30"/>
+<line x1="300" y1="385" x2="300" y2="400"/>
+<text x="311" y="368" text-anchor="start" class="r">R3</text>
+<text x="311" y="382" text-anchor="start" class="v">1 MΩ</text>
+<line x1="300" y1="400" x2="300" y2="408"/>
+<line x1="290" y1="408" x2="310" y2="408"/>
+<line x1="294" y1="412" x2="306" y2="412"/>
+<line x1="298" y1="416" x2="302" y2="416"/>
+<circle cx="370" cy="340" r="3" class="f"/>
+<line x1="370" y1="340" x2="370" y2="357"/>
+<line x1="359" y1="357" x2="381" y2="357"/>
+<line x1="359" y1="363" x2="381" y2="363"/>
+<line x1="370" y1="363" x2="370" y2="380"/>
+<text x="385" y="358" text-anchor="start" class="r">C7</text>
+<text x="385" y="372" text-anchor="start" class="v">100 nF</text>
+<line x1="370" y1="380" x2="370" y2="388"/>
+<line x1="360" y1="388" x2="380" y2="388"/>
+<line x1="364" y1="392" x2="376" y2="392"/>
+<line x1="368" y1="396" x2="372" y2="396"/>
+<polygon class="nl" points="410,340 416,332 496,332 496,348 416,348"/>
+<text x="421" y="344" text-anchor="start" class="n">VBAT_SENSE</text>
+<rect x="20" y="450" width="490" height="180" rx="6" class="bb"/>
+<text x="32" y="470" text-anchor="start" class="h">32.768 kHz crystal (slow clock)</text>
+<polygon class="nl" points="150,520 144,512 92,512 92,528 144,528"/>
+<text x="139" y="524" text-anchor="end" class="n">XTAL_P</text>
+<line x1="150" y1="520" x2="210" y2="520"/>
+<circle cx="210" cy="520" r="3" class="f"/>
+<line x1="210" y1="520" x2="230" y2="520"/>
+<line x1="230" y1="510" x2="230" y2="530"/>
+<rect x="234" y="512" width="12" height="16"/>
+<line x1="250" y1="510" x2="250" y2="530"/>
+<line x1="250" y1="520" x2="270" y2="520"/>
+<text x="240" y="502" text-anchor="middle" class="r">Y1 32.768 kHz</text>
+<line x1="270" y1="520" x2="330" y2="520"/>
+<circle cx="330" cy="520" r="3" class="f"/>
+<polygon class="nl" points="330,520 336,512 388,512 388,528 336,528"/>
+<text x="341" y="524" text-anchor="start" class="n">XTAL_N</text>
+<line x1="210" y1="520" x2="210" y2="537"/>
+<line x1="199" y1="537" x2="221" y2="537"/>
+<line x1="199" y1="543" x2="221" y2="543"/>
+<line x1="210" y1="543" x2="210" y2="560"/>
+<text x="225" y="538" text-anchor="start" class="r">C5</text>
+<text x="225" y="552" text-anchor="start" class="v">18 pF</text>
+<line x1="210" y1="560" x2="210" y2="568"/>
+<line x1="200" y1="568" x2="220" y2="568"/>
+<line x1="204" y1="572" x2="216" y2="572"/>
+<line x1="208" y1="576" x2="212" y2="576"/>
+<line x1="330" y1="520" x2="330" y2="537"/>
+<line x1="319" y1="537" x2="341" y2="537"/>
+<line x1="319" y1="543" x2="341" y2="543"/>
+<line x1="330" y1="543" x2="330" y2="560"/>
+<text x="345" y="538" text-anchor="start" class="r">C6</text>
+<text x="345" y="552" text-anchor="start" class="v">18 pF</text>
+<line x1="330" y1="560" x2="330" y2="568"/>
+<line x1="320" y1="568" x2="340" y2="568"/>
+<line x1="324" y1="572" x2="336" y2="572"/>
+<line x1="328" y1="576" x2="332" y2="576"/>
+<text x="36" y="616" text-anchor="start" class="v">C5 = C6 ≈ 2 × (CL − 3 pF), for CL = 12.5 pF</text>
+<rect x="1010" y="20" width="370" height="120" rx="6" class="bb"/>
+<text x="1022" y="40" text-anchor="start" class="h">Clock movement</text>
+<line x1="1150" y1="74" x2="1190" y2="74"/>
+<polygon class="nl" points="1150,74 1144,66 1092,66 1092,82 1144,82"/>
+<text x="1139" y="78" text-anchor="end" class="n">COIL_A</text>
+<line x1="1150" y1="100" x2="1190" y2="100"/>
+<polygon class="nl" points="1150,100 1144,92 1092,92 1092,108 1144,108"/>
+<text x="1139" y="104" text-anchor="end" class="n">COIL_B</text>
+<rect x="1210" y="60" width="22" height="54"/>
+<line x1="1190" y1="74" x2="1210" y2="74"/>
+<text x="1221" y="78" text-anchor="middle" class="v">1</text>
+<text x="1238" y="78" text-anchor="start" class="v">coil</text>
+<line x1="1190" y1="100" x2="1210" y2="100"/>
+<text x="1221" y="104" text-anchor="middle" class="v">2</text>
+<text x="1238" y="104" text-anchor="start" class="v">coil</text>
+<text x="1221" y="52" text-anchor="middle" class="r">J1</text>
+<text x="1221" y="130" text-anchor="middle" class="v"></text>
+<rect x="1010" y="160" width="180" height="240" rx="6" class="bb"/>
+<text x="1022" y="180" text-anchor="start" class="h">CONFIG / BOOT</text>
+<line x1="1050" y1="210" x2="1050" y2="200"/>
+<line x1="1041" y1="200" x2="1059" y2="200"/>
+<text x="1050" y="195" text-anchor="middle" class="n">+3V3</text>
+<line x1="1050" y1="210" x2="1050" y2="225"/>
+<rect x="1044" y="225" width="12" height="30"/>
+<line x1="1050" y1="255" x2="1050" y2="270"/>
+<text x="1061" y="238" text-anchor="start" class="r">R4</text>
+<text x="1061" y="252" text-anchor="start" class="v">10 kΩ</text>
+<circle cx="1050" cy="270" r="3" class="f"/>
+<line x1="1050" y1="270" x2="1080" y2="270"/>
+<polygon class="nl" points="1080,270 1086,262 1138,262 1138,278 1086,278"/>
+<text x="1091" y="274" text-anchor="start" class="n">CONFIG</text>
+<line x1="1050" y1="270" x2="1050" y2="285"/>
+<circle cx="1050" cy="288" r="3"/>
+<circle cx="1050" cy="308" r="3"/>
+<line x1="1050" y1="311" x2="1050" y2="326"/>
+<line x1="1039" y1="284" x2="1039" y2="312"/>
+<line x1="1039" y1="298" x2="1028" y2="298"/>
+<line x1="1028" y1="292" x2="1028" y2="304"/>
+<text x="1060" y="296" text-anchor="start" class="r">SW1</text>
+<text x="1060" y="310" text-anchor="start" class="v">tactile</text>
+<line x1="1050" y1="326" x2="1050" y2="334"/>
+<line x1="1040" y1="334" x2="1060" y2="334"/>
+<line x1="1044" y1="338" x2="1056" y2="338"/>
+<line x1="1048" y1="342" x2="1052" y2="342"/>
+<text x="1026" y="372" text-anchor="start" class="v">press: settings</text>
+<text x="1026" y="388" text-anchor="start" class="v">hold 3 s: battery change</text>
+<rect x="1210" y="160" width="170" height="240" rx="6" class="bb"/>
+<text x="1222" y="180" text-anchor="start" class="h">Status LED</text>
+<polygon class="nl" points="1260,220 1266,212 1297,212 1297,228 1266,228"/>
+<text x="1271" y="224" text-anchor="start" class="n">LED</text>
+<line x1="1260" y1="220" x2="1260" y2="240"/>
+<line x1="1260" y1="240" x2="1260" y2="255"/>
+<rect x="1254" y="255" width="12" height="30"/>
+<line x1="1260" y1="285" x2="1260" y2="300"/>
+<text x="1271" y="268" text-anchor="start" class="r">R5</text>
+<text x="1271" y="282" text-anchor="start" class="v">1 kΩ</text>
+<line x1="1260" y1="300" x2="1260" y2="315"/>
+<polygon points="1251,315 1269,315 1260,331"/>
+<line x1="1251" y1="331" x2="1269" y2="331"/>
+<line x1="1260" y1="331" x2="1260" y2="350"/>
+<line x1="1272" y1="316" x2="1281" y2="308"/>
+<polygon class="f" points="1283,306 1276,308 1280,312"/>
+<line x1="1272" y1="325" x2="1281" y2="317"/>
+<polygon class="f" points="1283,315 1276,317 1280,321"/>
+<text x="1288" y="326" text-anchor="start" class="r">D1</text>
+<text x="1288" y="340" text-anchor="start" class="v">LED</text>
+<line x1="1260" y1="350" x2="1260" y2="358"/>
+<line x1="1250" y1="358" x2="1270" y2="358"/>
+<line x1="1254" y1="362" x2="1266" y2="362"/>
+<line x1="1258" y1="366" x2="1262" y2="366"/>
+<rect x="1010" y="420" width="370" height="210" rx="6" class="bb"/>
+<text x="1022" y="440" text-anchor="start" class="h">Programming (first flash)</text>
+<line x1="1150" y1="470" x2="1190" y2="470"/>
+<polygon class="nl" points="1150,470 1144,462 1106,462 1106,478 1144,478"/>
+<text x="1139" y="474" text-anchor="end" class="n">+3V3</text>
+<line x1="1150" y1="496" x2="1190" y2="496"/>
+<polygon class="nl" points="1150,496 1144,488 1113,488 1113,504 1144,504"/>
+<text x="1139" y="500" text-anchor="end" class="n">GND</text>
+<line x1="1150" y1="522" x2="1190" y2="522"/>
+<polygon class="nl" points="1150,522 1144,514 1106,514 1106,530 1144,530"/>
+<text x="1139" y="526" text-anchor="end" class="n">TXD0</text>
+<line x1="1150" y1="548" x2="1190" y2="548"/>
+<polygon class="nl" points="1150,548 1144,540 1106,540 1106,556 1144,556"/>
+<text x="1139" y="552" text-anchor="end" class="n">RXD0</text>
+<line x1="1150" y1="574" x2="1190" y2="574"/>
+<polygon class="nl" points="1150,574 1144,566 1120,566 1120,582 1144,582"/>
+<text x="1139" y="578" text-anchor="end" class="n">EN</text>
+<line x1="1150" y1="600" x2="1190" y2="600"/>
+<polygon class="nl" points="1150,600 1144,592 1092,592 1092,608 1144,608"/>
+<text x="1139" y="604" text-anchor="end" class="n">CONFIG</text>
+<rect x="1210" y="456" width="22" height="158"/>
+<line x1="1190" y1="470" x2="1210" y2="470"/>
+<text x="1221" y="474" text-anchor="middle" class="v">1</text>
+<text x="1238" y="474" text-anchor="start" class="v">3V3</text>
+<line x1="1190" y1="496" x2="1210" y2="496"/>
+<text x="1221" y="500" text-anchor="middle" class="v">2</text>
+<text x="1238" y="500" text-anchor="start" class="v">GND</text>
+<line x1="1190" y1="522" x2="1210" y2="522"/>
+<text x="1221" y="526" text-anchor="middle" class="v">3</text>
+<text x="1238" y="526" text-anchor="start" class="v">TX</text>
+<line x1="1190" y1="548" x2="1210" y2="548"/>
+<text x="1221" y="552" text-anchor="middle" class="v">4</text>
+<text x="1238" y="552" text-anchor="start" class="v">RX</text>
+<line x1="1190" y1="574" x2="1210" y2="574"/>
+<text x="1221" y="578" text-anchor="middle" class="v">5</text>
+<text x="1238" y="578" text-anchor="start" class="v">EN</text>
+<line x1="1190" y1="600" x2="1210" y2="600"/>
+<text x="1221" y="604" text-anchor="middle" class="v">6</text>
+<text x="1238" y="604" text-anchor="start" class="v">IO0</text>
+<text x="1221" y="448" text-anchor="middle" class="r">J2</text>
+<text x="1221" y="630" text-anchor="middle" class="v"></text>
+<rect x="20" y="660" width="480" height="390" rx="6" class="ob"/>
+<text x="32" y="680" text-anchor="start" class="h">Optional: chime amplifier on the DAC</text>
+<polygon class="nl" points="130,770 124,762 79,762 79,778 124,778"/>
+<text x="119" y="774" text-anchor="end" class="n">CHIME</text>
+<line x1="130" y1="770" x2="145" y2="770"/>
+<rect x="145" y="764" width="30" height="12"/>
+<line x1="175" y1="770" x2="190" y2="770"/>
+<text x="160" y="758" text-anchor="middle" class="r">R7 220 Ω</text>
+<line x1="190" y1="770" x2="250" y2="770"/>
+<circle cx="220" cy="770" r="3" class="f"/>
+<line x1="220" y1="770" x2="220" y2="785"/>
+<rect x="214" y="785" width="12" height="30"/>
+<line x1="220" y1="815" x2="220" y2="830"/>
+<text x="231" y="798" text-anchor="start" class="r">R8</text>
+<text x="231" y="812" text-anchor="start" class="v">100 kΩ</text>
+<line x1="220" y1="830" x2="220" y2="838"/>
+<line x1="210" y1="838" x2="230" y2="838"/>
+<line x1="214" y1="842" x2="226" y2="842"/>
+<line x1="218" y1="846" x2="222" y2="846"/>
+<line x1="250" y1="770" x2="264" y2="770"/>
+<line x1="264" y1="754" x2="264" y2="786"/>
+<line x1="264" y1="762" x2="280" y2="748"/>
+<line x1="280" y1="748" x2="280" y2="730"/>
+<line x1="264" y1="778" x2="280" y2="792"/>
+<line x1="280" y1="792" x2="280" y2="810"/>
+<polygon class="f" points="280,792 271,790 276,784"/>
+<text x="288" y="768" text-anchor="start" class="r">Q2</text>
+<text x="288" y="782" text-anchor="start" class="v">BC337-40</text>
+<line x1="280" y1="730" x2="280" y2="720"/>
+<line x1="271" y1="720" x2="289" y2="720"/>
+<text x="280" y="715" text-anchor="middle" class="n">+VBAT</text>
+<line x1="280" y1="810" x2="280" y2="822"/>
+<rect x="273" y="822" width="14" height="22"/>
+<polygon points="287,822 300,812 300,854 287,844"/>
+<line x1="280" y1="844" x2="280" y2="870"/>
+<text x="306" y="832" text-anchor="start" class="r">SP1</text>
+<text x="306" y="846" text-anchor="start" class="v">8 Ω, 0.5 W</text>
+<line x1="280" y1="870" x2="280" y2="878"/>
+<line x1="270" y1="878" x2="290" y2="878"/>
+<line x1="274" y1="882" x2="286" y2="882"/>
+<line x1="278" y1="886" x2="282" y2="886"/>
+<line x1="420" y1="770" x2="420" y2="760"/>
+<line x1="411" y1="760" x2="429" y2="760"/>
+<text x="420" y="755" text-anchor="middle" class="n">+VBAT</text>
+<line x1="420" y1="770" x2="420" y2="787"/>
+<line x1="409" y1="787" x2="431" y2="787"/>
+<path d="M409 797 Q420 790 431 797"/>
+<text x="406" y="785" text-anchor="end" class="v">+</text>
+<line x1="420" y1="793" x2="420" y2="810"/>
+<text x="435" y="788" text-anchor="start" class="r">C8</text>
+<text x="435" y="802" text-anchor="start" class="v">470 µF</text>
+<line x1="420" y1="810" x2="420" y2="818"/>
+<line x1="410" y1="818" x2="430" y2="818"/>
+<line x1="414" y1="822" x2="426" y2="822"/>
+<line x1="418" y1="826" x2="422" y2="826"/>
+<text x="36" y="940" text-anchor="start" class="v">Emitter follower: the speaker follows the DAC.</text>
+<text x="36" y="958" text-anchor="start" class="v">R8 keeps Q2 off in sleep. Firmware fades the DAC</text>
+<text x="36" y="976" text-anchor="start" class="v">bias in and out (no thump, 0 mA between chimes).</text>
+<text x="36" y="1000" text-anchor="start" class="v">Or a MAX98357A on IO18/19/21 instead (I2S).</text>
+<rect x="520" y="660" width="470" height="390" rx="6" class="ob"/>
+<text x="532" y="680" text-anchor="start" class="h">Optional: GPS module (fit later)</text>
+<line x1="620" y1="730" x2="620" y2="720"/>
+<line x1="611" y1="720" x2="629" y2="720"/>
+<text x="620" y="715" text-anchor="middle" class="n">+3V3</text>
+<line x1="620" y1="730" x2="620" y2="745"/>
+<rect x="614" y="745" width="12" height="30"/>
+<line x1="620" y1="775" x2="620" y2="790"/>
+<text x="631" y="758" text-anchor="start" class="r">R9</text>
+<text x="631" y="772" text-anchor="start" class="v">100 kΩ</text>
+<line x1="620" y1="790" x2="620" y2="810"/>
+<circle cx="620" cy="810" r="3" class="f"/>
+<polygon class="nl" points="610,810 604,802 552,802 552,818 604,818"/>
+<text x="599" y="814" text-anchor="end" class="n">GPS_EN</text>
+<line x1="610" y1="810" x2="650" y2="810"/>
+<line x1="650" y1="810" x2="660" y2="810"/>
+<line x1="660" y1="796" x2="660" y2="824"/>
+<line x1="665" y1="793" x2="665" y2="803"/>
+<line x1="665" y1="805" x2="665" y2="815"/>
+<line x1="665" y1="817" x2="665" y2="827"/>
+<line x1="665" y1="798" x2="680" y2="798"/>
+<line x1="680" y1="798" x2="680" y2="770"/>
+<line x1="665" y1="822" x2="680" y2="822"/>
+<line x1="680" y1="822" x2="680" y2="850"/>
+<line x1="665" y1="810" x2="680" y2="810"/>
+<line x1="680" y1="810" x2="680" y2="798"/>
+<polygon class="f" points="675,810 669,806 669,814"/>
+<text x="688" y="808" text-anchor="start" class="r">Q3</text>
+<text x="688" y="822" text-anchor="start" class="v">DMG3415</text>
+<line x1="680" y1="770" x2="680" y2="760"/>
+<line x1="671" y1="760" x2="689" y2="760"/>
+<text x="680" y="755" text-anchor="middle" class="n">+3V3</text>
+<line x1="680" y1="850" x2="680" y2="880"/>
+<line x1="680" y1="880" x2="790" y2="880"/>
+<rect x="810" y="866" width="22" height="132"/>
+<line x1="790" y1="880" x2="810" y2="880"/>
+<text x="821" y="884" text-anchor="middle" class="v">1</text>
+<text x="838" y="884" text-anchor="start" class="v">VCC</text>
+<line x1="790" y1="906" x2="810" y2="906"/>
+<text x="821" y="910" text-anchor="middle" class="v">2</text>
+<text x="838" y="910" text-anchor="start" class="v">TX</text>
+<line x1="790" y1="932" x2="810" y2="932"/>
+<text x="821" y="936" text-anchor="middle" class="v">3</text>
+<text x="838" y="936" text-anchor="start" class="v">RX</text>
+<line x1="790" y1="958" x2="810" y2="958"/>
+<text x="821" y="962" text-anchor="middle" class="v">4</text>
+<text x="838" y="962" text-anchor="start" class="v">PPS</text>
+<line x1="790" y1="984" x2="810" y2="984"/>
+<text x="821" y="988" text-anchor="middle" class="v">5</text>
+<text x="838" y="988" text-anchor="start" class="v">GND</text>
+<text x="821" y="858" text-anchor="middle" class="r">J3</text>
+<text x="821" y="1014" text-anchor="middle" class="v"></text>
+<line x1="750" y1="906" x2="790" y2="906"/>
+<polygon class="nl" points="750,906 744,898 685,898 685,914 744,914"/>
+<text x="739" y="910" text-anchor="end" class="n">GPS_TXD</text>
+<line x1="750" y1="932" x2="790" y2="932"/>
+<polygon class="nl" points="750,932 744,924 685,924 685,940 744,940"/>
+<text x="739" y="936" text-anchor="end" class="n">GPS_RXD</text>
+<line x1="750" y1="958" x2="790" y2="958"/>
+<polygon class="nl" points="750,958 744,950 685,950 685,966 744,966"/>
+<text x="739" y="962" text-anchor="end" class="n">GPS_PPS</text>
+<line x1="770" y1="984" x2="790" y2="984"/>
+<line x1="770" y1="984" x2="770" y2="992"/>
+<line x1="760" y1="992" x2="780" y2="992"/>
+<line x1="764" y1="996" x2="776" y2="996"/>
+<line x1="768" y1="1000" x2="772" y2="1000"/>
+<text x="536" y="1032" text-anchor="start" class="v">IO13 low = GPS on. Held high in deep sleep.</text>
+<rect x="1010" y="660" width="370" height="390" rx="6" class="ob"/>
+<text x="1022" y="680" text-anchor="start" class="h">Alternative: 18650 Li-ion cell</text>
+<line x1="1050" y1="770" x2="1050" y2="785"/>
+<line x1="1036" y1="785" x2="1064" y2="785"/>
+<line x1="1043" y1="791" x2="1057" y2="791"/>
+<line x1="1036" y1="797" x2="1064" y2="797"/>
+<line x1="1043" y1="803" x2="1057" y2="803"/>
+<line x1="1050" y1="803" x2="1050" y2="810"/>
+<text x="1032" y="783" text-anchor="end" class="v">+</text>
+<text x="1069" y="790" text-anchor="start" class="r">BT1</text>
+<text x="1069" y="804" text-anchor="start" class="v">18650</text>
+<line x1="1050" y1="810" x2="1050" y2="818"/>
+<line x1="1040" y1="818" x2="1060" y2="818"/>
+<line x1="1044" y1="822" x2="1056" y2="822"/>
+<line x1="1048" y1="826" x2="1052" y2="826"/>
+<line x1="1050" y1="770" x2="1180" y2="770"/>
+<circle cx="1130" cy="770" r="3" class="f"/>
+<line x1="1130" y1="770" x2="1130" y2="787"/>
+<line x1="1119" y1="787" x2="1141" y2="787"/>
+<line x1="1119" y1="793" x2="1141" y2="793"/>
+<line x1="1130" y1="793" x2="1130" y2="810"/>
+<text x="1145" y="788" text-anchor="start" class="r">C9</text>
+<text x="1145" y="802" text-anchor="start" class="v">1 µF</text>
+<line x1="1130" y1="810" x2="1130" y2="818"/>
+<line x1="1120" y1="818" x2="1140" y2="818"/>
+<line x1="1124" y1="822" x2="1136" y2="822"/>
+<line x1="1128" y1="826" x2="1132" y2="826"/>
+<line x1="1050" y1="770" x2="1050" y2="760"/>
+<line x1="1041" y1="760" x2="1059" y2="760"/>
+<text x="1050" y="755" text-anchor="middle" class="n">+VBAT</text>
+<rect x="1180" y="750" width="80" height="50"/>
+<text x="1220" y="774" text-anchor="middle" class="r">U3</text>
+<text x="1220" y="744" text-anchor="middle" class="v">RT9080-33</text>
+<text x="1186" y="765" text-anchor="start" class="v">IN</text>
+<text x="1254" y="765" text-anchor="end" class="v">OUT</text>
+<line x1="1220" y1="800" x2="1220" y2="814"/>
+<line x1="1220" y1="814" x2="1220" y2="822"/>
+<line x1="1210" y1="822" x2="1230" y2="822"/>
+<line x1="1214" y1="826" x2="1226" y2="826"/>
+<line x1="1218" y1="830" x2="1222" y2="830"/>
+<line x1="1260" y1="770" x2="1350" y2="770"/>
+<circle cx="1300" cy="770" r="3" class="f"/>
+<line x1="1300" y1="770" x2="1300" y2="787"/>
+<line x1="1289" y1="787" x2="1311" y2="787"/>
+<line x1="1289" y1="793" x2="1311" y2="793"/>
+<line x1="1300" y1="793" x2="1300" y2="810"/>
+<text x="1315" y="788" text-anchor="start" class="r">C10</text>
+<text x="1315" y="802" text-anchor="start" class="v">1 µF</text>
+<line x1="1300" y1="810" x2="1300" y2="818"/>
+<line x1="1290" y1="818" x2="1310" y2="818"/>
+<line x1="1294" y1="822" x2="1306" y2="822"/>
+<line x1="1298" y1="826" x2="1302" y2="826"/>
+<line x1="1350" y1="770" x2="1350" y2="760"/>
+<line x1="1341" y1="760" x2="1359" y2="760"/>
+<text x="1350" y="755" text-anchor="middle" class="n">+3V3</text>
+<text x="1026" y="910" text-anchor="start" class="v">Replaces the LiFePO4 cell. R2 stays on</text>
+<text x="1026" y="928" text-anchor="start" class="v">+VBAT (the cell), not on +3V3.</text>
+<text x="1026" y="952" text-anchor="start" class="v">Use a protected cell.</text>
+<text x="1026" y="976" text-anchor="start" class="v">Build: -DSUPPLY_VLOW=3100</text>
+</svg>
+</div>
+<figcaption><b>Fig.2:</b> the complete circuit. The dashed blocks are optional: the one-transistor chime amplifier, a switched GPS module for walls without WiFi, and the regulator needed if you use a Li-ion 18650 instead of a LiFePO4 cell.</figcaption>
+</figure>
+
+<h3>Power</h3>
+<p>The ESP32 module runs from 3.0 V to 3.6 V. A lithium iron phosphate (LiFePO4) cell sits at 3.2–3.4 V for almost its whole discharge, so it connects straight to the 3.3 V rail with no regulator at all, and nothing wastes current regulating. C1 (220 µF) supplies the 300–400 mA bursts the WiFi radio draws when transmitting, while C2 and C3 decouple the module's supply pin.</p>
+<p>A standard Li-ion 18650 reaches 4.2 V when charged, too much for the ESP32, so it needs regulator U3. It has to be a low-dropout type with a tiny standby current that can still deliver the WiFi bursts. The RT9080-33 draws about 2 µA when idle and supplies 600 mA. Common regulators such as the AMS1117 waste milliamps all day and would flatten the cell in weeks.</p>
+
+<h3>Reset, button and LED</h3>
+<p>R1 and C4 delay the release of the EN (reset) pin, so the chip starts cleanly as the cell is inserted. The CONFIG button SW1 sits on GPIO0, which is also the pin that selects programming mode at reset, so one button serves both. The ULP watches it during deep sleep: a short press opens the settings page and a 3-second hold prepares for a battery change. The clock wakes the main processor when you let go of the button, not while it's held down, so GPIO0 is never low at restart.</p>
+<p>The status LED on GPIO2 is driven by the ULP too: a short flash each second means the time can't be fetched, a long flash means the hands are waiting, and a double flash means the settings page is open.</p>
+
+<h3>Battery monitor</h3>
+<p>R2 and R3 halve the cell voltage for the ADC on GPIO34, with C7 to steady the reading. With 1 MΩ resistors this costs under 2 µA. The ULP reads it once a second. Below a set voltage it lengthens the drive pulses by 24% so a tired battery still moves the hands, and a little lower it runs the hands on to 12:00:00 and stops there, so a fresh battery starts from a known position.</p>
+
+<h3>Driving the movement</h3>
+<p>The coil connects directly between GPIO25 and GPIO27. A quartz movement's coil draws only a few milliamps, well within the ESP32's pin ratings, so no transistors or driver IC are needed. The pins are RTC GPIOs, the ones the ULP can drive while the rest of the chip sleeps.</p>
+
+<h3>Chime amplifier (optional)</h3>
+<p>The chimes are synthesised: each bell is seven sine partials decaying at different rates, up to eight bells ringing at once, rendered at 22 kHz. They come out of the ESP32's built-in DAC on GPIO26. Q2 is wired as an emitter follower: the speaker voltage follows the DAC, and Q2 supplies the current the DAC can't. Between chimes the DAC is off and R8 holds Q2's base at 0 V, so the amplifier draws nothing. To avoid a thump, the firmware fades the DAC's mid-level bias in over 120 ms before the first bell and out again after the last. If you'd rather have it louder and more efficient, a MAX98357A I2S amplifier board works too.</p>
+<p>One catch turned up during testing. The ESP32's audio driver switches on <i>both</i> DAC outputs, and the second one is GPIO25, a coil pin. After the first chime the hands froze while the clock went on counting. The firmware now turns GPIO25's DAC off again and returns both coil pins to the ULP after every chime.</p>
+
+<h2>Firmware</h2>
+<p>The firmware is built with PlatformIO on the Arduino framework. The source, and ready-built binaries attached to each release, are at <code>github.com/sanbroz/truetick</code>. There are three release builds:</p>
+<div class="tbl"><table>
+<thead><tr><th>File</th><th>For</th></tr></thead>
+<tbody>
+<tr><td class="n">truetick-xtal.bin</td><td>The board in Fig.2: 32.768 kHz crystal, battery divider on GPIO34</td></tr>
+<tr><td class="n">truetick-std.bin</td><td>ESP32 dev boards with the divider on GPIO33 and no crystal</td></tr>
+<tr><td class="n">truetick-nodiv.bin</td><td>Dev boards with no battery divider (mains-powered or bench use)</td></tr>
+</tbody></table></div>
+<p>After the first flash over the programming pads, updates arrive over WiFi. The settings page can check GitHub and install a newer release, or install a <code>.bin</code> file you upload from your phone. With automatic updates on, the clock checks once a day after a successful time sync. Before restarting into new firmware it records exactly where the hands are, so it carries on without a hiccup.</p>
+
+<h2>Construction</h2>
+<h3>Modifying the clock movement</h3>
+<p>Ease the hands off their shafts, unclip the movement from the clock and open its case. You'll see a small circuit board with the crystal and a blob-covered chip, and the coil: a bobbin of very fine enamelled wire. Cut or unsolder the two coil leads from the board, and solder a short twin lead in their place. The coil wire is fragile, so anchor the new lead with a dab of glue before closing the case.</p>
+<p>Check the modification before going further: touch a 1.5 V cell across the two wires, then reverse it. Each touch should step the second hand by one second.</p>
+
+<h3>The board</h3>
+<p>Everything fits on a small board that can sit on the back of the clock. Fit the ESP32 module first, then the passives, the crystal (as close to GPIO32 and GPIO33 as possible, with short tracks), the button, the LED and the cell holder. Leave GPIO12 and GPIO15 unconnected: GPIO12 sets the flash voltage at reset and must stay low.</p>
+
+<h3>First power-up</h3>
+<ol class="steps">
+<li>Flash <code>truetick-xtal.bin</code> through the six programming pads with any USB-serial adaptor: hold CONFIG while pulsing EN to enter programming mode.</li>
+<li>Insert the cell. The LED stays on: the clock is offering a <b>TrueTick-…</b> WiFi network. Join it with your phone and pick your home WiFi.</li>
+<li>Open <code>http://truetick-xxxx.local/</code> (the name is shown on the setup page) and tap <b>Set the hands</b>. A four-step guide stops the clock, walks the second hand to 12, has you set the hour and minute with the knob on the back, and asks what time the hands show.</li>
+<li>Press <b>Start the clock</b>. The hands catch up by themselves.</li>
+</ol>
+
+<h3>Tuning the pulse</h3>
+<p>Movements differ, and a pulse that's too weak misses steps while one that's too strong wastes battery and ticks loudly. The settings page lets you adjust the pulse length and strength. As the GPS clock article stressed, test with the clock <i>hanging upright</i> and the supply turned down to its lowest working level. The second hand climbing from 6 to 12 against gravity is where a weak pulse fails. Shorten the pulse until it misses, then add a few milliseconds of margin.</p>
+
+<div class="panel">
+<h3>Several clocks in one house</h3>
+<p>Each clock picks its own network name from its chip ID, so two clocks never clash. Give each a friendly name on its settings page, such as <code>kitchen</code>, and it answers at <code>http://kitchen.local/</code>. Your router lists it by the same name.</p>
+</div>
+
+<h2>Battery life</h2>
+<p>The GPS clock article worked out its battery life from a table of currents and duty cycles. TrueTick's figures still have to be measured on the finished board, so the table below is an estimate to plan with, not a measurement.</p>
+<div class="tbl"><table>
+<thead><tr><th>Where the charge goes</th><th>Estimate</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Coil pulses</td><td class="n">0.1–0.25 mA</td><td>Depends on the movement and pulse tuning. The 2017 GPS clock measured 0.12 mA.</td></tr>
+<tr><td>WiFi time checks</td><td class="n">≈0.13 mAh each</td><td>Every 2 hours once tuned: about 1.6 mAh a day.</td></tr>
+<tr><td>ULP and deep sleep</td><td class="n">to be measured</td><td>The ULP's pulse timing keeps it busy about half of every run.</td></tr>
+<tr><td>Chimes (optional)</td><td class="n">≈0.7 mAh per hour chime</td><td>Quarters all night can use more than the clock itself. Use quiet hours.</td></tr>
+</tbody></table></div>
+
+<h2>Troubleshooting</h2>
+<div class="tbl"><table>
+<thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
+<tbody>
+<tr><td>Hands don't move, settings page says Running</td><td>Coil not connected or still wired to the old board. Test it with a 1.5 V cell.</td></tr>
+<tr><td>Hands miss steps, especially from 6 to 12</td><td>Pulse too weak: lengthen it on the Movement page.</td></tr>
+<tr><td>Fast-forward stutters</td><td>Choose 2 steps per second instead of 4.</td></tr>
+<tr><td>Hands stopped at :55 or :50</td><td>No WiFi, or no time server. They catch up once the time is back.</td></tr>
+<tr><td>Hands a second out</td><td>Use “It's 1 second fast/slow” on the settings page.</td></tr>
+<tr><td>Can't open the settings page</td><td>The clock is asleep. Press CONFIG once: the LED double-flashes while the page is open.</td></tr>
+</tbody></table></div>
+
+<h2>Parts list</h2>
+<div class="parts">
+<h4>Semiconductors</h4>
+<p>1 ESP32-WROOM-32E module, 4 MB (U1)</p>
+<p>1 high-efficiency 3 mm LED (D1)</p>
+<h4>Capacitors</h4>
+<p>1 220 µF 6.3 V low-ESR (C1)</p>
+<p>1 10 µF ceramic (C2)</p>
+<p>2 100 nF ceramic (C3, C7)</p>
+<p>1 1 µF ceramic (C4)</p>
+<p>2 18 pF C0G ceramic (C5, C6)*</p>
+<h4>Resistors</h4>
+<p>2 1 MΩ 1% (R2, R3)</p>
+<p>2 10 kΩ (R1, R4)</p>
+<p>1 1 kΩ (R5)</p>
+<h4>Miscellaneous</h4>
+<p>1 32.768 kHz crystal, 12.5 pF load (Y1)</p>
+<p>1 tactile pushbutton (SW1)</p>
+<p>1 LiFePO4 cell, 14500 or 18650 size, with holder (BT1)</p>
+<p>1 2-pin connector for the coil (J1)</p>
+<p>1 6-pad programming header (J2)</p>
+<p>1 battery quartz clock with a stepped second hand</p>
+<h4>Optional chime amplifier</h4>
+<p>1 BC337-40 NPN transistor (Q2)</p>
+<p>1 220 Ω, 1 100 kΩ (R7, R8)</p>
+<p>1 470 µF 6.3 V (C8)</p>
+<p>1 8 Ω 0.5 W speaker (SP1)</p>
+<h4>Optional 18650 version</h4>
+<p>1 RT9080-33 LDO regulator (U3), 2 1 µF ceramic (C9, C10), 1 protected 18650 cell</p>
+<p class="note">* C5 = C6 ≈ 2 × (crystal load capacitance − 3 pF)</p>
+</div>
+
+<p class="end"><b>Status.</b> TrueTick runs on an ESP32 development board on the bench. The minimum board in Fig.2 and the crystal timebase have not been built and tested yet, and the battery-life figures are estimates. Firmware, schematic and build notes: github.com/sanbroz/truetick.</p>
+
+</main></div>
