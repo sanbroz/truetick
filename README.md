@@ -1,4 +1,79 @@
-# ESPCLOCK4
+# TrueTick
+
+WiFi-synchronised analog wall clock driver for the ESP32: a battery-powered clock with no buttons to set, and a settings page on your phone.
+
+TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Victor Chew (Apache 2.0). It adds features in the style of Geoff Graham's Silicon Chip GPS clocks. The original ESPCLOCK4 documentation is kept further down.
+
+## Features
+
+- **Accurate time:** NTP with automatic fallback servers (time.google.com, time.cloudflare.com, pool.ntp.org). Timezone and daylight saving are set from the IANA name, e.g. `Asia/Kolkata`.
+- **Never runs backwards:** when the hands are ahead the clock stops and waits. When they're behind it fast-forwards, unless waiting is quicker. Every second of error is corrected.
+- **Settings page** at `http://truetick.local/`:
+  - set the hands (pause, move the second hand, ±1 s, enter the time they show)
+  - timezone and NTP server
+  - movement pulse tuning
+  - chimes, battery options, firmware updates
+- **Chimes:** Westminster or Whittington quarters with hour strikes. Plays through a MAX98357A I2S amp or a PAM8302 on the DAC, with quiet hours.
+- **Status shown with the hands:**
+  - hands stop at **:55** after a long WiFi outage
+  - hands stop at **:50** when WiFi works but no time server answers
+  - hands park at **12:00:00** on a flat battery
+  - five-tick self-test at power-on
+  - two quick ticks to confirm a manual sync
+- **LED codes:** short flash = sync failing; long flash = waiting for the time to catch up; fast blink = connecting; steady = setup portal.
+- **Low-battery pulse boost:** longer pulses when the supply drops.
+- **Firmware updates:** upload a `.bin` on the settings page, or install the latest GitHub release. Optionally the clock checks once a day by itself.
+- **Battery friendly:** the ULP co-processor drives the hands while the main CPU sleeps.
+
+## Wiring (WeMos D1 Mini32)
+
+| Function | GPIO |
+|---|---|
+| Clock coil | 25 and 27 |
+| Button (to GND) | 4 |
+| Battery voltage divider (1:2) | 33 |
+| Status LED | 2 (on board) |
+| MAX98357A I2S amp: BCLK / LRC / DIN | 18 / 19 / 21 |
+| PAM8302 amp input (DAC) | 26 |
+
+## Getting to the settings page
+
+The clock sleeps most of the time with WiFi off. The settings page at `http://truetick.local/` (or the clock's IP) is available:
+
+- **for 5 minutes after power-on.** If the saved WiFi can't be reached, the **TrueTick-xxxx** setup hotspot opens for 3 minutes instead.
+- **after a short press of the button.** The clock pauses and the page stays up for 5 minutes, longer while you use it. Press again, or use Resume on the page, to restart. It then catches up by itself.
+- **to start from scratch:** hold the button for about 10 seconds for a factory reset. This opens the setup hotspot until WiFi is configured.
+
+## Builds
+
+| PlatformIO env | Use | Release asset |
+|---|---|---|
+| `espclock4` | Battery build with the GPIO33 voltage divider fitted | `truetick-std.bin` |
+| `espclock4-nodiv` | Battery build for boards without the divider | `truetick-nodiv.bin` |
+| `espclock4-debug` | Always awake, serial debug, settings page always on | none |
+| `espclock4-sleeptest` | Sleeps like a release build, with debug output | none |
+
+Set your repository in `platformio.ini` (`GITHUB_REPO`) or on the settings page under **Firmware**.
+
+## Releasing firmware
+
+```powershell
+.\release.ps1 4.2.0
+```
+
+This builds `release\truetick-std.bin` and `release\truetick-nodiv.bin` stamped with version 4.2.0.
+
+1. Create a GitHub release tagged `v4.2.0`.
+2. Attach both files.
+
+Clocks with **Update automatically** on install it within a day, after their next successful sync. Others can use **Firmware → Check for updates**. Before restarting into new firmware, the clock records the hand position.
+
+The update download uses HTTPS, but the server certificate is not verified (this framework build has no CA bundle), so updates trust your network.
+
+---
+
+# Original ESPCLOCK4 documentation
+
 Internet-enabled Analog Clock using ESP32.
 
 ### Description

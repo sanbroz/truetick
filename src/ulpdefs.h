@@ -30,7 +30,12 @@
 esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn_t* program, size_t* psize);
 
 // Constants
-#include "clock38cm.h"
+// Clock movement profile: build with -DCLOCK_25CM for the 25cm clock, otherwise the 38cm profile is used
+#ifdef CLOCK_25CM
+  #include "clock25cm.h"
+#else
+  #include "clock38cm.h"
+#endif
 #define ULP_PROG_START          200                               // ULP code starts here; region before this reserved for variables and stack
 #define ULP_CALL_PER_SEC        8                                 // Number of times ULP is called per sec
 #define TICKPIN1_GPIO           GPIO_NUM_25 
@@ -41,7 +46,9 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #define RESETBTN_PIN            RTCIO_GPIO4_CHANNEL
 #define VDD_CHANNEL             ADC1_GPIO33_CHANNEL               // Maps to GPIO33
 #define SUPPLY_VHIGH            (SUPPLY_VLOW + 200)               // By default 0.2v higher than SUPPLY_VLOW
-#define TOLERANCE_SS            30                                // If diff(clock time, network time) < tolerance (secs), skip ffwd/reverse (1-59)
+#define TOLERANCE_SS            1                                 // Default: if diff(clock time, network time) < tolerance (secs), skip ffwd/stop (1-59); runtime setting
+#define LEDPIN_GPIO             GPIO_NUM_2                        // Built-in LED (active high)
+#define LEDPIN                  RTCIO_GPIO2_CHANNEL
 #define MAX_PULSE_MS            60                                // Each pulse should take exactly this long to execute (msecs)
 #define NORM_TICK_FILLER_MS     (MAX_PULSE_MS-NORM_TICK_MS)       // Length to filler in msecs for rest of forward tick cycle
 #define FWD_TICK_FILLER_MS      (MAX_PULSE_MS-FWD_TICK_MS)        // Length to filler in msecs for rest of forward tick cycle
@@ -52,7 +59,7 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 enum {
   LBL_STRESS_TEST, LBL_CHECK_VDD, LBL_CHECK_RESETBTN, LBL_CHECK_PAUSE_CLOCK, LBL_DO_TICK_ACTION, LBL_COMPUTE_TICK_ACTION, LBL_CHECK_TUNE_ULP_TIMER, 
   LBL_FN_NORM_TICK, LBL_FN_FWD_TICK, LBL_FN_REV_TICKA, LBL_FN_REV_TICKB, LBL_FN_INC_CLOCK, LBL_FN_DEC_CLOCK, LBL_FN_CALC_TIME_DIFF, LBL_FN_IS_DIFF_LESS_THAN,
-  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE,
+  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT,
   LBL_NEXT = 100, LBL_MARKER = 2000, LBL_MARKER_NEXT = 1000,
 };
 
@@ -85,6 +92,17 @@ enum {
   VAR_DIFF_PACKED,        // Stores result from LBL_FN_TIME_DIFF in 16-bit HHHHMMMMMMSSSSSS packed format 
   VAR_UPDATE_PENDING,     // If >0, decrement every sec. When decremented to 0, wake main CPU with WAKE_UPDATE_NETTIME
   VAR_DEBUG,
+  VAR_CLK_ADJ,            // Mailbox from main CPU: 1 = clock time +1s, 2 = clock time -1s; ULP clears it when applied
+  VAR_JOG,                // If >0, ULP does fast-forward ticks (decrementing this) instead of anything else (hand alignment)
+  VAR_LED_FAIL,           // LED on-time in ULP calls (1 call = 125ms) per second while sync is failing; 0 = off
+  VAR_LED_CPU,            // 1 while the main CPU owns the LED (ULP leaves it alone)
+  VAR_ADC_VBOOST,         // Below this ADC value, use the longer (boosted) pulses; 0 = boost disabled
+  VAR_ADC_VPARK,          // Below this ADC value, finish at 12:00:00 and park; 0 = parking disabled
+  VAR_PARK,               // 0 = normal, 1 = park pending (stop at next 12:00:00), 2 = parked at 12:00:00
+  VAR_SYNC_FAILS,         // Consecutive failed network time syncs (main CPU)
+  VAR_CHIME_EN,           // 1 = wake the main CPU at every quarter hour (net time) to chime
+  VAR_FAULT_MM,           // Fault indication: hold the hands when they reach this minute (50/55); 0 = none
+  VAR_FAULT_HELD,         // 1 = hands held at the fault minute (no ticks; time keeps counting)
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
 };
@@ -96,6 +114,8 @@ enum {
   WAKE_UPDATE_NETTIME,
   WAKE_TUNE_ULP_TIMER,
   WAKE_DEBUG,
+  WAKE_PARKED,            // Hands parked at 12:00:00 on low battery; main CPU saves state
+  WAKE_CHIME,             // Quarter hour reached (net time): main CPU plays the chime
 };
 
 // Tick actions
@@ -104,6 +124,7 @@ enum {
   TICK_NORMAL,
   TICK_FWD,
   TICK_REV,
+  TICK_STOP,              // Clock ahead: hands stopped, waiting for network time to catch up
 };
 
 /**
@@ -520,3 +541,74 @@ enum {
     I_RSHI(reg2, reg2, 3), \
     I_LSHR(reg1, reg1, reg2)
 
+
+/////////////////////////////////////////////////////////////////////////////////
+// Runtime parameters
+//
+// The ULP program uses placeholder immediates PS(id) for values that come from the
+// settings page. After loading, the main CPU finds each placeholder (in MOVI/ANDI/SUBI
+// immediates, DELAY cycles and relative-branch compare values) and writes the real value.
+/////////////////////////////////////////////////////////////////////////////////
+enum {
+  ID_NORM_ON, ID_NORM_OFF, ID_NORM_MS, ID_NORM_MS_B, ID_NORM_FILL, ID_NORM_FILL_B,
+  ID_FWD_ON, ID_FWD_OFF, ID_FWD_MS, ID_FWD_MS_B, ID_FWD_FILL, ID_FWD_FILL_B,
+  ID_FWD_MASK, ID_DIFF_THR, ID_TOL, ID_TOL_HI, ID_TOL_HI_N, ID_ALLOW_REV,
+  ID_COUNT
+};
+#define PS_BASE                 0xFF00
+#define PS(id)                  (PS_BASE + (id))
+
+/**
+ * Helper for X_PULSE_LOAD()
+ */
+#define __X_PULSE_LOAD(id, id_boost, marker) \
+    I_MOVI(R0, PS(id)), \
+    X_RTC_BGEV(marker, VAR_ADC_VDD, VAR_ADC_VBOOST), \
+    I_MOVI(R0, PS(id_boost)), \
+  M_LABEL(marker)
+
+/**
+ * R0 = runtime parameter id, or id_boost when supply voltage is below the boost threshold.
+ * Uses R1 - R3 for comparison.
+ */
+#define X_PULSE_LOAD(id, id_boost) \
+    __X_PULSE_LOAD(id, id_boost, LBL_MARKER+__LINE__)
+
+/**
+ * Helper for X_TICKR()
+ */
+#define __X_TICKR(tickpin, id_on, id_off, marker) \
+  M_LABEL(marker), \
+    I_STAGE_RST(), \
+  M_LABEL(marker+LBL_MARKER_NEXT), \
+    X_GPIO_SET(tickpin, 1), \
+    I_DELAY(PS(id_on)), \
+    X_GPIO_SET(tickpin, 0), \
+    I_DELAY(PS(id_off)), \
+    I_STAGE_INC(1), \
+    M_BSLT(marker+LBL_MARKER_NEXT, 10), \
+    I_SUBI(R0, R0, 1), \
+    M_BGE(marker, 1)
+
+/**
+ * PWM tick pulse lasting R0 msecs (R0 must be >= 1); on/off times are runtime parameters (100us period).
+ */
+#define X_TICKR(tickpin, id_on, id_off) \
+    __X_TICKR(tickpin, id_on, id_off, LBL_MARKER+__LINE__)
+
+/**
+ * Helper for X_DELAY_R0()
+ */
+#define __X_DELAY_R0(marker) \
+  M_LABEL(marker), \
+    M_BL(marker+LBL_MARKER_NEXT, 1), \
+    I_DELAY(8000), \
+    I_SUBI(R0, R0, 1), \
+    M_BX(marker), \
+  M_LABEL(marker+LBL_MARKER_NEXT)
+
+/**
+ * Delay for R0 msecs (R0 may be 0).
+ */
+#define X_DELAY_R0() \
+    __X_DELAY_R0(LBL_MARKER+__LINE__)

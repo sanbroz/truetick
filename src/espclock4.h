@@ -27,7 +27,9 @@
 #include <WiFiClient.h>
 #include <ESPAsyncWebServer.h>
 #include <ESPAsyncWiFiManager.h>
-#include <HTTPClient.h>
+#include <time.h>
+#include <WiFiUdp.h>
+#include <sys/time.h>
 #include <EEPROM.h>
 
 // Uncomment to perform stress test of fastforward/reverse clock movement
@@ -42,7 +44,7 @@
 #include "debug.h"
 
 // Default values
-#define DEFAULT_SCRIPT_URL      "http://espclock.randseq.org/now.php?tz=[tz]"
+#define DEFAULT_NTP_SERVER      "pool.ntp.org"
 #define CONFIG_FILE             "/espclock.ini"
 #define FILESYS                 LittleFS
 
@@ -61,3 +63,4 @@ int TUNE_INTERVALS[] = { 5*60, 15*60, 30*60, 60*60, 2*60*60 };
 
 // ULP program
 #include "ulpcode.h"
+#include "tzdb.h"

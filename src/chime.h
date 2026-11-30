@@ -1,0 +1,190 @@
+/*
+ * chime.h
+ *
+ * Westminster and Whittington quarter chimes with hour strikes, synthesised as bell tones.
+ *
+ * Output (chosen on the settings page):
+ *   - MAX98357A I2S amplifier: BCLK = GPIO18, LRC/WS = GPIO19, DIN = GPIO21
+ *   - PAM8302 (or similar) analog amplifier fed from the ESP32 DAC on GPIO26
+ *
+ * Included from espclock4.cpp. Playback blocks the main CPU (up to ~40s at the hour).
+ */
+
+#pragma once
+
+#include <driver/i2s.h>
+#include <driver/dac.h>
+
+#define CHIME_I2S_BCLK      18
+#define CHIME_I2S_LRC       19
+#define CHIME_I2S_DIN       21
+#define CHIME_RATE          22050
+#define CHIME_MAX_VOICES    8
+
+enum { CHIME_OUT_OFF, CHIME_OUT_I2S, CHIME_OUT_DAC };
+enum { CHIME_WESTMINSTER, CHIME_WHITTINGTON };
+
+// ---- Tunes -------------------------------------------------------------------------------
+// Westminster Quarters: bells 1..4 = B3, E4, F#4, G#4; hour bell E3 (as Big Ben)
+static const float WM_BELLS[] = { 246.94f, 329.63f, 369.99f, 415.30f };
+static const float WM_HOUR = 164.81f;
+static const uint8_t WM_CHANGES[5][4] = {
+  {4, 3, 2, 1}, {2, 4, 3, 1}, {2, 3, 4, 2}, {4, 2, 3, 1}, {1, 3, 4, 2},
+};
+// Changes played at :15, :30, :45, :00
+static const uint8_t WM_QUARTERS[4][4] = { {0}, {1, 2}, {3, 4, 0}, {1, 2, 3, 4} };
+static const uint8_t WM_COUNT[4] = { 1, 2, 3, 4 };
+
+// Whittington (Herschede domestic version): bells 1..8 = D4 E4 F#4 G4 A4 B4 C#5 D5; hour bell D3
+static const float WT_BELLS[] = { 293.66f, 329.63f, 369.99f, 392.00f, 440.00f, 493.88f, 554.37f, 587.33f };
+static const float WT_HOUR = 146.83f;
+static const uint8_t WT_CHANGES[5][8] = {
+  {8, 7, 6, 5, 4, 3, 2, 1}, {8, 2, 7, 3, 6, 4, 5, 1}, {8, 6, 4, 2, 7, 5, 3, 1},
+  {8, 7, 4, 3, 6, 5, 2, 1}, {2, 4, 6, 8, 5, 2, 3, 1},
+};
+static const uint8_t WT_QUARTERS[4][4] = { {0}, {1, 2}, {3, 4, 0}, {1, 2, 3, 4} };
+static const uint8_t WT_COUNT[4] = { 1, 2, 3, 4 };
+
+// ---- Bell synthesis ------------------------------------------------------------------------
+// Partials of a tuned church bell relative to the nominal note, with amplitudes and decay times
+static const float BELL_RATIO[] = { 0.5f, 1.0f, 1.2f, 1.5f, 2.0f, 2.5f, 3.0f };
+static const float BELL_AMP[]   = { 0.35f, 0.55f, 0.30f, 0.15f, 0.40f, 0.12f, 0.08f };
+static const float BELL_DECAY[] = { 4.0f, 2.5f, 1.6f, 1.2f, 1.4f, 0.6f, 0.4f };   // seconds to 1/e
+#define BELL_PARTIALS (sizeof(BELL_RATIO) / sizeof(BELL_RATIO[0]))
+
+#define SINE_BITS 10
+static int16_t sine_lut[1 << SINE_BITS];
+
+struct BellVoice {
+  bool active;
+  uint32_t phase[BELL_PARTIALS], step[BELL_PARTIALS];
+  float amp[BELL_PARTIALS], mul[BELL_PARTIALS];
+};
+static BellVoice voices[CHIME_MAX_VOICES];
+static int next_voice = 0;
+
+static void bell_strike(float freq, float gain) {
+  BellVoice& v = voices[next_voice];
+  next_voice = (next_voice + 1) % CHIME_MAX_VOICES;
+  for (size_t p = 0; p < BELL_PARTIALS; p++) {
+    v.phase[p] = 0;
+    v.step[p] = (uint32_t)(freq * BELL_RATIO[p] / CHIME_RATE * 4294967296.0);
+    v.amp[p] = BELL_AMP[p] * gain;
+    v.mul[p] = expf(-1.0f / (BELL_DECAY[p] * CHIME_RATE));
+  }
+  v.active = true;
+}
+
+static int chime_out_mode = CHIME_OUT_OFF;
+
+static bool chime_audio_begin(int mode) {
+  if (sine_lut[1 << (SINE_BITS - 2)] == 0) {
+    for (int i = 0; i < (1 << SINE_BITS); i++) sine_lut[i] = (int16_t)(32767 * sinf(2 * PI * i / (1 << SINE_BITS)));
+  }
+  memset(voices, 0, sizeof(voices));
+  i2s_config_t cfg = {};
+  cfg.sample_rate = CHIME_RATE;
+  cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+  cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+  cfg.intr_alloc_flags = 0;
+  cfg.dma_buf_count = 6;
+  cfg.dma_buf_len = 256;
+  cfg.use_apll = false;
+  cfg.tx_desc_auto_clear = true;
+  if (mode == CHIME_OUT_I2S) {
+    cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
+    cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+    if (i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL) != ESP_OK) return false;
+    i2s_pin_config_t pins = {};
+    pins.bck_io_num = CHIME_I2S_BCLK;
+    pins.ws_io_num = CHIME_I2S_LRC;
+    pins.data_out_num = CHIME_I2S_DIN;
+    pins.data_in_num = I2S_PIN_NO_CHANGE;
+    i2s_set_pin(I2S_NUM_0, &pins);
+  } else if (mode == CHIME_OUT_DAC) {
+    cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX | I2S_MODE_DAC_BUILT_IN);
+    cfg.communication_format = I2S_COMM_FORMAT_STAND_MSB;
+    if (i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL) != ESP_OK) return false;
+    i2s_set_pin(I2S_NUM_0, NULL);
+    i2s_set_dac_mode(I2S_DAC_CHANNEL_LEFT_EN);   // GPIO26 only (GPIO25 is a clock tick pin)
+  } else {
+    return false;
+  }
+  chime_out_mode = mode;
+  return true;
+}
+
+static void chime_audio_end() {
+  i2s_zero_dma_buffer(I2S_NUM_0);
+  delay(50);
+  if (chime_out_mode == CHIME_OUT_DAC) i2s_set_dac_mode(I2S_DAC_CHANNEL_DISABLE);
+  i2s_driver_uninstall(I2S_NUM_0);
+  if (chime_out_mode == CHIME_OUT_DAC) dac_output_disable(DAC_CHANNEL_2);
+  chime_out_mode = CHIME_OUT_OFF;
+}
+
+// Render and output `seconds` of the current voices
+static void chime_render(float seconds, float volume) {
+  static int16_t buf[256 * 2];
+  int total = (int)(seconds * CHIME_RATE);
+  float master = 0.22f * volume;  // headroom for several overlapping bells
+  while (total > 0) {
+    int n = min(total, 256);
+    for (int i = 0; i < n; i++) {
+      float s = 0;
+      for (int k = 0; k < CHIME_MAX_VOICES; k++) {
+        BellVoice& v = voices[k];
+        if (!v.active) continue;
+        float vs = 0;
+        for (size_t p = 0; p < BELL_PARTIALS; p++) {
+          vs += v.amp[p] * sine_lut[v.phase[p] >> (32 - SINE_BITS)];
+          v.phase[p] += v.step[p];
+          v.amp[p] *= v.mul[p];
+        }
+        if (v.amp[0] < 0.0005f && v.amp[1] < 0.0005f) v.active = false;
+        s += vs;
+      }
+      int32_t out = (int32_t)(s * master);
+      out = constrain(out, -32767, 32767);
+      if (chime_out_mode == CHIME_OUT_DAC) out = (out + 32768) & 0xFF00;   // DAC: unsigned, upper 8 bits
+      buf[2 * i] = buf[2 * i + 1] = (int16_t)out;
+    }
+    size_t written;
+    i2s_write(I2S_NUM_0, buf, n * 2 * sizeof(int16_t), &written, portMAX_DELAY);
+    total -= n;
+  }
+}
+
+// Play a quarter chime. quarter: 1 = :15, 2 = :30, 3 = :45, 4 = hour (then `strikes` hour bells, 0 = none)
+bool chime_play(int mode, int tune, int quarter, int strikes, int volume_pct) {
+  if (quarter < 1 || quarter > 4) return false;
+  if (!chime_audio_begin(mode)) { debug("chime_play(): audio output %d failed to start", mode); return false; }
+  int old_mhz = getCpuFrequencyMhz();
+  setCpuFrequencyMhz(160);  // synthesis headroom
+  float vol = constrain(volume_pct, 0, 100) / 100.0f;
+  const float* bells = tune == CHIME_WHITTINGTON ? WT_BELLS : WM_BELLS;
+  int notes = tune == CHIME_WHITTINGTON ? 8 : 4;
+  float gap = tune == CHIME_WHITTINGTON ? 0.42f : 0.62f;   // seconds between notes
+  int changes = tune == CHIME_WHITTINGTON ? WT_COUNT[quarter - 1] : WM_COUNT[quarter - 1];
+  debug("chime_play(): tune=%d quarter=%d strikes=%d volume=%d%% out=%d", tune, quarter, strikes, volume_pct, mode);
+  for (int c = 0; c < changes; c++) {
+    int idx = tune == CHIME_WHITTINGTON ? WT_QUARTERS[quarter - 1][c] : WM_QUARTERS[quarter - 1][c];
+    for (int n = 0; n < notes; n++) {
+      int bell = (tune == CHIME_WHITTINGTON ? WT_CHANGES[idx][n] : WM_CHANGES[idx][n]) - 1;
+      bell_strike(bells[bell], 1.0f);
+      chime_render(n == notes - 1 ? gap * 1.6f : gap, vol);   // slight pause after each change
+    }
+  }
+  if (quarter == 4 && strikes > 0) {
+    chime_render(1.2f, vol);
+    float hour = tune == CHIME_WHITTINGTON ? WT_HOUR : WM_HOUR;
+    for (int i = 0; i < strikes; i++) {
+      bell_strike(hour, 1.3f);
+      chime_render(1.8f, vol);
+    }
+  }
+  chime_render(3.0f, vol);  // let the last bell ring out
+  chime_audio_end();
+  setCpuFrequencyMhz(old_mhz);
+  return true;
+}

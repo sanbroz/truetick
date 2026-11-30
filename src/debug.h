@@ -16,7 +16,10 @@
  * limitations under the License.
  */
 
-#ifdef DEBUG 
+#include <Syslog.h>
+char* getClockName();
+
+#ifdef DEBUG
 
   void init_debug() {
     Serial.begin(115200);
@@ -56,9 +59,6 @@
   void debug(const char *format, ...) {}
 
 #endif // DEBUG
-
-#include <Syslog.h>
-char* getClockName();
 
 void status(const char *format, ...) {
   WiFiUDP udpClient;

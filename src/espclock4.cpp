@@ -17,19 +17,69 @@
  */
 
 #include "espclock4.h"
+#include <rom/ets_sys.h>
+
+// Deep-sleep wake stub: runs from RTC fast memory before the ROM reads flash.
+// On this board the flash isn't ready at the ROM's first read after a deep-sleep wake
+// ("flash read err, 1000" -> watchdog reset -> wake cause lost, clock restarted from scratch).
+// Waiting here first fixes it: 3ms was measured to work, 20ms leaves margin.
+// Requires RTC fast memory to stay powered during deep sleep (see setup()).
+#ifndef WAKE_STUB_DELAY_US
+#define WAKE_STUB_DELAY_US 20000
+#endif
+void RTC_IRAM_ATTR esp_wake_deep_sleep(void) {
+  esp_default_wake_deep_sleep();
+  ets_update_cpu_frequency_rom(ets_get_detected_xtal_freq() / 1000000);
+  ets_delay_us(WAKE_STUB_DELAY_US);
+}
 
 // Ordinary variables - not persisted across deep sleep
 static bool shouldSaveConfig = false;
-static char param_tz[48] = "UTC", param_url[128] = DEFAULT_SCRIPT_URL;
-static char buf_timezone[48] = "", buf_clock_time[10] = "", buf_script_url[128] = DEFAULT_SCRIPT_URL;
+static char param_tz[48] = "UTC", param_url[128] = DEFAULT_NTP_SERVER;
+static char buf_timezone[48] = "", buf_clock_time[10] = "", buf_script_url[128] = DEFAULT_NTP_SERVER;
 static esp_sleep_wakeup_cause_t wake_cause;
+#ifndef GITHUB_REPO
+#define GITHUB_REPO ""
+#endif
+#define GITHUB_REPO_DEFAULT GITHUB_REPO
+
+// Movement / behaviour settings (settings page). Defaults come from the clock profile header.
+struct ClockParams {
+  int norm_ms   = NORM_TICK_MS;        // normal tick pulse length (ms)
+  int norm_duty = NORM_TICK_ON_US;     // normal tick PWM duty (% of 100us)
+  int fwd_ms    = FWD_TICK_MS;         // fast-forward pulse length (ms)
+  int fwd_duty  = FWD_TICK_ON_US;      // fast-forward PWM duty (%)
+  int fwd_rate  = 8 / (FWD_COUNT_MASK + 1); // fast-forward ticks per second: 2, 4 or 8
+  int tol       = TOLERANCE_SS;        // correct the hands when they are off by at least this many seconds (1-59)
+  bool allow_rev = false;              // false: when ahead, stop and wait (Silicon Chip style); true: run backwards
+  int boost_pct = 24;                  // low-battery pulse lengthening (%)
+  int boost_mv  = SUPPLY_VLOW + 200;   // supply voltage below which pulses are lengthened (mV); 0 = off
+  int park_mv   = SUPPLY_VLOW + 150;   // supply voltage below which the hands finish at 12:00:00 and stop (mV); 0 = off
+  // Chimes
+  int chime_out = 0;                   // 0 = off, 1 = MAX98357A I2S amp, 2 = DAC GPIO26 (PAM8302)
+  int chime_tune = 0;                  // 0 = Westminster, 1 = Whittington
+  int chime_vol = 60;                  // %
+  bool chime_quarters = true;          // chime every quarter (false: on the hour only)
+  bool chime_strike = true;            // strike the hours
+  int quiet_from = 22;                 // silent from this hour (0-23) ...
+  int quiet_to = 7;                    // ... until this hour; equal = never silent
+  // Status shown with the hands
+  int fault_hours = 24;                // hold hands at :55 (no WiFi) / :50 (no time server) after this long without a sync; 0 = off
+  bool sweep = true;                   // startup self-test: step the second hand 5 times at power-on
+  bool wiggle = true;                  // two quick ticks + pause after a successful manual sync
+  // Firmware updates
+  bool auto_update = true;             // check GitHub once a day after a successful sync and install newer releases
+};
+static char param_repo[64] = GITHUB_REPO_DEFAULT;   // GitHub "owner/repo" with the releases
+static long upd_checked = 0;                         // time of the last automatic update check (epoch)
+static ClockParams cparams;
 static AsyncWebServer server(80);
 static DNSServer dns;
 static AsyncWiFiManager wifimgr(&server, &dns);
 AsyncWiFiManagerParameter form_clockTime("clockTime", "Time on clock (12-hr HHMMSS)", buf_clock_time, sizeof(buf_clock_time)-1,
   "type=\"number\" autocomplete=\"off\"");
 AsyncWiFiManagerParameter form_timezone("timezone", "TZ database timezone code", buf_timezone, sizeof(buf_timezone)-1);
-AsyncWiFiManagerParameter form_scriptUrl("scriptUrl", "URL to ESPCLOCK script", buf_script_url, sizeof(buf_script_url)-1);
+AsyncWiFiManagerParameter form_scriptUrl("scriptUrl", "NTP server", buf_script_url, sizeof(buf_script_url)-1);
 
 #ifdef DEBUG 
   void debug_vars(const char* prefix) {
@@ -56,17 +106,9 @@ const char* jscript = QUOTE(
 );
 
 /*
- * PHP script can be hosted on your own server:
- *
- * <?php
- * if (isset($_REQUEST['tz'])) {
- *   $time = new DateTime();
- *   $time->setTimezone(new DateTimeZone($_REQUEST['tz']));
- *   print $time->format('h:i:s');
- * }
- * ?>
- *
- * Or you can use the version hosted at http://espclock.randseq.org/now.php
+ * Network time comes from NTP (default server: pool.ntp.org). The timezone is an IANA
+ * name (e.g. Asia/Kolkata), looked up in tzdb.h to get the POSIX rule that handles
+ * daylight saving. A raw POSIX TZ string (e.g. IST-5:30) is also accepted.
  *
  * List of timezones can be found here: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
  */
@@ -121,13 +163,39 @@ void init_gpio_pin(gpio_num_t pin, rtc_gpio_mode_t state, int level) {
   rtc_gpio_set_level(pin, level); 
 }
 
+// Built-in LED on GPIO2, driven as an RTC GPIO so the ULP can flash status codes during deep sleep
+void led_set(bool on) { rtc_gpio_set_level(LEDPIN_GPIO, on ? 1 : 0); }
+
+// Main CPU takes the LED over from the ULP (e.g. while connecting)
+static volatile int led_cpu_mode = 0;   // 0 = ULP owns LED, 1 = fast blink (searching), 2 = solid (setup portal)
+static TimerHandle_t led_timer = NULL;
+static void led_timer_cb(TimerHandle_t) {
+  static bool on = false;
+  if (led_cpu_mode == 1) { on = !on; led_set(on); }
+}
+void led_cpu(int mode) {
+  led_cpu_mode = mode;
+  _set(VAR_LED_CPU, mode ? 1 : 0);
+  if (led_timer == NULL) led_timer = xTimerCreate("led", pdMS_TO_TICKS(125), pdTRUE, NULL, led_timer_cb);
+  if (mode == 1) xTimerStart(led_timer, 0);
+  else xTimerStop(led_timer, 0);
+  led_set(mode == 2);
+}
+
+void led_flash(int count) {
+  for (int i = 0; i < count; i++) { led_set(true); delay(150); led_set(false); delay(250); }
+}
+
 void init_gpio() {
+#ifndef KEEP_ROM_LOG
   esp_deep_sleep_disable_rom_logging(); // Suppress boot messages
+#endif
   rtc_gpio_isolate(GPIO_NUM_12); // Reduce current drain through pullups/pulldowns
   rtc_gpio_isolate(GPIO_NUM_15);
   init_gpio_pin(TICKPIN1_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   init_gpio_pin(RESETBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_OUTPUT, HIGH);
+  init_gpio_pin(LEDPIN_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
 }
 
 void init_adc() {
@@ -136,10 +204,102 @@ void init_adc() {
   int sum = 0;
   for (int i=0; i<8; i++) sum += adc1_get_raw(VDD_CHANNEL);
   _set(VAR_ADC_VDD, sum/8);
+  debug("init_adc(): raw VDD adc (GPIO33) = %d", sum/8);
   adc1_ulp_enable(); // This has to be done _after_ using adc1_get_raw(], otherwise I_ADC() will block
 }
 
+// Supply voltage (mV, before the 1:2 divider) -> ADC reading; 0 if mv <= 0
+uint16_t supply_mv_to_adc(int mv) {
+  if (mv <= 0) return 0;
+  esp_adc_cal_characteristics_t adc_chars;
+  esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_11, ADC_WIDTH_BIT_12, 1100, &adc_chars);
+  for (uint16_t adc = 0; adc < 4096; adc++) {
+    if (esp_adc_cal_raw_to_voltage(adc, &adc_chars) * 2 >= (uint32_t)mv) return adc;
+  }
+  return 4095;
+}
+
+// Keep settings in safe ranges
+void clamp_params(ClockParams& c) {
+  c.norm_ms = constrain(c.norm_ms, 1, MAX_PULSE_MS - 1);
+  c.fwd_ms = constrain(c.fwd_ms, 1, MAX_PULSE_MS - 1);
+  c.norm_duty = constrain(c.norm_duty, 10, 95);
+  c.fwd_duty = constrain(c.fwd_duty, 10, 95);
+  if (c.fwd_rate != 2 && c.fwd_rate != 4 && c.fwd_rate != 8) c.fwd_rate = 4;
+  c.tol = constrain(c.tol, 1, 59);
+  c.boost_pct = constrain(c.boost_pct, 0, 50);
+  c.boost_mv = constrain(c.boost_mv, 0, 6000);
+  c.park_mv = constrain(c.park_mv, 0, 6000);
+  c.chime_out = constrain(c.chime_out, 0, 2);
+  c.chime_tune = constrain(c.chime_tune, 0, 1);
+  c.chime_vol = constrain(c.chime_vol, 0, 100);
+  c.quiet_from = constrain(c.quiet_from, 0, 23);
+  c.quiet_to = constrain(c.quiet_to, 0, 23);
+  if (c.fault_hours != 0 && c.fault_hours != 12 && c.fault_hours != 24 && c.fault_hours != 48) c.fault_hours = 24;
+}
+
+// Value for each ULP placeholder PS(id), given calibrated ULP cycles per ms
+static uint32_t ps_values[ID_COUNT];
+void compute_ps_values(uint32_t ulp_cycles_1ms) {
+  const ClockParams& c = cparams;
+  double cyc_us = ulp_cycles_1ms / 1000.0;
+  int norm_b = min(c.norm_ms * (100 + c.boost_pct) / 100, MAX_PULSE_MS - 1);
+  int fwd_b = min(c.fwd_ms * (100 + c.boost_pct) / 100, MAX_PULSE_MS - 1);
+  ps_values[ID_NORM_ON] = round(c.norm_duty * cyc_us);
+  ps_values[ID_NORM_OFF] = round((100 - c.norm_duty) * cyc_us);
+  ps_values[ID_NORM_MS] = c.norm_ms;
+  ps_values[ID_NORM_MS_B] = norm_b;
+  ps_values[ID_NORM_FILL] = MAX_PULSE_MS - c.norm_ms;
+  ps_values[ID_NORM_FILL_B] = MAX_PULSE_MS - norm_b;
+  ps_values[ID_FWD_ON] = round(c.fwd_duty * cyc_us);
+  ps_values[ID_FWD_OFF] = round((100 - c.fwd_duty) * cyc_us);
+  ps_values[ID_FWD_MS] = c.fwd_ms;
+  ps_values[ID_FWD_MS_B] = fwd_b;
+  ps_values[ID_FWD_FILL] = MAX_PULSE_MS - c.fwd_ms;
+  ps_values[ID_FWD_FILL_B] = MAX_PULSE_MS - fwd_b;
+  ps_values[ID_FWD_MASK] = 8 / c.fwd_rate - 1;
+  // Hands behind by >= threshold: catching up by fast-forward would take longer than the alternative.
+  // Stop-and-wait: forward takes diff/(rate-1), stopping takes (12h-diff)  => threshold = 12h*(rate-1)/rate
+  // Reverse: use the movement profile's threshold
+  uint32_t thr = c.allow_rev ? (DIFF_THRESHOLD_HH*3600 + DIFF_THRESHOLD_MM*60 + DIFF_THRESHOLD_SS)
+                             : 43200UL * (c.fwd_rate - 1) / c.fwd_rate;
+  ps_values[ID_DIFF_THR] = ((thr / 3600) << 12) | (((thr / 60) % 60) << 6) | (thr % 60);
+  ps_values[ID_TOL] = c.tol;
+  ps_values[ID_TOL_HI] = (11 << 12) | (59 << 6) | (61 - c.tol);
+  ps_values[ID_TOL_HI_N] = c.tol - 1;
+  ps_values[ID_ALLOW_REV] = c.allow_rev ? 1 : 0;
+}
+
+// Replace placeholders in the loaded ULP program. Returns false if any placeholder is missing.
+bool patch_ulp_placeholders(size_t size) {
+  int found[ID_COUNT] = {0};
+  for (size_t i = 0; i < size; i++) {
+    ulp_insn_t* insn = (ulp_insn_t*)&RTC_SLOW_MEM[ULP_PROG_START + i];
+    uint32_t v;
+    int kind;
+    if (insn->delay.opcode == OPCODE_DELAY) { v = insn->delay.cycles; kind = 0; }
+    else if (insn->alu_imm.opcode == OPCODE_ALU && insn->alu_imm.sub_opcode == SUB_OPCODE_ALU_IMM) { v = insn->alu_imm.imm; kind = 1; }
+    else if (insn->b.opcode == OPCODE_BRANCH && insn->b.sub_opcode == SUB_OPCODE_B) { v = insn->b.imm; kind = 2; }
+    else continue;
+    if (v < PS_BASE || v >= PS_BASE + ID_COUNT) continue;
+    int id = v - PS_BASE;
+    found[id]++;
+    if (kind == 0) insn->delay.cycles = ps_values[id];
+    else if (kind == 1) insn->alu_imm.imm = ps_values[id];
+    else insn->b.imm = ps_values[id];
+  }
+  bool ok = true;
+  for (int id = 0; id < ID_COUNT; id++) {
+    if (found[id] == 0) { debug("patch_ulp_placeholders(): placeholder %d not found", id); ok = false; }
+  }
+  return ok;
+}
+
 void load_and_run_ulp() {
+  clamp_params(cparams);
+  _set(VAR_ADC_VBOOST, supply_mv_to_adc(cparams.boost_mv));
+  _set(VAR_ADC_VPARK, supply_mv_to_adc(cparams.park_mv));
+  _set(VAR_CHIME_EN, cparams.chime_out != 0);
   ulp_set_wakeup_period(0, VAR_ULP_TIMER());
   size_t size = sizeof(ulp_code) / sizeof(ulp_insn_t);
   int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, ulp_code, &size);
@@ -150,6 +310,7 @@ void load_and_run_ulp() {
   debug("load_and_run_ulp: ULP code size=%d", size);
   // Calibrate 8M/256 clock against XTAL and patch up I_DELAY() instructions with recalibrated values
   uint32_t rtc_8md256_period;
+  rtc_clk_8m_enable(true, true); // 8MD256 calibration needs the 8M clock and its /256 divider on; not guaranteed after a warm reset
   while(true) {
     rtc_8md256_period = rtc_clk_cal(RTC_CAL_8MD256, 100);
     if (rtc_8md256_period > 0) break;
@@ -158,15 +319,39 @@ void load_and_run_ulp() {
   }
   uint32_t rtc_fast_freq_hz = 1000000ULL * (1 << RTC_CLK_CAL_FRACT) * 256 / rtc_8md256_period;
   uint32_t ulp_cycles_1ms = round((1.0/1000)/(1.0/rtc_fast_freq_hz));
+  // Scale fixed delays first (placeholders are skipped: their cycles are >= PS_BASE), then fill placeholders
   for (int i=0; i<size; i++) {
     int old_inst = RTC_SLOW_MEM[ULP_PROG_START+i];
     if ((old_inst & 0xffff0000) == 0x40000000) {
       int interval = old_inst & 0x0000ffff;
+      if (interval >= PS_BASE) continue;
       interval *= ulp_cycles_1ms / 8000.0;
-      RTC_SLOW_MEM[ULP_PROG_START+i] = 0x40000000 | interval; 
+      RTC_SLOW_MEM[ULP_PROG_START+i] = 0x40000000 | interval;
     }
   }
+  compute_ps_values(ulp_cycles_1ms);
+  if (!patch_ulp_placeholders(size)) fatal_error();
+  debug("load_and_run_ulp: norm=%dms/%d%%, fwd=%dms/%d%% @%d/s, tol=%ds, reverse=%d, boost=%d%% below %dmV, park below %dmV",
+    cparams.norm_ms, cparams.norm_duty, cparams.fwd_ms, cparams.fwd_duty, cparams.fwd_rate, cparams.tol, cparams.allow_rev,
+    cparams.boost_pct, cparams.boost_mv, cparams.park_mv);
   ulp_run(ULP_PROG_START);
+}
+
+// Reload the ULP program with new parameters while keeping clock state (RTC variables below ULP_PROG_START)
+void reload_ulp() {
+  CLEAR_PERI_REG_MASK(RTC_CNTL_STATE0_REG, RTC_CNTL_ULP_CP_SLP_TIMER_EN); // stop ULP wakeup timer
+  delay(300);                                                             // let any running ULP pass finish (max ~150ms)
+  rtc_gpio_set_level(TICKPIN1_GPIO, LOW);                                 // never leave the coil energised
+  rtc_gpio_set_level(TICKPIN2_GPIO, LOW);
+  load_and_run_ulp();
+}
+
+bool lookup_posix_tz(const char* name, char* out, size_t outlen);
+void apply_timezone() {
+  char posix_tz[64];
+  lookup_posix_tz(param_tz, posix_tz, sizeof(posix_tz));
+  setenv("TZ", posix_tz, 1);
+  tzset();
 }
 
 // Read config parameters from flash
@@ -182,10 +367,36 @@ void load_config(int whichvars = 0) {
   // debug("load_config(): json = %s", json.c_str());
   if (json.length() == 0) return;
   // Parse JSON
-  DynamicJsonDocument dict(512);
+  DynamicJsonDocument dict(1024);
   deserializeJson(dict, json);
+  if (dict.containsKey("norm_ms")) cparams.norm_ms = dict["norm_ms"];
+  if (dict.containsKey("norm_duty")) cparams.norm_duty = dict["norm_duty"];
+  if (dict.containsKey("fwd_ms")) cparams.fwd_ms = dict["fwd_ms"];
+  if (dict.containsKey("fwd_duty")) cparams.fwd_duty = dict["fwd_duty"];
+  if (dict.containsKey("fwd_rate")) cparams.fwd_rate = dict["fwd_rate"];
+  if (dict.containsKey("tol")) cparams.tol = dict["tol"];
+  if (dict.containsKey("allow_rev")) cparams.allow_rev = dict["allow_rev"];
+  if (dict.containsKey("boost_pct")) cparams.boost_pct = dict["boost_pct"];
+  if (dict.containsKey("boost_mv")) cparams.boost_mv = dict["boost_mv"];
+  if (dict.containsKey("park_mv")) cparams.park_mv = dict["park_mv"];
+  if (dict.containsKey("chime_out")) cparams.chime_out = dict["chime_out"];
+  if (dict.containsKey("chime_tune")) cparams.chime_tune = dict["chime_tune"];
+  if (dict.containsKey("chime_vol")) cparams.chime_vol = dict["chime_vol"];
+  if (dict.containsKey("chime_quarters")) cparams.chime_quarters = dict["chime_quarters"];
+  if (dict.containsKey("chime_strike")) cparams.chime_strike = dict["chime_strike"];
+  if (dict.containsKey("quiet_from")) cparams.quiet_from = dict["quiet_from"];
+  if (dict.containsKey("quiet_to")) cparams.quiet_to = dict["quiet_to"];
+  if (dict.containsKey("fault_hours")) cparams.fault_hours = dict["fault_hours"];
+  if (dict.containsKey("sweep")) cparams.sweep = dict["sweep"];
+  if (dict.containsKey("wiggle")) cparams.wiggle = dict["wiggle"];
+  if (dict.containsKey("auto_update")) cparams.auto_update = dict["auto_update"];
+  if (dict.containsKey("repo")) strlcpy(param_repo, dict["repo"] | "", sizeof(param_repo));
+  if (dict.containsKey("upd_checked")) upd_checked = dict["upd_checked"];
+  clamp_params(cparams);
   strncpy(param_tz, dict["tz"], sizeof(param_tz)-1);
   strncpy(param_url, dict["url"], sizeof(param_url)-1);
+  // Configs saved by older firmware hold an HTTP time-script URL; NTP replaced it
+  if (param_url[0] == 0 || strncmp(param_url, "http", 4) == 0) strlcpy(param_url, DEFAULT_NTP_SERVER, sizeof(param_url));
   if (whichvars != SKIP_RTC_VARS) {
     if (dict.containsKey("hh")) {
       _set(VAR_CLK_HH, dict["hh"]);  
@@ -214,11 +425,36 @@ void load_config(int whichvars = 0) {
   }
 //  debug("load_config(): ctime=%02d:%02d:%02d, ntime=%02d:%02d:%02d, tz=%s", 
 //    _get(VAR_CLK_HH), _get(VAR_CLK_MM), _get(VAR_CLK_SS), _get(VAR_NET_HH), _get(VAR_NET_MM), _get(VAR_NET_SS), param_tz);
+  apply_timezone(); // local time is valid straight after a deep-sleep wake, not only after a sync
 }
 
 // Write config parameters to flash
 void save_config() {
-  DynamicJsonDocument dict(512);
+  DynamicJsonDocument dict(1024);
+  dict["norm_ms"] = cparams.norm_ms;
+  dict["norm_duty"] = cparams.norm_duty;
+  dict["fwd_ms"] = cparams.fwd_ms;
+  dict["fwd_duty"] = cparams.fwd_duty;
+  dict["fwd_rate"] = cparams.fwd_rate;
+  dict["tol"] = cparams.tol;
+  dict["allow_rev"] = cparams.allow_rev;
+  dict["boost_pct"] = cparams.boost_pct;
+  dict["boost_mv"] = cparams.boost_mv;
+  dict["park_mv"] = cparams.park_mv;
+  dict["chime_out"] = cparams.chime_out;
+  dict["chime_tune"] = cparams.chime_tune;
+  dict["chime_vol"] = cparams.chime_vol;
+  dict["chime_quarters"] = cparams.chime_quarters;
+  dict["chime_strike"] = cparams.chime_strike;
+  dict["quiet_from"] = cparams.quiet_from;
+  dict["quiet_to"] = cparams.quiet_to;
+  dict["fault_hours"] = cparams.fault_hours;
+  dict["sweep"] = cparams.sweep;
+  dict["wiggle"] = cparams.wiggle;
+  dict["auto_update"] = cparams.auto_update;
+  dict["repo"] = param_repo;
+  dict["upd_checked"] = upd_checked;
+  dict["parked"] = _get(VAR_PARK) == 2;
   dict["tz"] = param_tz;
   dict["url"] = param_url;
   dict["hh"] = _get(VAR_CLK_HH);
@@ -229,6 +465,7 @@ void save_config() {
   dict["ulp_timer"] = VAR_ULP_TIMER();
   File file = FILESYS.open(CONFIG_FILE, FILE_WRITE);
   if (!file) fatal_error();
+  if (dict.overflowed()) debug("save_config(): JSON document overflowed");
   serializeJson(dict, file);
   file.close();
   debug("save_config(): ctime=%02d:%02d:%02d, ntime=%02d:%02d:%02d, tz=%s", 
@@ -263,7 +500,7 @@ char* getClockName() {
   static char clockname[64];
   uint64_t chipid = ESP.getEfuseMac();
   uint16_t chip = (uint16_t)(chipid >> 32);
-  snprintf(clockname, sizeof(clockname), "ESPCLOCK4-%04X%08X", chip, (uint32_t)chipid);
+  snprintf(clockname, sizeof(clockname), "TrueTick-%04X%08X", chip, (uint32_t)chipid);
   return clockname;
 }
 
@@ -275,63 +512,175 @@ bool init_wifi(int timeout = 10) {
   wifimgr.addParameter(&form_timezone);
   wifimgr.addParameter(&form_scriptUrl);
 	
-  pinMode(LED_BUILTIN, OUTPUT);
-  digitalWrite(LED_BUILTIN, HIGH); // Note: built-in LED for ESP32 D1 Mini is active high
-
   bool success = false;
   if (FILESYS.exists(CONFIG_FILE)) {
+    led_cpu(1); // fast blink: searching for WiFi/time
 //    debug("wifimgr.autoConnect()");
     wifimgr.setConfigPortalTimeout(timeout);
     success = wifimgr.autoConnect(getClockName());
     debug("wifimgr.autoConnect(); success = %d", success);
   } else {
     debug("wifimgr.startConfigPortal()");
+    led_cpu(2); // solid: WiFi setup portal
     success = wifimgr.startConfigPortal(getClockName());
     parse_config();
     save_config();
     debug("wifimgr.startConfigPortal(); success = %d", success);
   }
   
-	digitalWrite(LED_BUILTIN, LOW);
+  led_cpu(0);
 
   if (!success) return false;
 
-  WiFi.setAutoReconnect(true);  
+  debug("init_wifi(): ssid=%s, ip=%s, gw=%s, rssi=%d dBm, mac=%s", WiFi.SSID().c_str(),
+    WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str(), WiFi.RSSI(), WiFi.macAddress().c_str());
+  WiFi.setAutoReconnect(true);
   WiFi.persistent(true);
 
   return true; 
 }
 
-bool get_nettime() {
-  String url = param_url;
-  String tz = param_tz;
-  tz.replace("/", "%2F");
-  url.replace("[tz]", tz);
-  WiFiClient wifi;
-  HTTPClient http;
-  http.begin(wifi, url.c_str());
-  int rc = http.GET();
-  if (rc == HTTP_CODE_OK) {
-    String payload = http.getString();
-    if (payload.length() >= 8) {
-      int hh = payload.substring(0, 2).toInt();
-      int mm = payload.substring(3, 5).toInt();
-      int ss = payload.substring(6, 8).toInt();
-      if (hh >= 12) hh -= 12;
-      if (hh < 0 || hh > 23) hh = 0;
-      if (mm < 0 || mm > 59) mm = 0;
-      if (ss < 0 || ss > 59) ss = 0;
-      _set(VAR_DEBUG, 0);
-      _set(VAR_NET_HH, hh);
-      _set(VAR_NET_MM, mm);
-      _set(VAR_NET_SS, ss);
+// Resolve an IANA timezone name (or a raw POSIX TZ string) to a POSIX TZ string.
+// Falls back to UTC if the name is unknown.
+bool lookup_posix_tz(const char* name, char* out, size_t outlen) {
+  // Raw POSIX string, e.g. "IST-5:30" or "CET-1CEST,M3.5.0,M10.5.0/3"
+  if (strchr(name, '/') == NULL && strpbrk(name, "0123456789") != NULL) {
+    strlcpy(out, name, outlen);
+    return true;
+  }
+  size_t namelen = strlen(name);
+  for (const char* p = TZ_DB; *p; ) {
+    const char* tab = strchr(p, '\t');
+    const char* eol = strchr(tab, '\n');
+    if ((size_t)(tab - p) == namelen && strncmp(p, name, namelen) == 0) {
+      size_t len = eol - tab - 1;
+      if (len >= outlen) len = outlen - 1;
+      memcpy(out, tab + 1, len);
+      out[len] = 0;
       return true;
     }
+    p = eol + 1;
   }
+  strlcpy(out, "UTC0", outlen);
   return false;
 }
 
+// Result of the most recent NTP sync attempt (shown on the settings page)
+static uint32_t last_sync_ms = 0;
+static bool last_sync_ok = false;
+
+// Single SNTP (RFC 4330) request. On success, utc = current UTC time (rounded to nearest second,
+// compensated for half the round-trip time).
+bool ntp_query(const char* host, uint32_t timeout_ms, time_t& utc) {
+  IPAddress ip;
+  if (!WiFi.hostByName(host, ip)) return false;
+  WiFiUDP udp;
+  if (!udp.begin(0)) return false;
+  uint8_t pkt[48] = {0};
+  pkt[0] = 0x23; // LI=0, VN=4, Mode=3 (client)
+  uint32_t t0 = millis();
+  bool ok = false;
+  if (udp.beginPacket(ip, 123) && udp.write(pkt, sizeof(pkt)) == sizeof(pkt) && udp.endPacket()) {
+    while (millis() - t0 < timeout_ms) {
+      if (udp.parsePacket() >= 48) {
+        udp.read(pkt, sizeof(pkt));
+        uint8_t mode = pkt[0] & 0x07, stratum = pkt[1];
+        uint32_t secs = ((uint32_t)pkt[40] << 24) | ((uint32_t)pkt[41] << 16) | ((uint32_t)pkt[42] << 8) | pkt[43];
+        uint32_t frac = ((uint32_t)pkt[44] << 24) | ((uint32_t)pkt[45] << 16) | ((uint32_t)pkt[46] << 8) | pkt[47];
+        if (mode == 4 && stratum >= 1 && stratum <= 15 && secs != 0) {
+          uint32_t frac_ms = (uint32_t)(((uint64_t)frac * 1000) >> 32);
+          uint32_t ms = frac_ms + (millis() - t0) / 2 + 500; // add half RTT, round to nearest second
+          utc = (time_t)(secs - 2208988800UL) + ms / 1000;  // NTP epoch (1900) -> Unix epoch (1970)
+          ok = true;
+        }
+        break;
+      }
+      delay(10);
+    }
+  }
+  udp.stop();
+  return ok;
+}
+
+bool get_nettime_ntp();
+// Get current local time via NTP and store it as the network time (12-hr)
+bool get_nettime() {
+  last_sync_ok = get_nettime_ntp();
+  last_sync_ms = millis();
+  return last_sync_ok;
+}
+
+bool get_nettime_ntp() {
+  // Configs saved by older firmware hold an HTTP script URL here; use the default NTP server instead
+  static char ntp_server[sizeof(param_url)];
+  strlcpy(ntp_server, (param_url[0] && strncmp(param_url, "http", 4) != 0) ? param_url : DEFAULT_NTP_SERVER, sizeof(ntp_server));
+
+  char posix_tz[64];
+  if (!lookup_posix_tz(param_tz, posix_tz, sizeof(posix_tz))) {
+    debug("get_nettime(): unknown timezone '%s', using UTC", param_tz);
+  }
+
+  // Query servers directly with short timeouts. (lwIP's SNTP client waits ~15s before
+  // retrying a lost packet, which made syncs fail whenever one UDP reply was dropped.)
+  const char* servers[] = { ntp_server, "time.google.com", "time.cloudflare.com", "pool.ntp.org" };
+  const char* used = NULL;
+  time_t utc = 0;
+  for (int attempt = 0; attempt < 2 && !used; attempt++) {
+    for (size_t i = 0; i < sizeof(servers)/sizeof(servers[0]) && !used; i++) {
+      if (i > 0 && strcmp(servers[i], ntp_server) == 0) continue;
+      if (ntp_query(servers[i], 2000, utc)) used = servers[i];
+      else debug("get_nettime(): no reply from %s (attempt %d)", servers[i], attempt + 1);
+    }
+  }
+  if (!used) {
+    debug("get_nettime(): NTP sync failed on all servers");
+    return false;
+  }
+
+  // Set system clock and convert to local time using the POSIX rule
+  struct timeval tv = { utc, 0 };
+  settimeofday(&tv, NULL);
+  setenv("TZ", posix_tz, 1);
+  tzset();
+  struct tm now;
+  localtime_r(&utc, &now);
+  debug("get_nettime(): server=%s, tz=%s (%s), local=%02d:%02d:%02d",
+    used, param_tz, posix_tz, now.tm_hour, now.tm_min, now.tm_sec);
+  _set(VAR_DEBUG, 0);
+  _set(VAR_NET_HH, now.tm_hour % 12);
+  _set(VAR_NET_MM, now.tm_min);
+  _set(VAR_NET_SS, now.tm_sec);
+  return true;
+}
+
 // Get network time and match against internal network time to adjust ULP interval so that we get as close as possible to 1sec
+// After a sync attempt: count failures, set the LED code and the retry interval.
+// Failing: retry every 5 minutes for 30 minutes, then every 12 hours (16-bit second counters limit
+// this to ~18h). Success: back to the normal tuning schedule.
+enum { SYNC_FAIL_WIFI = 1, SYNC_FAIL_TIME = 2 };
+void note_sync_result(bool ok, int kind = SYNC_FAIL_TIME) {
+  if (ok) {
+    _set(VAR_SYNC_FAILS, 0);
+    _set(VAR_LED_FAIL, 0);
+    if (_get(VAR_FAULT_MM)) debug("note_sync_result(): time is back, releasing the hands");
+    _set(VAR_FAULT_MM, 0);    // hands resume and catch up
+    _set(VAR_FAULT_HELD, 0);
+    return;
+  }
+  int fails = _get(VAR_SYNC_FAILS) + 1;
+  _set(VAR_SYNC_FAILS, fails);
+  _set(VAR_LED_FAIL, 1); // short flash every second
+  int interval = fails <= 6 ? 5*60 : 12*60*60;
+  _set(VAR_SLEEP_INTERVAL, interval);
+  _set(VAR_SLEEP_COUNT, 0);
+  debug("note_sync_result(): sync failed (%s) %d time(s) in a row; next try in %d s",
+    kind == SYNC_FAIL_WIFI ? "no WiFi" : "no time server", fails, interval);
+  // Long outage: show it with the hands, like Geoff Graham's GPS clocks. Retries are 5 min x 6, then every 12 h.
+  if (cparams.fault_hours && fails >= 6 + cparams.fault_hours / 12) {
+    _set(VAR_FAULT_MM, kind == SYNC_FAIL_WIFI ? 55 : 50);
+  }
+}
+
 void tune_ulp_timer() {
   int nethh = _get(VAR_NET_HH), netmm = _get(VAR_NET_MM), netss = _get(VAR_NET_SS), old_sleep_count = _get(VAR_SLEEP_COUNT);
   if (!init_wifi() || !get_nettime()) {
@@ -372,6 +721,16 @@ void tune_ulp_timer() {
   }
 }
 
+static bool skip_startup_sweep = false;  // hands position unknown: don't move them
+
+// SSID stored in NVS by a previous WiFi setup (empty if none)
+String saved_wifi_ssid() {
+  wifi_config_t conf;
+  WiFi.mode(WIFI_STA);
+  if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK) return String();
+  return String((const char*)conf.sta.ssid);
+}
+
 void startup() {
   // Perform factory reset?
   pinMode(RESETBTN_PIN_GPIO, INPUT_PULLUP);
@@ -389,11 +748,22 @@ void startup() {
 
   // Initialize ADC and GPIO
   init_adc(); _set(VAR_ADC_VDD, _get(VAR_ADC_VDDH));
+#ifdef NO_VDD_CHECK
+  _set(VAR_ADC_VDD, 4095); // no voltage divider fitted: treat the supply as full (no boost, no parking)
+#endif
   init_gpio();
+  led_flash(2); // two flashes: starting in run mode
 
   // Skip if VDD is below minimum threshold
   if (_get(VAR_ADC_VDD) >= _get(VAR_ADC_VDDL)) {
-    if (!FILESYS.exists(CONFIG_FILE)) {
+    if (!FILESYS.exists(CONFIG_FILE) && saved_wifi_ssid().length()) {
+      // Settings lost (e.g. flash layout changed) but WiFi is still configured: carry on with defaults,
+      // paused so the hands don't move until their position is entered on the settings page.
+      _set(VAR_PAUSE_CLOCK, 2);
+      skip_startup_sweep = true;
+      save_config();
+      debug("startup(): no settings file, WiFi '%s' kept: paused, waiting for hand position", saved_wifi_ssid().c_str());
+    } else if (!FILESYS.exists(CONFIG_FILE)) {
       init_wifi();
       debug("startup(): factory reset");
     } else {
@@ -403,6 +773,15 @@ void startup() {
     _set(VAR_UPDATE_PENDING, 5);
   }
 }
+
+#include "chime.h"
+
+// Quarter-hour chime (woken by the ULP at net time mm:00 with mm = 0/15/30/45)
+void handle_chime(bool force_quarter = false, int forced = 0);
+
+void maybe_auto_update();
+
+static bool open_settings_window = false;  // set when the user pauses the clock with the button
 
 void wakeup_ulp() {
   // This needs to be done ASAP, otherwise ULP will hang at I_ADC()
@@ -415,28 +794,50 @@ void wakeup_ulp() {
     return;
   }
 
+  // Low battery (park pending or parked): don't spend energy on WiFi syncs
+  int reason = _get(VAR_WAKE_REASON);
+  if (_get(VAR_PARK) != 0 && (reason == WAKE_UPDATE_NETTIME || reason == WAKE_TUNE_ULP_TIMER || reason == WAKE_CHIME)) {
+    debug("wakeup_ulp(): low battery (park=%d), skipping sync", _get(VAR_PARK));
+    save_config();
+    return;
+  }
+
   // Otherwise, handle ULP wakeup reason
-  switch(_get(VAR_WAKE_REASON)) {
+  switch(reason) {
+    case WAKE_CHIME: {
+      handle_chime();
+      break;
+    }
+    case WAKE_PARKED: {
+      debug("wakeup_ulp(): hands parked at 12:00:00 on low battery");
+      save_config();
+      break;
+    }
     case WAKE_UPDATE_NETTIME: {
       int oldhh = _get(VAR_NET_HH), oldmm = _get(VAR_NET_MM), oldss = _get(VAR_NET_SS);
+      bool rc = false;
       if (init_wifi()) {
-        bool rc = get_nettime();
+        rc = get_nettime();
         char prefix[64]; 
         sprintf(prefix, "Update nettime (rc=%d; old_nt=%02d:%02d:%02d)", rc, oldhh, oldmm, oldss);
         debug_vars(prefix);
       }
+      note_sync_result(rc, WiFi.isConnected() ? SYNC_FAIL_TIME : SYNC_FAIL_WIFI);
       save_config();
+      if (rc) maybe_auto_update();
       break;
     }
     case WAKE_TUNE_ULP_TIMER: {
+      last_sync_ok = false;
       tune_ulp_timer();
-      save_config();
-      if (!WiFi.isConnected()) {
-        debug("WiFi disconnected; temporarily reset sleep_interval to 5 mins");
-        _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[0]);
-      } else {
+      if (WiFi.isConnected() && last_sync_ok) {
         _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[_get(VAR_TUNE_LEVEL)]);
+        note_sync_result(true);
+        maybe_auto_update();
+      } else {
+        note_sync_result(false, WiFi.isConnected() ? SYNC_FAIL_TIME : SYNC_FAIL_WIFI);
       }
+      save_config();
       break;
     }
     case WAKE_RESET_BUTTON: {
@@ -460,11 +861,117 @@ void wakeup_ulp() {
              _get(VAR_CLK_HH), _get(VAR_CLK_MM), _get(VAR_CLK_SS), _get(VAR_NET_HH), _get(VAR_NET_MM), _get(VAR_NET_SS));
           }
           _set(VAR_PAUSE_CLOCK, 2);
+          open_settings_window = true;
         }
       }
       break;
     }
   }
+}
+
+// Is the hour (0-23) inside the quiet period? quiet_from == quiet_to means never quiet.
+static bool in_quiet_hours(int hour) {
+  int f = cparams.quiet_from, t = cparams.quiet_to;
+  if (f == t || hour < 0) return false;
+  return f < t ? (hour >= f && hour < t) : (hour >= f || hour < t);
+}
+
+void handle_chime(bool force_quarter, int forced) {
+  if (cparams.chime_out == CHIME_OUT_OFF) return;
+  int quarter, strikes;
+  if (force_quarter) {
+    quarter = forced;
+  } else {
+    int mm = _get(VAR_NET_MM);
+    quarter = mm == 15 ? 1 : mm == 30 ? 2 : mm == 45 ? 3 : mm == 0 ? 4 : 0;
+    if (quarter == 0) return;
+    if (quarter != 4 && !cparams.chime_quarters) return;
+    time_t now = time(NULL);
+    struct tm lt;
+    localtime_r(&now, &lt);
+    int hour24 = lt.tm_year >= 120 ? lt.tm_hour : -1;   // only trust the system clock once it has been synced
+    if (in_quiet_hours(hour24)) { debug("handle_chime(): quiet hours"); return; }
+  }
+  int hh = _get(VAR_NET_HH);
+  strikes = (quarter == 4 && cparams.chime_strike) ? (hh == 0 ? 12 : hh) : 0;
+  chime_play(cparams.chime_out, cparams.chime_tune, quarter, strikes, cparams.chime_vol);
+}
+
+#include "ota.h"
+
+// Once a day, after a successful sync: look for a newer GitHub release and install it.
+// Release builds only (debug builds have no published asset).
+void maybe_auto_update() {
+  if (!cparams.auto_update || !valid_repo(param_repo)) return;
+  if (strcmp(FIRMWARE_VARIANT, "std") != 0 && strcmp(FIRMWARE_VARIANT, "nodiv") != 0) return;
+  if (_get(VAR_PARK) || !WiFi.isConnected()) return;
+  time_t now = time(NULL);
+  if (now < 1600000000L) return;                                  // clock not set yet
+  if (upd_checked && now >= upd_checked && now - upd_checked < 24L * 3600) return;
+  upd_checked = now;
+  save_config();
+  debug("maybe_auto_update(): checking %s", param_repo);
+  if (ota_check(param_repo)) ota_install();                       // restarts on success
+  debug("maybe_auto_update(): %s", ota_state);
+}
+
+#include "settings.h"
+
+#ifndef SETTINGS_WINDOW_MS
+#define SETTINGS_WINDOW_MS (5*60*1000UL)   // settings page stays available this long after power-on / button pause
+#endif
+
+static bool ulp_wake_pending() { return READ_PERI_REG(RTC_CNTL_INT_RAW_REG) & RTC_CNTL_ULP_CP_INT_RAW; }
+
+// Handle a ULP wake request raised while the main CPU is awake (instead of a deep-sleep wake)
+static void service_ulp_wake() {
+  WRITE_PERI_REG(RTC_CNTL_INT_CLR_REG, RTC_CNTL_SAR_INT_CLR);
+  wake_cause = ESP_SLEEP_WAKEUP_ULP;
+  debug("awake_window(): ULP wake request, wreason=%d", _get(VAR_WAKE_REASON));
+  wakeup_ulp();
+  debug_vars("awake_window(): after wakeup_ulp()");
+}
+
+// Stay awake with WiFi and the settings page for duration_ms (0 = forever), servicing ULP wake
+// requests in place. Any change made on the page, or a button pause, restarts the window.
+void awake_window(uint32_t duration_ms) {
+  debug("awake_window(): staying awake %s", duration_ms ? "for the settings window" : "forever");
+  WRITE_PERI_REG(RTC_CNTL_INT_CLR_REG, RTC_CNTL_SAR_INT_CLR);
+  awake_until_ms = duration_ms ? millis() + duration_ms : 0;
+  bool settings_started = false;
+  uint32_t last_report = millis(), last_wifi_try = 0;
+  while (duration_ms == 0 || (int32_t)(awake_until_ms - millis()) > 0) {
+    if (ulp_wake_pending()) {
+      open_settings_window = false;
+      service_ulp_wake();
+      if (open_settings_window && duration_ms) awake_until_ms = millis() + duration_ms;
+      settings_started = false; // WiFiManager may have reused the web server; re-register handlers
+    }
+    if (!WiFi.isConnected() && FILESYS.exists(CONFIG_FILE) && (last_wifi_try == 0 || millis() - last_wifi_try > 60000)) {
+      // After power-on the user is probably nearby: if the saved WiFi fails, keep the setup portal up for 3 minutes
+      init_wifi(last_wifi_try == 0 && wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED ? 180 : 10);
+      last_wifi_try = millis() | 1;
+      settings_started = false;
+    }
+    // Settings page needs the network stack up, so start it once WiFi is connected
+    if (!settings_started && WiFi.isConnected()) {
+      settings_begin();
+      settings_started = true;
+    }
+    if (settings_poll() && duration_ms) awake_until_ms = millis() + duration_ms;
+    if (millis() - last_report >= 10000) {
+      last_report = millis();
+      debug_vars("awake_window()");
+    }
+    delay(10);
+  }
+  // Don't lose a one-shot wake request raised just before going to sleep
+  if (ulp_wake_pending()) service_ulp_wake();
+  awake_until_ms = 0;
+  server.end();
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  debug("awake_window(): done, going to deep sleep");
 }
 
 void setup() {
@@ -476,6 +983,7 @@ void setup() {
 
   // This function is called either due to initial powerup or ULP wakeup
   wake_cause = esp_sleep_get_wakeup_cause();
+  debug("setup(): reset_reason=%d, wake_cause=%d", esp_reset_reason(), wake_cause);
   #ifdef STRESS_TEST
     switch(wake_cause) {
       case ESP_SLEEP_WAKEUP_UNDEFINED: {
@@ -515,12 +1023,19 @@ void setup() {
     }
   #endif // STRESS_TEST
 
-  // Power off RTC FAST MEM during deep sleep to save power
-  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
+  // RTC FAST MEM must stay powered during deep sleep: it holds the wake stub (esp_wake_deep_sleep)
 
   // Sleep now and let ULP take over
-  if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) load_and_run_ulp(); 
-  esp_sleep_enable_ulp_wakeup(); 
+  if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) {
+    load_and_run_ulp();
+    if (cparams.sweep && !skip_startup_sweep) _set(VAR_JOG, 5);   // self-test: step the second hand 5 times (clock position follows)
+  }
+#ifdef ESPCLOCK_NO_SLEEP
+  awake_window(0);                         // debug: stay awake forever
+#else
+  if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
+#endif
+  esp_sleep_enable_ulp_wakeup();
   esp_deep_sleep_start();
 }
 

@@ -73,6 +73,31 @@ const ulp_insn_t ulp_code[] = {
     X_WAKE(),
 #else // !STRESS_TEST
   /////////////////////////////////////////////////////////////////////////////////
+  // Status LED: on for the first N ULP calls of each second (1 call = 125ms)
+  //   N = 4 (long flash) while hands are stopped waiting for time, else VAR_LED_FAIL (1 = short flash, 0 = off)
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_LED),
+    X_RTC_BNEI(LBL_LED+LBL_NEXT*9, VAR_LED_CPU, 0),               // Main CPU owns the LED
+    X_RTC_BEQI(LBL_LED+LBL_NEXT*4, VAR_PARK, 2),                  // Parked: LED off to save the battery
+    X_RTC_GETR(VAR_LED_FAIL, R1),
+    X_RTC_GETR(VAR_TICK_ACTION, R0),
+    I_SUBI(R0, R0, TICK_STOP),
+    M_BXZ(LBL_LED+LBL_NEXT),
+    M_BX(LBL_LED+LBL_NEXT*2),
+  M_LABEL(LBL_LED+LBL_NEXT),
+    I_MOVI(R1, 4),
+  M_LABEL(LBL_LED+LBL_NEXT*2),
+    X_RTC_GETR(VAR_ULP_CALL_COUNT, R0),
+    I_SUBR(R0, R0, R1),                                           // call_count < N => LED on
+    M_BXF(LBL_LED+LBL_NEXT*3),
+  M_LABEL(LBL_LED+LBL_NEXT*4),
+    X_GPIO_SET(LEDPIN, 0),
+    M_BX(LBL_LED+LBL_NEXT*9),
+  M_LABEL(LBL_LED+LBL_NEXT*3),
+    X_GPIO_SET(LEDPIN, 1),
+  M_LABEL(LBL_LED+LBL_NEXT*9),
+#ifndef NO_VDD_CHECK // Define NO_VDD_CHECK to test without the GPIO33 voltage divider fitted
+  /////////////////////////////////////////////////////////////////////////////////
   // Check VDD every second via ADC on voltage divider
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_CHECK_VDD),
@@ -99,6 +124,31 @@ const ulp_insn_t ulp_code[] = {
   M_LABEL(LBL_CHECK_VDD+LBL_NEXT*2),
     M_BX(LBL_COMMON_RESTART_CLOCK),
   M_LABEL(LBL_CHECK_VDD+LBL_NEXT*9),
+#endif // NO_VDD_CHECK
+  /////////////////////////////////////////////////////////////////////////////////
+  // Parked at 12:00:00 on low battery: stay parked until the supply is restored
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_CHECK_PARKED),
+    X_RTC_BNEI(LBL_CHECK_PARKED+LBL_NEXT*9, VAR_PARK, 2),
+    X_RTC_BGEV(LBL_CHECK_PARKED+LBL_NEXT, VAR_ADC_VDD, VAR_ADC_VDDH),
+    M_BX(LBL_COMMON_HALT),
+  M_LABEL(LBL_CHECK_PARKED+LBL_NEXT),
+    X_RTC_SETI(VAR_PARK, 0),                                      // Supply restored: hands are at 12:00:00, catch up
+    M_BX(LBL_COMMON_RESTART_CLOCK),
+  M_LABEL(LBL_CHECK_PARKED+LBL_NEXT*9),
+  /////////////////////////////////////////////////////////////////////////////////
+  // Low battery: below VPARK, mark park pending (the clock keeps running until 12:00:00)
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_PARK),
+    X_RTC_BEQI(LBL_PARK+LBL_NEXT*9, VAR_ADC_VPARK, 0),            // Parking disabled
+    X_RTC_BEQI(LBL_PARK+LBL_NEXT, VAR_PARK, 1),
+    X_RTC_BGEV(LBL_PARK+LBL_NEXT*9, VAR_ADC_VDD, VAR_ADC_VPARK),
+    X_RTC_SETI(VAR_PARK, 1),
+    M_BX(LBL_PARK+LBL_NEXT*9),
+  M_LABEL(LBL_PARK+LBL_NEXT),
+    X_RTC_BLV(LBL_PARK+LBL_NEXT*9, VAR_ADC_VDD, VAR_ADC_VDDH),    // Park pending: cancel if supply recovers
+    X_RTC_SETI(VAR_PARK, 0),
+  M_LABEL(LBL_PARK+LBL_NEXT*9),
   /////////////////////////////////////////////////////////////////////////////////
   // Check reset button
   /////////////////////////////////////////////////////////////////////////////////
@@ -124,6 +174,34 @@ const ulp_insn_t ulp_code[] = {
     M_BX(LBL_COMMON_RESTART_CLOCK),
   M_LABEL(LBL_CHECK_RESETBTN+LBL_NEXT*9),
   /////////////////////////////////////////////////////////////////////////////////
+  // Mailbox from main CPU: adjust clock time by +/-1s (hand trim)
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_MAILBOX),
+    X_RTC_BEQI(LBL_MAILBOX+LBL_NEXT, VAR_CLK_ADJ, 1),
+    X_RTC_BEQI(LBL_MAILBOX+LBL_NEXT*2, VAR_CLK_ADJ, 2),
+    M_BX(LBL_MAILBOX+LBL_NEXT*9),
+  M_LABEL(LBL_MAILBOX+LBL_NEXT),
+    X_STACK_PUSHI(VAR_CLK_SS), X_STACK_PUSHI(VAR_CLK_MM), X_STACK_PUSHI(VAR_CLK_HH), X_CALL(LBL_FN_INC_CLOCK),
+    X_RTC_SETI(VAR_CLK_ADJ, 0),
+    M_BX(LBL_MAILBOX+LBL_NEXT*9),
+  M_LABEL(LBL_MAILBOX+LBL_NEXT*2),
+    X_STACK_PUSHI(VAR_CLK_SS), X_STACK_PUSHI(VAR_CLK_MM), X_STACK_PUSHI(VAR_CLK_HH), X_CALL(LBL_FN_DEC_CLOCK),
+    X_RTC_SETI(VAR_CLK_ADJ, 0),
+  M_LABEL(LBL_MAILBOX+LBL_NEXT*9),
+  /////////////////////////////////////////////////////////////////////////////////
+  // Jog: run the second hand at fast-forward rate (hand alignment from settings page)
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_JOG),
+    X_RTC_BEQI(LBL_JOG+LBL_NEXT*9, VAR_JOG, 0),
+    X_MASK_BNE(LBL_JOG+LBL_NEXT, PS(ID_FWD_MASK)),
+    X_RTC_DEC(VAR_JOG),
+    X_CALL(LBL_FN_FWD_TICK),
+    M_BX(LBL_COMMON_HALT),
+  M_LABEL(LBL_JOG+LBL_NEXT),
+    X_DELAY_MS(MAX_PULSE_MS),
+    M_BX(LBL_COMMON_HALT),
+  M_LABEL(LBL_JOG+LBL_NEXT*9),
+  /////////////////////////////////////////////////////////////////////////////////
   // Check whether clock is paused
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_CHECK_PAUSE_CLOCK),
@@ -141,6 +219,8 @@ const ulp_insn_t ulp_code[] = {
     M_BX(LBL_COMMON_HALT), 
     // Decide which tick action to perform
   M_LABEL(LBL_DO_TICK_ACTION+LBL_NEXT),
+    X_RTC_BEQI(LBL_DO_TICK_ACTION+LBL_NEXT*5, VAR_FAULT_HELD, 1),   // Hands held to show a fault
+    X_RTC_BEQI(LBL_DO_TICK_ACTION+LBL_NEXT*5, VAR_TICK_ACTION, TICK_STOP),
     X_RTC_BEQI(LBL_DO_TICK_ACTION+LBL_NEXT*3, VAR_TICK_ACTION, TICK_FWD),
     X_RTC_BEQI(LBL_DO_TICK_ACTION+LBL_NEXT*4, VAR_TICK_ACTION, TICK_REV),
     // TICK_NORMAL
@@ -150,7 +230,7 @@ const ulp_insn_t ulp_code[] = {
     M_BX(LBL_DO_TICK_ACTION+LBL_NEXT*6),
     // TICK_FWD
   M_LABEL(LBL_DO_TICK_ACTION+LBL_NEXT*3),
-    X_MASK_BNE(LBL_DO_TICK_ACTION+LBL_NEXT*5, FWD_COUNT_MASK),    // Do not proceed if (VAR_ULP_CALL_COUNT & FWD_COUNT_MASK) != 0
+    X_MASK_BNE(LBL_DO_TICK_ACTION+LBL_NEXT*5, PS(ID_FWD_MASK)),   // Do not proceed if (VAR_ULP_CALL_COUNT & fast-forward mask) != 0
     X_CALL(LBL_FN_FWD_TICK),                                      // Generate tick pulse
     M_BX(LBL_DO_TICK_ACTION+LBL_NEXT*6),
     // TICKA_REV
@@ -173,12 +253,45 @@ const ulp_insn_t ulp_code[] = {
     X_MASK_BNE(LBL_DO_TICK_ACTION+LBL_NEXT*9, NORM_COUNT_MASK), 
     X_STACK_PUSHI(VAR_NET_SS), X_STACK_PUSHI(VAR_NET_MM), X_STACK_PUSHI(VAR_NET_HH), X_CALL(LBL_FN_INC_CLOCK),
     X_RTC_INC(VAR_SLEEP_COUNT),
+    // Quarter hour (net time mm:00 with mm in 0/15/30/45): wake main CPU to chime
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT*9, VAR_CHIME_EN, 0),
+    X_RTC_BNEI(LBL_CHIME+LBL_NEXT*9, VAR_NET_SS, 0),
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 0),
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 15),
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 30),
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 45),
+    M_BX(LBL_CHIME+LBL_NEXT*9),
+  M_LABEL(LBL_CHIME+LBL_NEXT),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_CHIME),
+    I_WAKE(),
+  M_LABEL(LBL_CHIME+LBL_NEXT*9),
     X_RTC_BEQI(LBL_DO_TICK_ACTION+LBL_NEXT*9, VAR_UPDATE_PENDING, 0),
     X_RTC_DEC(VAR_UPDATE_PENDING),
     X_RTC_BNEI(LBL_DO_TICK_ACTION+LBL_NEXT*9, VAR_UPDATE_PENDING, 0),
     X_RTC_SETI(VAR_WAKE_REASON, WAKE_UPDATE_NETTIME),
     I_WAKE(),
   M_LABEL(LBL_DO_TICK_ACTION+LBL_NEXT*9),
+    // Park pending and hands at 12:00:00: park and tell the main CPU to save state
+    X_RTC_BNEI(LBL_PARK+LBL_NEXT*5, VAR_PARK, 1),
+    X_RTC_BNEI(LBL_PARK+LBL_NEXT*5, VAR_CLK_HH, 0),
+    X_RTC_BNEI(LBL_PARK+LBL_NEXT*5, VAR_CLK_MM, 0),
+    X_RTC_BNEI(LBL_PARK+LBL_NEXT*5, VAR_CLK_SS, 0),
+    X_RTC_SETI(VAR_PARK, 2),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_PARKED),
+    M_BX(LBL_COMMON_WAKE),
+  M_LABEL(LBL_PARK+LBL_NEXT*5),
+    // Fault indication: when the hands reach the fault minute (hh:50:00 / hh:55:00), hold them there
+    X_RTC_BEQI(LBL_FAULT+LBL_NEXT*9, VAR_FAULT_MM, 0),
+    X_RTC_BNEI(LBL_FAULT+LBL_NEXT*9, VAR_FAULT_HELD, 0),
+    X_RTC_BNEI(LBL_FAULT+LBL_NEXT*9, VAR_CLK_SS, 0),
+    X_RTC_GETR(VAR_CLK_MM, R0),
+    X_RTC_GETR(VAR_FAULT_MM, R1),
+    I_SUBR(R0, R0, R1),
+    M_BXZ(LBL_FAULT+LBL_NEXT),
+    M_BX(LBL_FAULT+LBL_NEXT*9),
+  M_LABEL(LBL_FAULT+LBL_NEXT),
+    X_RTC_SETI(VAR_FAULT_HELD, 1),
+  M_LABEL(LBL_FAULT+LBL_NEXT*9),
   /////////////////////////////////////////////////////////////////////////////////
   // Based on clock and net time difference, decide on next tick action 
   /////////////////////////////////////////////////////////////////////////////////
@@ -194,17 +307,17 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_TICK_DELAY, ULP_CALL_PER_SEC/2),               // If previous tick action == TICK_REV, delay for 0.5sec
     M_BX(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9),
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*2),
-    // If diff(clock, net) >= threshold, Then TICK_REV
-    I_MOVI(R1, (DIFF_THRESHOLD_HH<<12)|(DIFF_THRESHOLD_MM<<6)|DIFF_THRESHOLD_SS),
+    // If diff(clock, net) >= threshold, Then TICK_STOP (or TICK_REV if reverse is allowed)
+    I_MOVI(R1, PS(ID_DIFF_THR)),
     I_SUBR(R0, R1, R0),
     M_BXZ(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*5),
     M_BXF(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*5),
     // Tick action = TICK_FWD
     X_RTC_BEQI(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*3, VAR_PREV_TACTION, TICK_FWD), // If previous tick action is TICK_FWD, then proceed
     X_RTC_GETR(VAR_DIFF_PACKED, R0),
-    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, TOLERANCE_SS),                 // Do not start TICK_FWD if ABS(diff(clock, net)) < tolerance
-    I_SUBI(R0, R0, (11<<12)|(59<<6)|(TOLERANCE_SS+1)), 
-    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, TOLERANCE_SS),
+    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, PS(ID_TOL)),                   // Do not start TICK_FWD if ABS(diff(clock, net)) < tolerance
+    I_SUBI(R0, R0, PS(ID_TOL_HI)),                                          //   (diff in 11:59:(61-tol)..11:59:59 means clock is ahead by < tolerance)
+    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, PS(ID_TOL_HI_N)),
     // Confirm tick action = TICK_FWD
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*3),
     X_RTC_BNEI(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*4, VAR_PREV_TACTION, TICK_REV),        
@@ -216,17 +329,25 @@ const ulp_insn_t ulp_code[] = {
     // Tick action = TICK_REV
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*5),
     X_RTC_BEQI(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*6, VAR_PREV_TACTION, TICK_REV), // If previous tick action is TICK_REV, then proceed
+    X_RTC_BEQI(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*6, VAR_PREV_TACTION, TICK_STOP),// If previous tick action is TICK_STOP, then proceed
     X_RTC_GETR(VAR_DIFF_PACKED, R0),
-    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, TOLERANCE_SS),                 // Do not start TICK_REV if ABS(diff(clock, net)) < tolerance
-    I_SUBI(R0, R0, (11<<12)|(59<<6)|(TOLERANCE_SS+1)), 
-    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, TOLERANCE_SS),
+    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, PS(ID_TOL)),                   // Do not start TICK_STOP/TICK_REV if ABS(diff(clock, net)) < tolerance
+    I_SUBI(R0, R0, PS(ID_TOL_HI)),
+    M_BL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9, PS(ID_TOL_HI_N)),
     // Confirm tick action = TICK_REV
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*6),
+    I_MOVI(R0, PS(ID_ALLOW_REV)),                                 // Reverse not allowed: stop and wait for net time instead
+    I_ADDI(R0, R0, 0),
+    M_BXZ(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*8),
     X_RTC_BNEI(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*7, VAR_PREV_TACTION, TICK_FWD),        
     X_RTC_SETI(VAR_TICK_DELAY, ULP_CALL_PER_SEC),                 // If previous tick action is TICK_FWD, we need to set a delay due to change in direction
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*7),
     X_RTC_SETI(VAR_TICK_ACTION, TICK_REV),
     X_RTC_SETI(VAR_DEBUG, TICK_REV),
+    M_BX(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9),
+  M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*8),
+    X_RTC_SETI(VAR_TICK_ACTION, TICK_STOP),
+    X_RTC_SETI(VAR_DEBUG, TICK_STOP),
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9),
   /////////////////////////////////////////////////////////////////////////////////
   // Check whether we need to wake up MCU to tune the ULP timer
@@ -235,6 +356,7 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_BGEV(LBL_CHECK_TUNE_ULP_TIMER+LBL_NEXT, VAR_SLEEP_COUNT, VAR_SLEEP_INTERVAL),
     M_BX(LBL_COMMON_HALT),
   M_LABEL(LBL_CHECK_TUNE_ULP_TIMER+LBL_NEXT),
+    X_RTC_BNEI(LBL_CHECK_TUNE_ULP_TIMER+LBL_NEXT*2, VAR_SYNC_FAILS, 0),  // Sync failing: always retry on schedule
     X_RTC_BEQI(LBL_CHECK_TUNE_ULP_TIMER+LBL_NEXT*2, VAR_TICK_ACTION, TICK_NORMAL),
     X_RTC_GETR(VAR_SLEEP_INTERVAL, R0),                           // If clock is still catching up, extend VAR_SLEEP_INTERVAL by 5 mins
     I_ADDI(R0, R0, 5*60),
@@ -271,20 +393,22 @@ const ulp_insn_t ulp_code[] = {
   //   params - none
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_FN_NORM_TICK),
-    // Generate pulse
-    X_RTC_GETR(VAR_TICKPIN, R0),
-    X_BGZ(LBL_FN_NORM_TICK+LBL_NEXT),
-    // For tickpin 1
-    X_TICK(TICKPIN1, NORM_TICK_ON_US, NORM_TICK_MS),
-    M_BX(LBL_FN_NORM_TICK+LBL_NEXT*2),
+    X_PULSE_LOAD(ID_NORM_MS, ID_NORM_MS_B),                     // R0 = pulse length (ms)
+    X_RTC_GETR(VAR_TICKPIN, R1),
+    I_ANDI(R1, R1, 1),
+    M_BXZ(LBL_FN_NORM_TICK+LBL_NEXT*3),
     // For tickpin 2
-  M_LABEL(LBL_FN_NORM_TICK+LBL_NEXT),
-    X_TICK(TICKPIN2, NORM_TICK_ON_US, NORM_TICK_MS),
+    X_TICKR(TICKPIN2, ID_NORM_ON, ID_NORM_OFF),
+    M_BX(LBL_FN_NORM_TICK+LBL_NEXT*2),
+    // For tickpin 1
+  M_LABEL(LBL_FN_NORM_TICK+LBL_NEXT*3),
+    X_TICKR(TICKPIN1, ID_NORM_ON, ID_NORM_OFF),
     // Flip tickpin
   M_LABEL(LBL_FN_NORM_TICK+LBL_NEXT*2),
     X_FLIP_TICKPIN(),
     // Filler delay until MAX_PULSE_MS has passed
-    X_DELAY_MS(NORM_TICK_FILLER_MS),
+    X_PULSE_LOAD(ID_NORM_FILL, ID_NORM_FILL_B),
+    X_DELAY_R0(),
     // Increment clock time
     X_STACK_PUSHI(VAR_CLK_SS), X_STACK_PUSHI(VAR_CLK_MM), X_STACK_PUSHI(VAR_CLK_HH), X_CALL(LBL_FN_INC_CLOCK),
     X_RETURN(0),
@@ -293,20 +417,22 @@ const ulp_insn_t ulp_code[] = {
   //   params - none
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_FN_FWD_TICK),
-    // Generate pulse
-    X_RTC_GETR(VAR_TICKPIN, R0),
-    X_BGZ(LBL_FN_FWD_TICK+LBL_NEXT),
-    // For tickpin 1
-    X_TICK(TICKPIN1, FWD_TICK_ON_US, FWD_TICK_MS),
-    M_BX(LBL_FN_FWD_TICK+LBL_NEXT*2),
+    X_PULSE_LOAD(ID_FWD_MS, ID_FWD_MS_B),                     // R0 = pulse length (ms)
+    X_RTC_GETR(VAR_TICKPIN, R1),
+    I_ANDI(R1, R1, 1),
+    M_BXZ(LBL_FN_FWD_TICK+LBL_NEXT*3),
     // For tickpin 2
-  M_LABEL(LBL_FN_FWD_TICK+LBL_NEXT),
-    X_TICK(TICKPIN2, FWD_TICK_ON_US, FWD_TICK_MS),
+    X_TICKR(TICKPIN2, ID_FWD_ON, ID_FWD_OFF),
+    M_BX(LBL_FN_FWD_TICK+LBL_NEXT*2),
+    // For tickpin 1
+  M_LABEL(LBL_FN_FWD_TICK+LBL_NEXT*3),
+    X_TICKR(TICKPIN1, ID_FWD_ON, ID_FWD_OFF),
     // Flip tickpin
   M_LABEL(LBL_FN_FWD_TICK+LBL_NEXT*2),
     X_FLIP_TICKPIN(),
-    // Filler wait until MAX_PULSE_MS has passed
-    X_DELAY_MS(FWD_TICK_FILLER_MS),
+    // Filler delay until MAX_PULSE_MS has passed
+    X_PULSE_LOAD(ID_FWD_FILL, ID_FWD_FILL_B),
+    X_DELAY_R0(),
     // Increment clock time
     X_STACK_PUSHI(VAR_CLK_SS), X_STACK_PUSHI(VAR_CLK_MM), X_STACK_PUSHI(VAR_CLK_HH), X_CALL(LBL_FN_INC_CLOCK),
     X_RETURN(0),
