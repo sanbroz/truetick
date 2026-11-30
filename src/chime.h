@@ -77,6 +77,8 @@ static void bell_strike(float freq, float gain) {
 
 static int chime_out_mode = CHIME_OUT_OFF;
 
+static void chime_dac_ramp(bool up);
+
 static bool chime_audio_begin(int mode) {
   if (sine_lut[1 << (SINE_BITS - 2)] == 0) {
     for (int i = 0; i < (1 << SINE_BITS); i++) sine_lut[i] = (int16_t)(32767 * sinf(2 * PI * i / (1 << SINE_BITS)));
@@ -111,10 +113,33 @@ static bool chime_audio_begin(int mode) {
     return false;
   }
   chime_out_mode = mode;
+  if (mode == CHIME_OUT_DAC) chime_dac_ramp(true);
   return true;
 }
 
+// DAC output: the signal sits on a mid-scale bias. Ramp that bias up before the first bell and down
+// after the last one (raised cosine, 120 ms), so a DC-coupled amplifier such as a one-transistor
+// emitter follower doesn't thump, and draws no current between chimes.
+static void chime_dac_ramp(bool up) {
+  static int16_t buf[256 * 2];
+  const int total = CHIME_RATE * 120 / 1000;
+  for (int done = 0; done < total; ) {
+    int n = min(total - done, 256);
+    for (int i = 0; i < n; i++) {
+      float x = (float)(done + i) / total;              // 0..1
+      float k = 0.5f - 0.5f * cosf(x * PI);             // 0..1, smooth at both ends
+      if (!up) k = 1.0f - k;
+      int32_t v = (int32_t)(k * 32768.0f) & 0xFF00;     // unsigned, upper 8 bits
+      buf[2 * i] = buf[2 * i + 1] = (int16_t)v;
+    }
+    size_t written;
+    i2s_write(I2S_NUM_0, buf, n * 2 * sizeof(int16_t), &written, portMAX_DELAY);
+    done += n;
+  }
+}
+
 static void chime_audio_end() {
+  if (chime_out_mode == CHIME_OUT_DAC) chime_dac_ramp(false);
   i2s_zero_dma_buffer(I2S_NUM_0);
   delay(50);
   if (chime_out_mode == CHIME_OUT_DAC) i2s_set_dac_mode(I2S_DAC_CHANNEL_DISABLE);

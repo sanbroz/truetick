@@ -26,6 +26,7 @@ static volatile bool pending_save = false, pending_sync = false, pending_params 
 static volatile int pending_hand = 0, pending_chime_test = 0;
 static volatile bool pending_fw_check = false, pending_fw_install = false, pending_restart = false;
 static char pending_repo[sizeof(param_repo)];
+static char pending_host[sizeof(param_host)];
 static char upload_error[64] = "";
 static size_t upload_bytes = 0;
 static MD5Builder upload_md5;
@@ -138,6 +139,7 @@ static String status_json() {
   j += String("\"rssi\":") + WiFi.RSSI() + ",";
   j += String("\"window_s\":") + (awake_until_ms ? (long)(awake_until_ms - millis()) / 1000 : -1L) + ",";
   j += String("\"uptime_s\":") + (unsigned long)(millis() / 1000) + ",";
+  j += "\"host\":" + json_str(clock_host()) + ",";
   j += "\"name\":" + json_str(getClockName()) + ",\"version\":\"" FIRMWARE_VERSION "\",\"variant\":\"" FIRMWARE_VARIANT "\",";
   j += "\"fw_latest\":" + json_str(ota_latest) + ",\"fw_state\":" + json_str(ota_state) + ",";
   j += String("\"fw_available\":") + (ota_asset_url[0] ? "true" : "false") + ",";
@@ -167,7 +169,7 @@ static String config_json() {
        ",\"chime_vol\":" + c.chime_vol + ",\"chime_quarters\":" + (c.chime_quarters ? 1 : 0) +
        ",\"chime_strike\":" + (c.chime_strike ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
        ",\"fault_hours\":" + c.fault_hours + ",\"sweep\":" + (c.sweep ? 1 : 0) + ",\"wiggle\":" + (c.wiggle ? 1 : 0) +
-       ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo);
+       ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host);
   return j + "}";
 }
 
@@ -309,6 +311,10 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="stat"><span>Battery</span><b id="batt">-</b></div>
  <div class="stat"><span>WiFi</span><b id="wifi">-</b></div>
 </div>
+ <form id="fname" data-cfg><label for="host">This clock&rsquo;s name</label>
+ <input id="host" name="host" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false">
+ <div class="hint">Give each clock in the house its own name, like <b>kitchen</b>. Open this one at <b id="hosturl">-</b></div>
+ <div class="btns"><button class="pri" type="submit">Save name</button></div></form>
  <h2 style="margin-top:18px;font-size:18px">Changing the battery</h2>
  <p class="small">Hold the button on the clock for 3 seconds until the light blinks fast, then let go. After three long flashes the hands stop where they are and it&rsquo;s safe to take the battery out. With the new battery in, the clock carries on from there and catches up by itself. Changed your mind? Press the button once to start the hands again.</p>
  <h2 style="margin-top:18px;font-size:18px">What the light on the board means</h2><div class="legend">
@@ -439,6 +445,7 @@ async function refresh(){
   $('sync').textContent=ago(j.last_sync_s)+(j.last_sync_s>=0&&!j.last_sync_ok?' (failed)':'');
   $('nsync').textContent=(j.sync_fails?'retry in ':'in ')+dur(j.next_sync_s);
   $('batt').textContent=(j.battery_mv==null?'not measured':(j.battery_mv/1000).toFixed(2)+' V')+(j.boost?', boosted':'');
+  $('hosturl').textContent='http://'+j.host+'.local';if(!cfg.host)$('host').placeholder=j.host;
   $('wifi').textContent=j.ssid?(j.ssid+(j.rssi>-67?' (good)':j.rssi>-80?' (fair)':' (weak)')):'-';
   $('win').innerHTML=j.window_s<0?'This page is always on (test build).':
    '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the <b>config button</b> on the clock (BOOT on the board).';
@@ -551,6 +558,12 @@ static void handle_config(AsyncWebServerRequest* req) {
   repo.trim();
   if (repo.length() && (!valid_chars(repo, "-_./", sizeof(pending_repo)) || repo.indexOf('/') < 1)) { send_err(req, 400, "Repository must look like owner/name"); return; }
   strlcpy(pending_repo, repo.c_str(), sizeof(pending_repo));
+  String host = req->hasParam("host", true) ? req->getParam("host", true)->value() : String(param_host);
+  host.trim(); host.toLowerCase();
+  if (host.length() && (!valid_chars(host, "-", sizeof(pending_host)) || host[0] == '-' || host[host.length() - 1] == '-')) {
+    send_err(req, 400, "Name: letters, digits and hyphens only, up to 31"); return;
+  }
+  strlcpy(pending_host, host.c_str(), sizeof(pending_host));
   clamp_params(c);
   pending_cparams = c;
   pending_params = true;
@@ -565,6 +578,15 @@ static void handle_hands(AsyncWebServerRequest* req) {
   if (pending_hand) { send_err(req, 503, "Busy, try again"); return; }
   pending_hand = h;
   send_ok(req, NULL);
+}
+
+// Advertise http://<clock_host()>.local/ (restarted when the name changes)
+static void mdns_start() {
+  MDNS.end();
+  if (MDNS.begin(clock_host())) {
+    MDNS.setInstanceName(String("TrueTick ") + clock_host());
+    MDNS.addService("http", "tcp", 80);
+  }
 }
 
 void settings_begin() {
@@ -648,9 +670,8 @@ void settings_begin() {
 #endif
   server.onNotFound([](AsyncWebServerRequest* req) { req->send(404, "text/plain", "Not found"); });
   server.begin();
-  MDNS.end();
-  if (MDNS.begin("truetick")) MDNS.addService("http", "tcp", 80);   // http://truetick.local/
-  debug("settings_begin(): settings page on http://%s/ and http://truetick.local/", WiFi.localIP().toString().c_str());
+  mdns_start();
+  debug("settings_begin(): settings page on http://%s/ and http://%s.local/", WiFi.localIP().toString().c_str(), clock_host());
 }
 
 // Sync now. A good sync after failures clears the warning and restores the normal schedule.
@@ -752,6 +773,9 @@ bool settings_poll() {
     bool chime_changed = pending_cparams.chime_out != cparams.chime_out;
     cparams = pending_cparams;
     strlcpy(param_repo, pending_repo, sizeof(param_repo));
+    bool host_changed = strcmp(param_host, pending_host) != 0;
+    strlcpy(param_host, pending_host, sizeof(param_host));
+    if (host_changed) { WiFi.setHostname(clock_host()); mdns_start(); }
     pending_params = false;
     save_config();
     reload_ulp();

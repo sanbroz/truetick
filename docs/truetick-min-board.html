@@ -48,6 +48,18 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:now
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
 .card h3{margin-top:0}
 ol.steps li,ul li{margin:4px 0}
+svg.sch{min-width:1000px}
+.sch line,.sch rect,.sch polygon,.sch path,.sch circle{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.sch .f{fill:currentColor;stroke:none}
+.sch .u{stroke-width:2}
+.sch .bb{stroke:var(--line);stroke-width:1}
+.sch .ob{stroke:var(--mute);stroke-width:1;stroke-dasharray:6 5}
+.sch .nl{stroke:var(--accent);stroke-width:1.2}
+.sch text{fill:currentColor;stroke:none;font-family:var(--mono);font-size:12px}
+.sch .h{font-family:var(--body);font-weight:600;font-size:13px}
+.sch .r{font-weight:600}
+.sch .n{fill:var(--accent);font-size:11px;font-weight:600}
+.sch .p{font-size:11px}
 footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 a{color:var(--accent)}
 </style>
@@ -130,6 +142,559 @@ a{color:var(--accent)}
 <figcaption>Block schematic. The highlighted crystal is the one part that changes how the firmware keeps time; everything else matches the current TrueTick pin use except the divider, which moves from GPIO33 to GPIO34 because the crystal needs GPIO33.</figcaption>
 </figure>
 
+<h2>Schematic</h2>
+<p>Component-level circuit. Blocks join through the orange net labels: every label with the same name is the same wire. Dashed blocks are optional.</p>
+<figure>
+<div class="scroll">
+<svg class="sch" viewBox="0 0 1400 1070" role="img" aria-label="TrueTick minimum board schematic: ESP32-WROOM-32E powered from a LiFePO4 cell, with reset RC, battery divider on IO34, 32.768 kHz crystal on IO32 and IO33, clock coil on IO25 and IO27, CONFIG button on IO0, LED on IO2, programming header, an optional one-transistor chime amplifier on IO26, an optional switched GPS module, and an 18650 plus regulator alternative.">
+<rect x="640" y="70" width="200" height="560" class="u"/>
+<text x="740.0" y="56" text-anchor="middle" class="h">U1  ESP32-WROOM-32E</text>
+<line x1="600" y1="130" x2="640" y2="130"/>
+<text x="635" y="125" text-anchor="end" class="v">2</text>
+<text x="648" y="134" text-anchor="start" class="p">3V3</text>
+<polygon class="nl" points="600,130 594,122 556,122 556,138 594,138"/>
+<text x="589" y="134" text-anchor="end" class="n">+3V3</text>
+<line x1="600" y1="190" x2="640" y2="190"/>
+<text x="635" y="185" text-anchor="end" class="v">3</text>
+<text x="648" y="194" text-anchor="start" class="p">EN</text>
+<polygon class="nl" points="600,190 594,182 570,182 570,198 594,198"/>
+<text x="589" y="194" text-anchor="end" class="n">EN</text>
+<line x1="600" y1="250" x2="640" y2="250"/>
+<text x="635" y="245" text-anchor="end" class="v">6</text>
+<text x="648" y="254" text-anchor="start" class="p">IO34</text>
+<polygon class="nl" points="600,250 594,242 514,242 514,258 594,258"/>
+<text x="589" y="254" text-anchor="end" class="n">VBAT_SENSE</text>
+<line x1="600" y1="310" x2="640" y2="310"/>
+<text x="635" y="305" text-anchor="end" class="v">8</text>
+<text x="648" y="314" text-anchor="start" class="p">IO32</text>
+<polygon class="nl" points="600,310 594,302 542,302 542,318 594,318"/>
+<text x="589" y="314" text-anchor="end" class="n">XTAL_P</text>
+<line x1="600" y1="370" x2="640" y2="370"/>
+<text x="635" y="365" text-anchor="end" class="v">9</text>
+<text x="648" y="374" text-anchor="start" class="p">IO33</text>
+<polygon class="nl" points="600,370 594,362 542,362 542,378 594,378"/>
+<text x="589" y="374" text-anchor="end" class="n">XTAL_N</text>
+<line x1="840" y1="120" x2="880" y2="120"/>
+<text x="845" y="115" text-anchor="start" class="v">10</text>
+<text x="832" y="124" text-anchor="end" class="p">IO25</text>
+<polygon class="nl" points="880,120 886,112 938,112 938,128 886,128"/>
+<text x="891" y="124" text-anchor="start" class="n">COIL_A</text>
+<line x1="840" y1="160" x2="880" y2="160"/>
+<text x="845" y="155" text-anchor="start" class="v">12</text>
+<text x="832" y="164" text-anchor="end" class="p">IO27</text>
+<polygon class="nl" points="880,160 886,152 938,152 938,168 886,168"/>
+<text x="891" y="164" text-anchor="start" class="n">COIL_B</text>
+<line x1="840" y1="210" x2="880" y2="210"/>
+<text x="845" y="205" text-anchor="start" class="v">11</text>
+<text x="832" y="214" text-anchor="end" class="p">IO26</text>
+<polygon class="nl" points="880,210 886,202 931,202 931,218 886,218"/>
+<text x="891" y="214" text-anchor="start" class="n">CHIME</text>
+<line x1="840" y1="260" x2="880" y2="260"/>
+<text x="845" y="255" text-anchor="start" class="v">25</text>
+<text x="832" y="264" text-anchor="end" class="p">IO0</text>
+<polygon class="nl" points="880,260 886,252 938,252 938,268 886,268"/>
+<text x="891" y="264" text-anchor="start" class="n">CONFIG</text>
+<line x1="840" y1="300" x2="880" y2="300"/>
+<text x="845" y="295" text-anchor="start" class="v">24</text>
+<text x="832" y="304" text-anchor="end" class="p">IO2</text>
+<polygon class="nl" points="880,300 886,292 917,292 917,308 886,308"/>
+<text x="891" y="304" text-anchor="start" class="n">LED</text>
+<line x1="840" y1="350" x2="880" y2="350"/>
+<text x="845" y="345" text-anchor="start" class="v">35</text>
+<text x="832" y="354" text-anchor="end" class="p">TXD0</text>
+<polygon class="nl" points="880,350 886,342 924,342 924,358 886,358"/>
+<text x="891" y="354" text-anchor="start" class="n">TXD0</text>
+<line x1="840" y1="390" x2="880" y2="390"/>
+<text x="845" y="385" text-anchor="start" class="v">34</text>
+<text x="832" y="394" text-anchor="end" class="p">RXD0</text>
+<polygon class="nl" points="880,390 886,382 924,382 924,398 886,398"/>
+<text x="891" y="394" text-anchor="start" class="n">RXD0</text>
+<line x1="840" y1="440" x2="880" y2="440"/>
+<text x="845" y="435" text-anchor="start" class="v">16</text>
+<text x="832" y="444" text-anchor="end" class="p">IO13</text>
+<polygon class="nl" points="880,440 886,432 938,432 938,448 886,448"/>
+<text x="891" y="444" text-anchor="start" class="n">GPS_EN</text>
+<line x1="840" y1="480" x2="880" y2="480"/>
+<text x="845" y="475" text-anchor="start" class="v">27</text>
+<text x="832" y="484" text-anchor="end" class="p">IO16</text>
+<polygon class="nl" points="880,480 886,472 945,472 945,488 886,488"/>
+<text x="891" y="484" text-anchor="start" class="n">GPS_TXD</text>
+<line x1="840" y1="520" x2="880" y2="520"/>
+<text x="845" y="515" text-anchor="start" class="v">28</text>
+<text x="832" y="524" text-anchor="end" class="p">IO17</text>
+<polygon class="nl" points="880,520 886,512 945,512 945,528 886,528"/>
+<text x="891" y="524" text-anchor="start" class="n">GPS_RXD</text>
+<line x1="840" y1="560" x2="880" y2="560"/>
+<text x="845" y="555" text-anchor="start" class="v">7</text>
+<text x="832" y="564" text-anchor="end" class="p">IO35</text>
+<polygon class="nl" points="880,560 886,552 945,552 945,568 886,568"/>
+<text x="891" y="564" text-anchor="start" class="n">GPS_PPS</text>
+<line x1="700" y1="630" x2="700" y2="650"/>
+<text x="704" y="644" text-anchor="start" class="v">1</text>
+<line x1="740" y1="630" x2="740" y2="650"/>
+<text x="744" y="644" text-anchor="start" class="v">15</text>
+<line x1="780" y1="630" x2="780" y2="650"/>
+<text x="784" y="644" text-anchor="start" class="v">38</text>
+<line x1="700" y1="650" x2="780" y2="650"/>
+<circle cx="740" cy="650" r="3" class="f"/>
+<line x1="740" y1="650" x2="740" y2="658"/>
+<line x1="730" y1="658" x2="750" y2="658"/>
+<line x1="734" y1="662" x2="746" y2="662"/>
+<line x1="738" y1="666" x2="742" y2="666"/>
+<text x="740.0" y="620" text-anchor="middle" class="p">GND: 1, 15, 38, pad 39</text>
+<text x="740.0" y="520" text-anchor="middle" class="v">not connected:</text>
+<text x="740.0" y="536" text-anchor="middle" class="v">IO12, IO15</text>
+<rect x="20" y="20" width="490" height="190" rx="6" class="bb"/>
+<text x="32" y="40" text-anchor="start" class="h">Power: LiFePO4 cell straight to 3.3 V</text>
+<line x1="70" y1="90" x2="420" y2="90"/>
+<line x1="140" y1="90" x2="140" y2="80"/>
+<line x1="131" y1="80" x2="149" y2="80"/>
+<text x="140" y="75" text-anchor="middle" class="n">+3V3 = +VBAT</text>
+<line x1="70" y1="90" x2="70" y2="105"/>
+<line x1="56" y1="105" x2="84" y2="105"/>
+<line x1="63" y1="111" x2="77" y2="111"/>
+<line x1="56" y1="117" x2="84" y2="117"/>
+<line x1="63" y1="123" x2="77" y2="123"/>
+<line x1="70" y1="123" x2="70" y2="130"/>
+<text x="52" y="103" text-anchor="end" class="v">+</text>
+<text x="89" y="110" text-anchor="start" class="r">BT1</text>
+<text x="89" y="124" text-anchor="start" class="v">LiFePO4</text>
+<line x1="70" y1="130" x2="70" y2="138"/>
+<line x1="60" y1="138" x2="80" y2="138"/>
+<line x1="64" y1="142" x2="76" y2="142"/>
+<line x1="68" y1="146" x2="72" y2="146"/>
+<circle cx="230" cy="90" r="3" class="f"/>
+<line x1="230" y1="90" x2="230" y2="107"/>
+<line x1="219" y1="107" x2="241" y2="107"/>
+<path d="M219 117 Q230 110 241 117"/>
+<text x="216" y="105" text-anchor="end" class="v">+</text>
+<line x1="230" y1="113" x2="230" y2="130"/>
+<text x="245" y="108" text-anchor="start" class="r">C1</text>
+<text x="245" y="122" text-anchor="start" class="v">220 µF</text>
+<line x1="230" y1="130" x2="230" y2="138"/>
+<line x1="220" y1="138" x2="240" y2="138"/>
+<line x1="224" y1="142" x2="236" y2="142"/>
+<line x1="228" y1="146" x2="232" y2="146"/>
+<circle cx="320" cy="90" r="3" class="f"/>
+<line x1="320" y1="90" x2="320" y2="107"/>
+<line x1="309" y1="107" x2="331" y2="107"/>
+<line x1="309" y1="113" x2="331" y2="113"/>
+<line x1="320" y1="113" x2="320" y2="130"/>
+<text x="335" y="108" text-anchor="start" class="r">C2</text>
+<text x="335" y="122" text-anchor="start" class="v">10 µF</text>
+<line x1="320" y1="130" x2="320" y2="138"/>
+<line x1="310" y1="138" x2="330" y2="138"/>
+<line x1="314" y1="142" x2="326" y2="142"/>
+<line x1="318" y1="146" x2="322" y2="146"/>
+<circle cx="410" cy="90" r="3" class="f"/>
+<line x1="410" y1="90" x2="410" y2="107"/>
+<line x1="399" y1="107" x2="421" y2="107"/>
+<line x1="399" y1="113" x2="421" y2="113"/>
+<line x1="410" y1="113" x2="410" y2="130"/>
+<text x="425" y="108" text-anchor="start" class="r">C3</text>
+<text x="425" y="122" text-anchor="start" class="v">100 nF</text>
+<line x1="410" y1="130" x2="410" y2="138"/>
+<line x1="400" y1="138" x2="420" y2="138"/>
+<line x1="404" y1="142" x2="416" y2="142"/>
+<line x1="408" y1="146" x2="412" y2="146"/>
+<text x="36" y="196" text-anchor="start" class="v">C2, C3 next to U1 pin 2</text>
+<rect x="20" y="230" width="220" height="200" rx="6" class="bb"/>
+<text x="32" y="250" text-anchor="start" class="h">Reset</text>
+<line x1="70" y1="280" x2="70" y2="270"/>
+<line x1="61" y1="270" x2="79" y2="270"/>
+<text x="70" y="265" text-anchor="middle" class="n">+3V3</text>
+<line x1="70" y1="280" x2="70" y2="295"/>
+<rect x="64" y="295" width="12" height="30"/>
+<line x1="70" y1="325" x2="70" y2="340"/>
+<text x="81" y="308" text-anchor="start" class="r">R1</text>
+<text x="81" y="322" text-anchor="start" class="v">10 kΩ</text>
+<circle cx="70" cy="340" r="3" class="f"/>
+<line x1="70" y1="340" x2="130" y2="340"/>
+<polygon class="nl" points="130,340 136,332 160,332 160,348 136,348"/>
+<text x="141" y="344" text-anchor="start" class="n">EN</text>
+<line x1="70" y1="340" x2="70" y2="357"/>
+<line x1="59" y1="357" x2="81" y2="357"/>
+<line x1="59" y1="363" x2="81" y2="363"/>
+<line x1="70" y1="363" x2="70" y2="380"/>
+<text x="85" y="358" text-anchor="start" class="r">C4</text>
+<text x="85" y="372" text-anchor="start" class="v">1 µF</text>
+<line x1="70" y1="380" x2="70" y2="388"/>
+<line x1="60" y1="388" x2="80" y2="388"/>
+<line x1="64" y1="392" x2="76" y2="392"/>
+<line x1="68" y1="396" x2="72" y2="396"/>
+<rect x="260" y="230" width="250" height="200" rx="6" class="bb"/>
+<text x="272" y="250" text-anchor="start" class="h">Battery voltage</text>
+<line x1="300" y1="280" x2="300" y2="270"/>
+<line x1="291" y1="270" x2="309" y2="270"/>
+<text x="300" y="265" text-anchor="middle" class="n">+VBAT</text>
+<line x1="300" y1="280" x2="300" y2="295"/>
+<rect x="294" y="295" width="12" height="30"/>
+<line x1="300" y1="325" x2="300" y2="340"/>
+<text x="311" y="308" text-anchor="start" class="r">R2</text>
+<text x="311" y="322" text-anchor="start" class="v">1 MΩ</text>
+<circle cx="300" cy="340" r="3" class="f"/>
+<line x1="300" y1="340" x2="410" y2="340"/>
+<line x1="300" y1="340" x2="300" y2="355"/>
+<rect x="294" y="355" width="12" height="30"/>
+<line x1="300" y1="385" x2="300" y2="400"/>
+<text x="311" y="368" text-anchor="start" class="r">R3</text>
+<text x="311" y="382" text-anchor="start" class="v">1 MΩ</text>
+<line x1="300" y1="400" x2="300" y2="408"/>
+<line x1="290" y1="408" x2="310" y2="408"/>
+<line x1="294" y1="412" x2="306" y2="412"/>
+<line x1="298" y1="416" x2="302" y2="416"/>
+<circle cx="370" cy="340" r="3" class="f"/>
+<line x1="370" y1="340" x2="370" y2="357"/>
+<line x1="359" y1="357" x2="381" y2="357"/>
+<line x1="359" y1="363" x2="381" y2="363"/>
+<line x1="370" y1="363" x2="370" y2="380"/>
+<text x="385" y="358" text-anchor="start" class="r">C7</text>
+<text x="385" y="372" text-anchor="start" class="v">100 nF</text>
+<line x1="370" y1="380" x2="370" y2="388"/>
+<line x1="360" y1="388" x2="380" y2="388"/>
+<line x1="364" y1="392" x2="376" y2="392"/>
+<line x1="368" y1="396" x2="372" y2="396"/>
+<polygon class="nl" points="410,340 416,332 496,332 496,348 416,348"/>
+<text x="421" y="344" text-anchor="start" class="n">VBAT_SENSE</text>
+<rect x="20" y="450" width="490" height="180" rx="6" class="bb"/>
+<text x="32" y="470" text-anchor="start" class="h">32.768 kHz crystal (slow clock)</text>
+<polygon class="nl" points="150,520 144,512 92,512 92,528 144,528"/>
+<text x="139" y="524" text-anchor="end" class="n">XTAL_P</text>
+<line x1="150" y1="520" x2="210" y2="520"/>
+<circle cx="210" cy="520" r="3" class="f"/>
+<line x1="210" y1="520" x2="230" y2="520"/>
+<line x1="230" y1="510" x2="230" y2="530"/>
+<rect x="234" y="512" width="12" height="16"/>
+<line x1="250" y1="510" x2="250" y2="530"/>
+<line x1="250" y1="520" x2="270" y2="520"/>
+<text x="240" y="502" text-anchor="middle" class="r">Y1 32.768 kHz</text>
+<line x1="270" y1="520" x2="330" y2="520"/>
+<circle cx="330" cy="520" r="3" class="f"/>
+<polygon class="nl" points="330,520 336,512 388,512 388,528 336,528"/>
+<text x="341" y="524" text-anchor="start" class="n">XTAL_N</text>
+<line x1="210" y1="520" x2="210" y2="537"/>
+<line x1="199" y1="537" x2="221" y2="537"/>
+<line x1="199" y1="543" x2="221" y2="543"/>
+<line x1="210" y1="543" x2="210" y2="560"/>
+<text x="225" y="538" text-anchor="start" class="r">C5</text>
+<text x="225" y="552" text-anchor="start" class="v">18 pF</text>
+<line x1="210" y1="560" x2="210" y2="568"/>
+<line x1="200" y1="568" x2="220" y2="568"/>
+<line x1="204" y1="572" x2="216" y2="572"/>
+<line x1="208" y1="576" x2="212" y2="576"/>
+<line x1="330" y1="520" x2="330" y2="537"/>
+<line x1="319" y1="537" x2="341" y2="537"/>
+<line x1="319" y1="543" x2="341" y2="543"/>
+<line x1="330" y1="543" x2="330" y2="560"/>
+<text x="345" y="538" text-anchor="start" class="r">C6</text>
+<text x="345" y="552" text-anchor="start" class="v">18 pF</text>
+<line x1="330" y1="560" x2="330" y2="568"/>
+<line x1="320" y1="568" x2="340" y2="568"/>
+<line x1="324" y1="572" x2="336" y2="572"/>
+<line x1="328" y1="576" x2="332" y2="576"/>
+<text x="36" y="616" text-anchor="start" class="v">C5 = C6 ≈ 2 × (CL − 3 pF), for CL = 12.5 pF</text>
+<rect x="1010" y="20" width="370" height="120" rx="6" class="bb"/>
+<text x="1022" y="40" text-anchor="start" class="h">Clock movement</text>
+<line x1="1150" y1="74" x2="1190" y2="74"/>
+<polygon class="nl" points="1150,74 1144,66 1092,66 1092,82 1144,82"/>
+<text x="1139" y="78" text-anchor="end" class="n">COIL_A</text>
+<line x1="1150" y1="100" x2="1190" y2="100"/>
+<polygon class="nl" points="1150,100 1144,92 1092,92 1092,108 1144,108"/>
+<text x="1139" y="104" text-anchor="end" class="n">COIL_B</text>
+<rect x="1210" y="60" width="22" height="54"/>
+<line x1="1190" y1="74" x2="1210" y2="74"/>
+<text x="1221" y="78" text-anchor="middle" class="v">1</text>
+<text x="1238" y="78" text-anchor="start" class="v">coil</text>
+<line x1="1190" y1="100" x2="1210" y2="100"/>
+<text x="1221" y="104" text-anchor="middle" class="v">2</text>
+<text x="1238" y="104" text-anchor="start" class="v">coil</text>
+<text x="1221" y="52" text-anchor="middle" class="r">J1</text>
+<text x="1221" y="130" text-anchor="middle" class="v"></text>
+<rect x="1010" y="160" width="180" height="240" rx="6" class="bb"/>
+<text x="1022" y="180" text-anchor="start" class="h">CONFIG / BOOT</text>
+<line x1="1050" y1="210" x2="1050" y2="200"/>
+<line x1="1041" y1="200" x2="1059" y2="200"/>
+<text x="1050" y="195" text-anchor="middle" class="n">+3V3</text>
+<line x1="1050" y1="210" x2="1050" y2="225"/>
+<rect x="1044" y="225" width="12" height="30"/>
+<line x1="1050" y1="255" x2="1050" y2="270"/>
+<text x="1061" y="238" text-anchor="start" class="r">R4</text>
+<text x="1061" y="252" text-anchor="start" class="v">10 kΩ</text>
+<circle cx="1050" cy="270" r="3" class="f"/>
+<line x1="1050" y1="270" x2="1080" y2="270"/>
+<polygon class="nl" points="1080,270 1086,262 1138,262 1138,278 1086,278"/>
+<text x="1091" y="274" text-anchor="start" class="n">CONFIG</text>
+<line x1="1050" y1="270" x2="1050" y2="285"/>
+<circle cx="1050" cy="288" r="3"/>
+<circle cx="1050" cy="308" r="3"/>
+<line x1="1050" y1="311" x2="1050" y2="326"/>
+<line x1="1039" y1="284" x2="1039" y2="312"/>
+<line x1="1039" y1="298" x2="1028" y2="298"/>
+<line x1="1028" y1="292" x2="1028" y2="304"/>
+<text x="1060" y="296" text-anchor="start" class="r">SW1</text>
+<text x="1060" y="310" text-anchor="start" class="v">tactile</text>
+<line x1="1050" y1="326" x2="1050" y2="334"/>
+<line x1="1040" y1="334" x2="1060" y2="334"/>
+<line x1="1044" y1="338" x2="1056" y2="338"/>
+<line x1="1048" y1="342" x2="1052" y2="342"/>
+<text x="1026" y="372" text-anchor="start" class="v">press: settings</text>
+<text x="1026" y="388" text-anchor="start" class="v">hold 3 s: battery change</text>
+<rect x="1210" y="160" width="170" height="240" rx="6" class="bb"/>
+<text x="1222" y="180" text-anchor="start" class="h">Status LED</text>
+<polygon class="nl" points="1260,220 1266,212 1297,212 1297,228 1266,228"/>
+<text x="1271" y="224" text-anchor="start" class="n">LED</text>
+<line x1="1260" y1="220" x2="1260" y2="240"/>
+<line x1="1260" y1="240" x2="1260" y2="255"/>
+<rect x="1254" y="255" width="12" height="30"/>
+<line x1="1260" y1="285" x2="1260" y2="300"/>
+<text x="1271" y="268" text-anchor="start" class="r">R5</text>
+<text x="1271" y="282" text-anchor="start" class="v">1 kΩ</text>
+<line x1="1260" y1="300" x2="1260" y2="315"/>
+<polygon points="1251,315 1269,315 1260,331"/>
+<line x1="1251" y1="331" x2="1269" y2="331"/>
+<line x1="1260" y1="331" x2="1260" y2="350"/>
+<line x1="1272" y1="316" x2="1281" y2="308"/>
+<polygon class="f" points="1283,306 1276,308 1280,312"/>
+<line x1="1272" y1="325" x2="1281" y2="317"/>
+<polygon class="f" points="1283,315 1276,317 1280,321"/>
+<text x="1288" y="326" text-anchor="start" class="r">D1</text>
+<text x="1288" y="340" text-anchor="start" class="v">LED</text>
+<line x1="1260" y1="350" x2="1260" y2="358"/>
+<line x1="1250" y1="358" x2="1270" y2="358"/>
+<line x1="1254" y1="362" x2="1266" y2="362"/>
+<line x1="1258" y1="366" x2="1262" y2="366"/>
+<rect x="1010" y="420" width="370" height="210" rx="6" class="bb"/>
+<text x="1022" y="440" text-anchor="start" class="h">Programming (first flash)</text>
+<line x1="1150" y1="470" x2="1190" y2="470"/>
+<polygon class="nl" points="1150,470 1144,462 1106,462 1106,478 1144,478"/>
+<text x="1139" y="474" text-anchor="end" class="n">+3V3</text>
+<line x1="1150" y1="496" x2="1190" y2="496"/>
+<polygon class="nl" points="1150,496 1144,488 1113,488 1113,504 1144,504"/>
+<text x="1139" y="500" text-anchor="end" class="n">GND</text>
+<line x1="1150" y1="522" x2="1190" y2="522"/>
+<polygon class="nl" points="1150,522 1144,514 1106,514 1106,530 1144,530"/>
+<text x="1139" y="526" text-anchor="end" class="n">TXD0</text>
+<line x1="1150" y1="548" x2="1190" y2="548"/>
+<polygon class="nl" points="1150,548 1144,540 1106,540 1106,556 1144,556"/>
+<text x="1139" y="552" text-anchor="end" class="n">RXD0</text>
+<line x1="1150" y1="574" x2="1190" y2="574"/>
+<polygon class="nl" points="1150,574 1144,566 1120,566 1120,582 1144,582"/>
+<text x="1139" y="578" text-anchor="end" class="n">EN</text>
+<line x1="1150" y1="600" x2="1190" y2="600"/>
+<polygon class="nl" points="1150,600 1144,592 1092,592 1092,608 1144,608"/>
+<text x="1139" y="604" text-anchor="end" class="n">CONFIG</text>
+<rect x="1210" y="456" width="22" height="158"/>
+<line x1="1190" y1="470" x2="1210" y2="470"/>
+<text x="1221" y="474" text-anchor="middle" class="v">1</text>
+<text x="1238" y="474" text-anchor="start" class="v">3V3</text>
+<line x1="1190" y1="496" x2="1210" y2="496"/>
+<text x="1221" y="500" text-anchor="middle" class="v">2</text>
+<text x="1238" y="500" text-anchor="start" class="v">GND</text>
+<line x1="1190" y1="522" x2="1210" y2="522"/>
+<text x="1221" y="526" text-anchor="middle" class="v">3</text>
+<text x="1238" y="526" text-anchor="start" class="v">TX</text>
+<line x1="1190" y1="548" x2="1210" y2="548"/>
+<text x="1221" y="552" text-anchor="middle" class="v">4</text>
+<text x="1238" y="552" text-anchor="start" class="v">RX</text>
+<line x1="1190" y1="574" x2="1210" y2="574"/>
+<text x="1221" y="578" text-anchor="middle" class="v">5</text>
+<text x="1238" y="578" text-anchor="start" class="v">EN</text>
+<line x1="1190" y1="600" x2="1210" y2="600"/>
+<text x="1221" y="604" text-anchor="middle" class="v">6</text>
+<text x="1238" y="604" text-anchor="start" class="v">IO0</text>
+<text x="1221" y="448" text-anchor="middle" class="r">J2</text>
+<text x="1221" y="630" text-anchor="middle" class="v"></text>
+<rect x="20" y="660" width="480" height="390" rx="6" class="ob"/>
+<text x="32" y="680" text-anchor="start" class="h">Optional: chime amplifier on the DAC</text>
+<polygon class="nl" points="130,770 124,762 79,762 79,778 124,778"/>
+<text x="119" y="774" text-anchor="end" class="n">CHIME</text>
+<line x1="130" y1="770" x2="145" y2="770"/>
+<rect x="145" y="764" width="30" height="12"/>
+<line x1="175" y1="770" x2="190" y2="770"/>
+<text x="160" y="758" text-anchor="middle" class="r">R7 220 Ω</text>
+<line x1="190" y1="770" x2="250" y2="770"/>
+<circle cx="220" cy="770" r="3" class="f"/>
+<line x1="220" y1="770" x2="220" y2="785"/>
+<rect x="214" y="785" width="12" height="30"/>
+<line x1="220" y1="815" x2="220" y2="830"/>
+<text x="231" y="798" text-anchor="start" class="r">R8</text>
+<text x="231" y="812" text-anchor="start" class="v">100 kΩ</text>
+<line x1="220" y1="830" x2="220" y2="838"/>
+<line x1="210" y1="838" x2="230" y2="838"/>
+<line x1="214" y1="842" x2="226" y2="842"/>
+<line x1="218" y1="846" x2="222" y2="846"/>
+<line x1="250" y1="770" x2="264" y2="770"/>
+<line x1="264" y1="754" x2="264" y2="786"/>
+<line x1="264" y1="762" x2="280" y2="748"/>
+<line x1="280" y1="748" x2="280" y2="730"/>
+<line x1="264" y1="778" x2="280" y2="792"/>
+<line x1="280" y1="792" x2="280" y2="810"/>
+<polygon class="f" points="280,792 271,790 276,784"/>
+<text x="288" y="768" text-anchor="start" class="r">Q2</text>
+<text x="288" y="782" text-anchor="start" class="v">BC337-40</text>
+<line x1="280" y1="730" x2="280" y2="720"/>
+<line x1="271" y1="720" x2="289" y2="720"/>
+<text x="280" y="715" text-anchor="middle" class="n">+VBAT</text>
+<line x1="280" y1="810" x2="280" y2="822"/>
+<rect x="273" y="822" width="14" height="22"/>
+<polygon points="287,822 300,812 300,854 287,844"/>
+<line x1="280" y1="844" x2="280" y2="870"/>
+<text x="306" y="832" text-anchor="start" class="r">SP1</text>
+<text x="306" y="846" text-anchor="start" class="v">8 Ω, 0.5 W</text>
+<line x1="280" y1="870" x2="280" y2="878"/>
+<line x1="270" y1="878" x2="290" y2="878"/>
+<line x1="274" y1="882" x2="286" y2="882"/>
+<line x1="278" y1="886" x2="282" y2="886"/>
+<line x1="420" y1="770" x2="420" y2="760"/>
+<line x1="411" y1="760" x2="429" y2="760"/>
+<text x="420" y="755" text-anchor="middle" class="n">+VBAT</text>
+<line x1="420" y1="770" x2="420" y2="787"/>
+<line x1="409" y1="787" x2="431" y2="787"/>
+<path d="M409 797 Q420 790 431 797"/>
+<text x="406" y="785" text-anchor="end" class="v">+</text>
+<line x1="420" y1="793" x2="420" y2="810"/>
+<text x="435" y="788" text-anchor="start" class="r">C8</text>
+<text x="435" y="802" text-anchor="start" class="v">470 µF</text>
+<line x1="420" y1="810" x2="420" y2="818"/>
+<line x1="410" y1="818" x2="430" y2="818"/>
+<line x1="414" y1="822" x2="426" y2="822"/>
+<line x1="418" y1="826" x2="422" y2="826"/>
+<text x="36" y="940" text-anchor="start" class="v">Emitter follower: the speaker follows the DAC.</text>
+<text x="36" y="958" text-anchor="start" class="v">R8 keeps Q2 off in sleep. Firmware fades the DAC</text>
+<text x="36" y="976" text-anchor="start" class="v">bias in and out (no thump, 0 mA between chimes).</text>
+<text x="36" y="1000" text-anchor="start" class="v">Or a MAX98357A on IO18/19/21 instead (I2S).</text>
+<rect x="520" y="660" width="470" height="390" rx="6" class="ob"/>
+<text x="532" y="680" text-anchor="start" class="h">Optional: GPS module (fit later)</text>
+<line x1="620" y1="730" x2="620" y2="720"/>
+<line x1="611" y1="720" x2="629" y2="720"/>
+<text x="620" y="715" text-anchor="middle" class="n">+3V3</text>
+<line x1="620" y1="730" x2="620" y2="745"/>
+<rect x="614" y="745" width="12" height="30"/>
+<line x1="620" y1="775" x2="620" y2="790"/>
+<text x="631" y="758" text-anchor="start" class="r">R9</text>
+<text x="631" y="772" text-anchor="start" class="v">100 kΩ</text>
+<line x1="620" y1="790" x2="620" y2="810"/>
+<circle cx="620" cy="810" r="3" class="f"/>
+<polygon class="nl" points="610,810 604,802 552,802 552,818 604,818"/>
+<text x="599" y="814" text-anchor="end" class="n">GPS_EN</text>
+<line x1="610" y1="810" x2="650" y2="810"/>
+<line x1="650" y1="810" x2="660" y2="810"/>
+<line x1="660" y1="796" x2="660" y2="824"/>
+<line x1="665" y1="793" x2="665" y2="803"/>
+<line x1="665" y1="805" x2="665" y2="815"/>
+<line x1="665" y1="817" x2="665" y2="827"/>
+<line x1="665" y1="798" x2="680" y2="798"/>
+<line x1="680" y1="798" x2="680" y2="770"/>
+<line x1="665" y1="822" x2="680" y2="822"/>
+<line x1="680" y1="822" x2="680" y2="850"/>
+<line x1="665" y1="810" x2="680" y2="810"/>
+<line x1="680" y1="810" x2="680" y2="798"/>
+<polygon class="f" points="675,810 669,806 669,814"/>
+<text x="688" y="808" text-anchor="start" class="r">Q3</text>
+<text x="688" y="822" text-anchor="start" class="v">DMG3415</text>
+<line x1="680" y1="770" x2="680" y2="760"/>
+<line x1="671" y1="760" x2="689" y2="760"/>
+<text x="680" y="755" text-anchor="middle" class="n">+3V3</text>
+<line x1="680" y1="850" x2="680" y2="880"/>
+<line x1="680" y1="880" x2="790" y2="880"/>
+<rect x="810" y="866" width="22" height="132"/>
+<line x1="790" y1="880" x2="810" y2="880"/>
+<text x="821" y="884" text-anchor="middle" class="v">1</text>
+<text x="838" y="884" text-anchor="start" class="v">VCC</text>
+<line x1="790" y1="906" x2="810" y2="906"/>
+<text x="821" y="910" text-anchor="middle" class="v">2</text>
+<text x="838" y="910" text-anchor="start" class="v">TX</text>
+<line x1="790" y1="932" x2="810" y2="932"/>
+<text x="821" y="936" text-anchor="middle" class="v">3</text>
+<text x="838" y="936" text-anchor="start" class="v">RX</text>
+<line x1="790" y1="958" x2="810" y2="958"/>
+<text x="821" y="962" text-anchor="middle" class="v">4</text>
+<text x="838" y="962" text-anchor="start" class="v">PPS</text>
+<line x1="790" y1="984" x2="810" y2="984"/>
+<text x="821" y="988" text-anchor="middle" class="v">5</text>
+<text x="838" y="988" text-anchor="start" class="v">GND</text>
+<text x="821" y="858" text-anchor="middle" class="r">J3</text>
+<text x="821" y="1014" text-anchor="middle" class="v"></text>
+<line x1="750" y1="906" x2="790" y2="906"/>
+<polygon class="nl" points="750,906 744,898 685,898 685,914 744,914"/>
+<text x="739" y="910" text-anchor="end" class="n">GPS_TXD</text>
+<line x1="750" y1="932" x2="790" y2="932"/>
+<polygon class="nl" points="750,932 744,924 685,924 685,940 744,940"/>
+<text x="739" y="936" text-anchor="end" class="n">GPS_RXD</text>
+<line x1="750" y1="958" x2="790" y2="958"/>
+<polygon class="nl" points="750,958 744,950 685,950 685,966 744,966"/>
+<text x="739" y="962" text-anchor="end" class="n">GPS_PPS</text>
+<line x1="770" y1="984" x2="790" y2="984"/>
+<line x1="770" y1="984" x2="770" y2="992"/>
+<line x1="760" y1="992" x2="780" y2="992"/>
+<line x1="764" y1="996" x2="776" y2="996"/>
+<line x1="768" y1="1000" x2="772" y2="1000"/>
+<text x="536" y="1032" text-anchor="start" class="v">IO13 low = GPS on. Held high in deep sleep.</text>
+<rect x="1010" y="660" width="370" height="390" rx="6" class="ob"/>
+<text x="1022" y="680" text-anchor="start" class="h">Alternative: 18650 Li-ion cell</text>
+<line x1="1050" y1="770" x2="1050" y2="785"/>
+<line x1="1036" y1="785" x2="1064" y2="785"/>
+<line x1="1043" y1="791" x2="1057" y2="791"/>
+<line x1="1036" y1="797" x2="1064" y2="797"/>
+<line x1="1043" y1="803" x2="1057" y2="803"/>
+<line x1="1050" y1="803" x2="1050" y2="810"/>
+<text x="1032" y="783" text-anchor="end" class="v">+</text>
+<text x="1069" y="790" text-anchor="start" class="r">BT1</text>
+<text x="1069" y="804" text-anchor="start" class="v">18650</text>
+<line x1="1050" y1="810" x2="1050" y2="818"/>
+<line x1="1040" y1="818" x2="1060" y2="818"/>
+<line x1="1044" y1="822" x2="1056" y2="822"/>
+<line x1="1048" y1="826" x2="1052" y2="826"/>
+<line x1="1050" y1="770" x2="1180" y2="770"/>
+<circle cx="1130" cy="770" r="3" class="f"/>
+<line x1="1130" y1="770" x2="1130" y2="787"/>
+<line x1="1119" y1="787" x2="1141" y2="787"/>
+<line x1="1119" y1="793" x2="1141" y2="793"/>
+<line x1="1130" y1="793" x2="1130" y2="810"/>
+<text x="1145" y="788" text-anchor="start" class="r">C9</text>
+<text x="1145" y="802" text-anchor="start" class="v">1 µF</text>
+<line x1="1130" y1="810" x2="1130" y2="818"/>
+<line x1="1120" y1="818" x2="1140" y2="818"/>
+<line x1="1124" y1="822" x2="1136" y2="822"/>
+<line x1="1128" y1="826" x2="1132" y2="826"/>
+<line x1="1050" y1="770" x2="1050" y2="760"/>
+<line x1="1041" y1="760" x2="1059" y2="760"/>
+<text x="1050" y="755" text-anchor="middle" class="n">+VBAT</text>
+<rect x="1180" y="750" width="80" height="50"/>
+<text x="1220" y="774" text-anchor="middle" class="r">U3</text>
+<text x="1220" y="744" text-anchor="middle" class="v">RT9080-33</text>
+<text x="1186" y="765" text-anchor="start" class="v">IN</text>
+<text x="1254" y="765" text-anchor="end" class="v">OUT</text>
+<line x1="1220" y1="800" x2="1220" y2="814"/>
+<line x1="1220" y1="814" x2="1220" y2="822"/>
+<line x1="1210" y1="822" x2="1230" y2="822"/>
+<line x1="1214" y1="826" x2="1226" y2="826"/>
+<line x1="1218" y1="830" x2="1222" y2="830"/>
+<line x1="1260" y1="770" x2="1350" y2="770"/>
+<circle cx="1300" cy="770" r="3" class="f"/>
+<line x1="1300" y1="770" x2="1300" y2="787"/>
+<line x1="1289" y1="787" x2="1311" y2="787"/>
+<line x1="1289" y1="793" x2="1311" y2="793"/>
+<line x1="1300" y1="793" x2="1300" y2="810"/>
+<text x="1315" y="788" text-anchor="start" class="r">C10</text>
+<text x="1315" y="802" text-anchor="start" class="v">1 µF</text>
+<line x1="1300" y1="810" x2="1300" y2="818"/>
+<line x1="1290" y1="818" x2="1310" y2="818"/>
+<line x1="1294" y1="822" x2="1306" y2="822"/>
+<line x1="1298" y1="826" x2="1302" y2="826"/>
+<line x1="1350" y1="770" x2="1350" y2="760"/>
+<line x1="1341" y1="760" x2="1359" y2="760"/>
+<text x="1350" y="755" text-anchor="middle" class="n">+3V3</text>
+<text x="1026" y="910" text-anchor="start" class="v">Replaces the LiFePO4 cell. R2 stays on</text>
+<text x="1026" y="928" text-anchor="start" class="v">+VBAT (the cell), not on +3V3.</text>
+<text x="1026" y="952" text-anchor="start" class="v">Use a protected cell.</text>
+<text x="1026" y="976" text-anchor="start" class="v">Build: -DSUPPLY_VLOW=3100</text>
+</svg>
+</div>
+<figcaption>TrueTick minimum board. U1 pin numbers are ESP32-WROOM-32E module pins. On the LiFePO4 board +VBAT and +3V3 are the same rail; with an 18650 the regulator U3 sits between them and the divider R2 measures the cell.</figcaption>
+</figure>
+
+
 <h2>Parts list</h2>
 <p>Seventeen required placements including the cell holder. Optional parts are listed after them with the reason you might add each.</p>
 <div class="tbl"><table>
@@ -151,7 +716,7 @@ a{color:var(--accent)}
 <tr><td class="mono">D2, D3</td><td>Coil clamp</td><td>BAT54S (dual Schottky) ×2</td><td>Catches the coil's switch-off spike, as in the Silicon Chip design. The ESP32's own pin diodes do this weakly.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">Q1</td><td>Reverse-polarity FET</td><td>P-MOSFET, e.g. DMG3415</td><td>Only if the cell holder isn't keyed.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">J3, Q2, R7</td><td>GPS footprint (fit later)</td><td>4-pin header, P-MOSFET (e.g. DMG3415), 100 kΩ gate pull-up</td><td>Room for a GPS module where WiFi is poor. The FET cuts its 25–45 mA when it isn't syncing. Firmware support is a proposal.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
-<tr><td class="mono">U2</td><td>Chime amplifier</td><td>MAX98357A (I2S) or PAM8302 (DAC GPIO26)</td><td>Westminster / Whittington chimes. Wire its shutdown pin so it sleeps with the clock.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
+<tr><td class="mono">Q2, R7, R8, C8, SP1</td><td>Chime amplifier</td><td>BC337-40, 220 Ω, 100 kΩ, 470 µF, 8 Ω 0.5 W speaker</td><td>One-transistor emitter follower on the DAC (GPIO26) for the Westminster / Whittington chimes. Draws about 125 mA while chiming and nothing between chimes. A MAX98357A (I2S) module is the louder, more efficient alternative.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 </tbody></table></div>
 
 <div class="callout">
@@ -161,6 +726,9 @@ a{color:var(--accent)}
 
 <h2>Changing the battery</h2>
 <p>No backup capacitor is needed. Hold CONFIG for 3 seconds until the LED blinks fast, then let go: the hands stop, their position is saved, and three long flashes say the battery can come out. With the new cell in, the clock starts from that position and catches up by itself. A short press instead starts the hands again. A flat battery needs no button at all: the clock parks at 12:00 and saves that first.</p>
+
+<h2>Several clocks in one house</h2>
+<p>Each clock has its own address. Out of the box it is <code>http://truetick-xxxx.local/</code>, where xxxx is the end of its chip ID (shown on the settings page). Rename each one under Clock details, for example <code>kitchen</code>, and it answers at <code>http://kitchen.local/</code>. The router lists it by the same name.</p>
 
 <h2>Using a standard 18650 instead</h2>
 <p>A Li-ion 18650 runs from 4.2 V down to about 3.0 V, above the module's 3.6 V limit when full, so it needs a regulator. That is the only change: a low-dropout regulator with its two capacitors between the cell and the 3V3 rail. The divider stays on the cell side so it measures the battery, not the regulated rail.</p>
@@ -196,6 +764,7 @@ a{color:var(--accent)}
 <tr><td class="num">34</td><td>Battery voltage (ADC1 channel 6)</td><td>ULP, once a second</td><td class="done">espclock4-xtal build</td></tr>
 <tr><td class="num">0</td><td>CONFIG button (and BOOT for flashing)</td><td>ULP: LED on while held, wakes CPU on release</td><td class="done">as today</td></tr>
 <tr><td class="num">2</td><td>Status LED</td><td>ULP codes, CPU while awake</td><td class="done">as today</td></tr>
+<tr><td class="num">26</td><td>Chime audio (DAC)</td><td>CPU while chiming</td><td class="done">as today, with fade in/out</td></tr>
 <tr><td class="num">13</td><td>GPS power switch (low = on)</td><td>CPU; held high in deep sleep</td><td class="todo">proposal</td></tr>
 <tr><td class="num">16, 17</td><td>GPS UART (RX2 / TX2)</td><td>CPU while syncing</td><td class="todo">proposal</td></tr>
 <tr><td class="num">35</td><td>GPS 1PPS (pulse on each second)</td><td>CPU or ULP, to line up the second exactly</td><td class="todo">proposal</td></tr>

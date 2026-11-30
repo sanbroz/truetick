@@ -72,6 +72,7 @@ struct ClockParams {
   bool auto_update = true;             // check GitHub once a day after a successful sync and install newer releases
 };
 static char param_repo[64] = GITHUB_REPO_DEFAULT;   // GitHub "owner/repo" with the releases
+static char param_host[32] = "";                     // network name (mDNS / DHCP); empty = truetick-xxxx from the chip ID
 static long upd_checked = 0;                         // time of the last automatic update check (epoch)
 static ClockParams cparams;
 static AsyncWebServer server(80);
@@ -402,6 +403,7 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("wiggle")) cparams.wiggle = dict["wiggle"];
   if (dict.containsKey("auto_update")) cparams.auto_update = dict["auto_update"];
   if (dict.containsKey("repo")) strlcpy(param_repo, dict["repo"] | "", sizeof(param_repo));
+  if (dict.containsKey("host")) strlcpy(param_host, dict["host"] | "", sizeof(param_host));
   if (dict.containsKey("upd_checked")) upd_checked = dict["upd_checked"];
   if (dict.containsKey("slowclk")) saved_slowclk = dict["slowclk"];
   clamp_params(cparams);
@@ -465,6 +467,7 @@ void save_config() {
   dict["wiggle"] = cparams.wiggle;
   dict["auto_update"] = cparams.auto_update;
   dict["repo"] = param_repo;
+  dict["host"] = param_host;
   dict["upd_checked"] = upd_checked;
   dict["parked"] = _get(VAR_PARK) == 2;
   dict["tz"] = param_tz;
@@ -517,8 +520,18 @@ char* getClockName() {
   return clockname;
 }
 
+// This clock's network name: http://<name>.local/ and the name the router shows. Each clock in the
+// house needs its own, so the default carries the last 4 hex digits of the chip ID (truetick-0a24).
+const char* clock_host() {
+  static char host[32];
+  if (param_host[0]) return param_host;
+  snprintf(host, sizeof(host), "truetick-%04x", (unsigned)(ESP.getEfuseMac() & 0xffff));
+  return host;
+}
+
 // Connect to WiFi using WiFiManager
 bool init_wifi(int timeout = 10) {
+  WiFi.setHostname(clock_host());   // DHCP name (applies when the station interface starts)
   wifimgr.setDebugOutput(false);
   wifimgr.setCustomHeadElement(jscript);
   wifimgr.addParameter(&form_clockTime);

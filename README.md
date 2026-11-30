@@ -8,7 +8,7 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 
 - **Accurate time:** NTP with automatic fallback servers (time.google.com, time.cloudflare.com, pool.ntp.org). Timezone and daylight saving are set from the IANA name, e.g. `Asia/Kolkata`.
 - **Never runs backwards:** when the hands are ahead the clock stops and waits. When they're behind it fast-forwards, unless waiting is quicker. Every second of error is corrected.
-- **Settings page** at `http://truetick.local/`:
+- **Settings page** at `http://truetick-xxxx.local/` (the last 4 characters of the chip ID; rename each clock on the page, e.g. `http://kitchen.local/`):
   - set the hands (pause, move the second hand, ±1 s, enter the time they show)
   - timezone and NTP server
   - movement pulse tuning
@@ -39,7 +39,7 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 
 ## Getting to the settings page
 
-The clock sleeps most of the time with WiFi off. The settings page at `http://truetick.local/` (or the clock's IP) is available:
+The clock sleeps most of the time with WiFi off. The settings page at `http://truetick-xxxx.local/`, or whatever name you gave the clock (or the clock's IP), is available:
 
 - **for 5 minutes after power-on.** If the saved WiFi can't be reached, the **TrueTick-xxxx** setup hotspot opens for 3 minutes instead.
 - **after a press of the config button (BOOT, GPIO0).** The clock keeps running; the LED double-flashes while the page is up (5 minutes, longer while you use it). The LED lights while the button is held; the clock wakes when you let go.
