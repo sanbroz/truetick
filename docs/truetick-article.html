@@ -41,7 +41,8 @@ figure .fig{background:#ffffff;color:#16181d;border:1px solid var(--rule);paddin
 figcaption{font:italic 15px/1.45 var(--body);color:var(--mute);margin-top:8px;max-width:70ch}
 figcaption b{font-style:normal;font-family:var(--sans);font-weight:600;color:var(--ink)}
 .fig svg{display:block;width:100%;height:auto}
-svg.sch{min-width:1000px}
+svg.sch{min-width:0}
+@media (max-width:700px){svg.sch{min-width:900px}}
 .sch line,.sch rect,.sch polygon,.sch path,.sch circle{fill:none;stroke:#16181d;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .sch .f{fill:#16181d;stroke:none}
 .sch .u{stroke-width:2}
