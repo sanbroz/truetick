@@ -67,6 +67,21 @@ td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowra
 ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 .end{font:13px/1.5 var(--sans);color:var(--mute);border-top:1px solid var(--rule);margin-top:44px;padding-top:12px}
 .end b{color:var(--ink)}
+@page{size:A4;margin:14mm 13mm}
+@media print{
+  :root{color-scheme:light}
+  body{font-size:11pt;background:#fff}
+  .band,.panel,.fig,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .band{margin-top:0;padding-top:20px;padding-bottom:18px}
+  main{padding-block:16px 0}
+  svg.sch{min-width:0!important;width:100%;height:auto}
+  figure .fig,.tbl{overflow:visible}
+  figure,.panel,.fig,svg,tr,.parts h4,.parts p,ol.steps li,.note,.end{break-inside:avoid;page-break-inside:avoid}
+  h2,h3,h4{break-after:avoid;page-break-after:avoid}
+  p{orphans:3;widows:3}
+  thead{display:table-header-group}
+  table{min-width:0!important}
+}
 </style>
 
 <header class="band"><div class="wrap">

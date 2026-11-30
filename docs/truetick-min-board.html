@@ -63,6 +63,21 @@ svg.sch{min-width:0}
 .sch .p{font-size:11px}
 footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 a{color:var(--accent)}
+@page{size:A4;margin:14mm 13mm}
+@media print{
+  :root{color-scheme:light}
+  body{font-size:11pt}
+  figure,.card,.callout,.tbl,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  svg.sch{min-width:0!important;width:100%;height:auto}
+  figure svg{min-width:0!important}
+  figure .scroll,.tbl{overflow:visible}
+  figure,.card,.callout,svg,tr,li{break-inside:avoid;page-break-inside:avoid}
+  h2,h3{break-after:avoid;page-break-after:avoid}
+  p{orphans:3;widows:3}
+  thead{display:table-header-group}
+  table{min-width:0!important}
+  td.num{white-space:normal}
+}
 </style>
 
 <div class="wrap">
@@ -716,7 +731,7 @@ a{color:var(--accent)}
 <tr><td class="mono">R6</td><td>Coil series resistor</td><td class="num">sized from coil resistance</td><td>Brings the drive closer to the movement's designed 1.5 V: quieter tick, less current.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">D2, D3</td><td>Coil clamp</td><td>BAT54S (dual Schottky) ×2</td><td>Catches the coil's switch-off spike, as in the Silicon Chip design. The ESP32's own pin diodes do this weakly.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">Q1</td><td>Reverse-polarity FET</td><td>P-MOSFET, e.g. DMG3415</td><td>Only if the cell holder isn't keyed.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
-<tr><td class="mono">J3, Q2, R7</td><td>GPS footprint (fit later)</td><td>4-pin header, P-MOSFET (e.g. DMG3415), 100 kΩ gate pull-up</td><td>Room for a GPS module where WiFi is poor. The FET cuts its 25–45 mA when it isn't syncing. Firmware support is a proposal.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
+<tr><td class="mono">J3, Q3, R9</td><td>GPS footprint (fit later)</td><td>4-pin header, P-MOSFET (e.g. DMG3415), 100 kΩ gate pull-up</td><td>Room for a GPS module where WiFi is poor. The FET cuts its 25–45 mA when it isn't syncing. Firmware support is a proposal.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">Q2, R7, R8, C8, SP1</td><td>Chime amplifier</td><td>BC337-40, 220 Ω, 100 kΩ, 470 µF, 8 Ω 0.5 W speaker</td><td>One-transistor emitter follower on the DAC (GPIO26) for the Westminster / Whittington chimes. Draws about 125 mA while chiming and nothing between chimes. A MAX98357A (I2S) module is the louder, more efficient alternative.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 </tbody></table></div>
 
@@ -737,7 +752,7 @@ a{color:var(--accent)}
 <thead><tr><th>Ref</th><th>Part</th><th>Example</th><th>Notes</th></tr></thead>
 <tbody>
 <tr><td class="mono">U3</td><td>LDO regulator, 3.3 V</td><td>RT9080-33 (about 2 µA idle, 600 mA) or XC6220B331 (about 8 µA, 1 A)</td><td>Must stay low-idle and still deliver WiFi bursts. Avoid AMS1117, AP2112 (high idle current) and HT7333 / MCP1700 (only 250 mA).</td></tr>
-<tr><td class="mono">C8, C9</td><td>Regulator capacitors</td><td class="num">1 µF in, 1 µF out (per datasheet)</td><td>The 220 µF / 10 µF / 100 nF at the module stay as they are.</td></tr>
+<tr><td class="mono">C9, C10</td><td>Regulator capacitors</td><td class="num">1 µF in, 1 µF out (per datasheet)</td><td>The 220 µF / 10 µF / 100 nF at the module stay as they are.</td></tr>
 <tr><td class="mono">BT1</td><td>Protected 18650</td><td>cell with built-in protection (PCM)</td><td>Strongly advised: a bare cell left on a parked clock can be run flat and damaged.</td></tr>
 </tbody></table></div>
 <p>Expect to use roughly 85–90% of the cell: below about 3.4 V the regulator can't hold 3.3 V during WiFi bursts. Charge it in an external charger, or add a USB-C charger chip (e.g. MCP73831, 1 IC + 3 parts) if you want to recharge in place. Use the <code>espclock4-xtal</code> build with <code>-DSUPPLY_VLOW=3100</code> (the 18650 default) instead of the LiFePO4 2900.</p>
@@ -754,7 +769,7 @@ a{color:var(--accent)}
 <p>Once the clock syncs at least daily, a crystal is already good to about a second, which is the hand's own resolution. Today the bigger error is the ULP's in-run timing on the 8 MHz RC; locking the ULP's second to the crystal-driven counter matters more than a better oscillator.</p>
 
 <h2>GPS later</h2>
-<p>For walls where WiFi is unreliable, the board reserves a GPS module the way the Silicon Chip and Geoff Graham clocks use one: switched on for under a minute per sync, then off. A low-power module such as an ATGM336H or u-blox NEO-M8 runs from the 3V3 rail through Q2. Its 1PPS output marks the exact start of each second, so the hands can be set to well under a second. Wire J3 now; the firmware support (UART read, PPS alignment, choosing WiFi or GPS) is a later step.</p>
+<p>For walls where WiFi is unreliable, the board reserves a GPS module the way the Silicon Chip and Geoff Graham clocks use one: switched on for under a minute per sync, then off. A low-power module such as an ATGM336H or u-blox NEO-M8 runs from the 3V3 rail through Q3. Its 1PPS output marks the exact start of each second, so the hands can be set to well under a second. Wire J3 now; the firmware support (UART read, PPS alignment, choosing WiFi or GPS) is a later step.</p>
 
 <h2>Pin map</h2>
 <div class="tbl"><table>
