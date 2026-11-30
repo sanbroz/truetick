@@ -79,6 +79,15 @@ static int chime_out_mode = CHIME_OUT_OFF;
 
 static void chime_dac_ramp(bool up);
 
+// The I2S DAC driver switches on both DAC outputs, GPIO25 and GPIO26, and turns their pads into analog
+// pins. GPIO25 is a clock coil pin driven by the ULP: switch its DAC off again and give the coil pins
+// back to the ULP as RTC outputs, or the hands stop moving after a chime.
+static void chime_restore_tick_pins() {
+  dac_output_disable(DAC_CHANNEL_1);   // GPIO25
+  init_gpio_pin(TICKPIN1_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+  init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+}
+
 static bool chime_audio_begin(int mode) {
   if (sine_lut[1 << (SINE_BITS - 2)] == 0) {
     for (int i = 0; i < (1 << SINE_BITS); i++) sine_lut[i] = (int16_t)(32767 * sinf(2 * PI * i / (1 << SINE_BITS)));
@@ -109,6 +118,7 @@ static bool chime_audio_begin(int mode) {
     if (i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL) != ESP_OK) return false;
     i2s_set_pin(I2S_NUM_0, NULL);
     i2s_set_dac_mode(I2S_DAC_CHANNEL_LEFT_EN);   // GPIO26 only (GPIO25 is a clock tick pin)
+    chime_restore_tick_pins();
   } else {
     return false;
   }
@@ -144,7 +154,7 @@ static void chime_audio_end() {
   delay(50);
   if (chime_out_mode == CHIME_OUT_DAC) i2s_set_dac_mode(I2S_DAC_CHANNEL_DISABLE);
   i2s_driver_uninstall(I2S_NUM_0);
-  if (chime_out_mode == CHIME_OUT_DAC) dac_output_disable(DAC_CHANNEL_2);
+  if (chime_out_mode == CHIME_OUT_DAC) { dac_output_disable(DAC_CHANNEL_2); chime_restore_tick_pins(); }
   chime_out_mode = CHIME_OUT_OFF;
 }
 
