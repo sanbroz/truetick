@@ -350,6 +350,26 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_DEBUG, TICK_STOP),
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9),
   /////////////////////////////////////////////////////////////////////////////////
+  // Config button: LED on while held; wake the main CPU on release (waking on release keeps
+  // GPIO0 high at the CPU restart). Not on the once-a-second call, so it can't clash with the
+  // chime/update/tune wake reasons, and the clock keeps ticking.
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_CFGBTN),
+    X_MASK_BNE(LBL_CFGBTN+LBL_NEXT, NORM_COUNT_MASK),
+    M_BX(LBL_CFGBTN+LBL_NEXT*9),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT),
+    X_GPIO_GET(CFGBTN_PIN),                                       // Active LOW
+    X_BGZ(LBL_CFGBTN+LBL_NEXT*2),
+    X_RTC_SETI(VAR_CFG_ARMED, 1),
+    X_GPIO_SET(LEDPIN, 1),
+    M_BX(LBL_CFGBTN+LBL_NEXT*9),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT*2),
+    X_RTC_BEQI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, 0),
+    X_RTC_SETI(VAR_CFG_ARMED, 0),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_CONFIG_BUTTON),
+    I_WAKE(),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT*9),
+  /////////////////////////////////////////////////////////////////////////////////
   // Check whether we need to wake up MCU to tune the ULP timer
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_CHECK_TUNE_ULP_TIMER),

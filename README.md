@@ -20,19 +20,20 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
   - hands park at **12:00:00** on a flat battery
   - five-tick self-test at power-on
   - two quick ticks to confirm a manual sync
-- **LED codes:** short flash = sync failing; long flash = waiting for the time to catch up; fast blink = connecting; steady = setup portal.
+- **LED codes:** short flash = sync failing; long flash = waiting for the time to catch up; fast blink = connecting; steady = setup portal; double flash = settings page open.
 - **Low-battery pulse boost:** longer pulses when the supply drops.
 - **Firmware updates:** upload a `.bin` on the settings page, or install the latest GitHub release. Optionally the clock checks once a day by itself.
 - **Battery friendly:** the ULP co-processor drives the hands while the main CPU sleeps.
 
-## Wiring (WeMos D1 Mini32)
+## Wiring (ESP32-DevKitC V4, WeMos D1 Mini32 or DevKit V1)
 
 | Function | GPIO |
 |---|---|
 | Clock coil | 25 and 27 |
-| Button (to GND) | 4 |
+| Pause / reset button (to GND) | 4 |
+| Config button (to GND) | 0 (the board's BOOT button) |
 | Battery voltage divider (1:2) | 33 |
-| Status LED | 2 (on board) |
+| Status LED | 2: on board on D1 Mini32 / DevKit V1. The DevKitC V4 has no user LED, so wire an LED + 330 ohm resistor from GPIO2 to GND |
 | MAX98357A I2S amp: BCLK / LRC / DIN | 18 / 19 / 21 |
 | PAM8302 amp input (DAC) | 26 |
 
@@ -41,8 +42,9 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 The clock sleeps most of the time with WiFi off. The settings page at `http://truetick.local/` (or the clock's IP) is available:
 
 - **for 5 minutes after power-on.** If the saved WiFi can't be reached, the **TrueTick-xxxx** setup hotspot opens for 3 minutes instead.
-- **after a short press of the button.** The clock pauses and the page stays up for 5 minutes, longer while you use it. Press again, or use Resume on the page, to restart. It then catches up by itself.
-- **to start from scratch:** hold the button for about 10 seconds for a factory reset. This opens the setup hotspot until WiFi is configured.
+- **after a press of the config button (BOOT, GPIO0).** The clock keeps running; the LED double-flashes while the page is up (5 minutes, longer while you use it). The LED lights while the button is held; the clock wakes when you let go.
+- **after a short press of the pause button.** The clock pauses and the page stays up for 5 minutes, longer while you use it. Press again, or use Resume on the page, to restart. It then catches up by itself.
+- **to start from scratch:** hold the pause button for about 10 seconds for a factory reset. This opens the setup hotspot until WiFi is configured.
 
 ## Builds
 

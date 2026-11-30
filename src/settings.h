@@ -174,231 +174,317 @@ static String config_json() {
 static const char SETTINGS_PAGE[] = R"HTML(<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#2b2118">
 <title>TrueTick</title>
 <style>
-:root{--bg:#f3f4f6;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--acc:#2563eb;--acc2:#1d4ed8;
---ok:#16a34a;--warn:#d97706;--bad:#dc2626;--field:#f8fafc;--shadow:0 1px 2px rgba(15,23,42,.06),0 4px 16px rgba(15,23,42,.06)}
-@media (prefers-color-scheme:dark){:root{--bg:#0b1120;--card:#111827;--ink:#e5e7eb;--mute:#94a3b8;--line:#1f2937;
---acc:#3b82f6;--acc2:#60a5fa;--field:#0f172a;--shadow:none}}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{background:#0f172a;color:#f8fafc;padding:calc(14px + env(safe-area-inset-top)) 0 18px}
-.wrap{max-width:720px;margin:0 auto;padding:0 14px}
-.brand{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.brand b{font-size:16px;letter-spacing:.04em}.brand small{color:#94a3b8;font-size:12px}
-.time{display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px;gap:12px;flex-wrap:wrap}
-.big{font:600 44px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.02em}
-.sub{color:#cbd5e1;font-size:13px;margin-top:6px}
-.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:13px;font-weight:600;background:#1e293b;max-width:60%}
-.badge span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok)}.badge.warn .dot{background:var(--warn)}.badge.bad .dot{background:var(--bad)}
-main{padding:6px 0 40px}
-.card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);margin:12px 0;border:1px solid var(--line)}
-.card>h2,.card>summary{margin:0;padding:15px 16px;font-size:15px;font-weight:650;display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}
-.card>summary::-webkit-details-marker{display:none}
-.card>summary:after{content:"";width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:.2s;margin-right:4px}
-details[open]>summary:after{transform:rotate(-135deg)}
-.body{padding:0 16px 16px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.stat{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
-.stat span{display:block;color:var(--mute);font-size:12px}.stat b{display:block;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-label{display:block;font-weight:600;font-size:13px;margin:12px 0 5px}
-.hint{color:var(--mute);font-size:12px;margin-top:5px}
-input,select{width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
-input:focus,select:focus{outline:2px solid var(--acc);outline-offset:1px}
-input[type=range]{padding:0;min-height:32px;accent-color:var(--acc);border:0;background:none}
-.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.inl{display:grid;grid-template-columns:1fr auto;gap:8px}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-button{font:inherit;font-weight:600;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer;background:var(--field);color:var(--ink);border:1px solid var(--line)}
-button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}button.pri:active{background:var(--acc2)}
-button:active{transform:translateY(1px)}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
-.seg label{margin:0;text-align:center;padding:9px 4px;border-radius:8px;font-weight:600;cursor:pointer;font-size:13px}
-.seg input{position:absolute;opacity:0;pointer-events:none}.seg label.on{background:var(--acc);color:#fff}
-.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);margin-top:8px}
-.sw b{display:block;font-size:14px}.sw span{color:var(--mute);font-size:12px}
-.tog{position:relative;flex:none;width:48px;height:28px;margin:0}.tog input{opacity:0;width:0;height:0;position:absolute}
-.tog i{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;transition:.2s}
-.tog i:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
-.tog input:checked+i{background:var(--acc)}.tog input:checked+i:before{transform:translateX(20px)}
-.steps{margin:0;padding-left:20px;color:var(--mute);font-size:13px}.steps li{margin:3px 0}
-.legend{display:grid;gap:10px;font-size:13px}.legend div{display:flex;gap:10px;align-items:center}
-.led{width:26px;height:10px;border-radius:3px;background:var(--line);position:relative;flex:none;overflow:hidden}
-.led:after{content:"";position:absolute;inset:0;background:#f59e0b;opacity:0}
-.led.s:after{animation:ls 1s infinite}.led.l:after{animation:ll 1s infinite}.led.f:after{animation:ll .25s infinite}.led.on:after{opacity:1}
-@keyframes ls{0%,12%{opacity:1}13%,100%{opacity:0}}@keyframes ll{0%,49%{opacity:1}50%,100%{opacity:0}}
-#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,140px);background:#0f172a;color:#fff;
-padding:12px 18px;border-radius:12px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform .3s;max-width:calc(100% - 24px);z-index:9}
+:root{--paper:#f1e7cf;--card:#fbf5e6;--ink:#2b2118;--mute:#6f5f4b;--rust:#c4512f;--mustard:#e3a92b;--teal:#2f7d72;
+--ok:#2f7d72;--warn:#c98216;--bad:#b83a2a;--field:#fffaf0;--serif:Georgia,"Times New Roman",serif;--mono:"Courier New",Courier,monospace}
+*{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.stripes{height:14px;background:linear-gradient(var(--rust) 0 33%,var(--mustard) 33% 66%,var(--teal) 66%)}
+header{background:var(--ink);color:var(--paper);padding:calc(12px + env(safe-area-inset-top)) 0 12px}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px}
+header .wrap{display:flex;flex-direction:column;gap:4px}
+.logo{font:italic 700 28px/1 var(--serif);letter-spacing:.01em}.logo small{font:600 11px/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--mustard);margin-left:8px;font-style:normal}
+#name{font-size:11px;color:#bfae92;letter-spacing:.05em}
+main{padding:8px 0 30px}
+.card{background:var(--card);border:2px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink);margin:18px 0;padding:16px}
+h2{font:700 21px/1.2 var(--serif);margin:0 0 10px}
+p{margin:6px 0}.mute{color:var(--mute)}.small{font-size:14px}
+.face{display:block;width:min(260px,72vw);height:auto;margin:4px auto 6px}
+.now{text-align:center}
+.status{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:18px;margin-top:6px}
+.lamp{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);background:var(--ok);flex:none}
+.lamp.warn{background:var(--mustard)}.lamp.bad{background:var(--bad)}
+.digital{font:700 20px/1.3 var(--mono);margin-top:4px}
+button{font:inherit;font-weight:700;font-size:17px;color:var(--ink);background:var(--field);border:2px solid var(--ink);border-radius:12px;
+box-shadow:3px 3px 0 var(--ink);padding:12px 16px;min-height:54px;cursor:pointer;width:100%;transition:transform .06s,box-shadow .06s}
+button:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
+button.pri{background:var(--rust);color:#fff8ea}button.go{background:var(--teal);color:#fff8ea}button.sun{background:var(--mustard)}
+button:disabled{opacity:.45;cursor:default}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btns{display:grid;gap:12px;margin-top:14px}
+label{display:block;font-weight:700;margin:14px 0 6px}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--field);border:2px solid var(--ink);border-radius:10px;padding:10px 12px;min-height:52px}
+input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
+input[type=range]{border:0;background:none;padding:0;min-height:36px;accent-color:var(--rust)}
+input[type=file]{font-size:15px}
+.hint{color:var(--mute);font-size:14px;margin-top:6px}
+.big-select{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+.big-select select{font:700 30px/1 var(--mono);text-align:center;text-align-last:center;min-height:68px}
+.big-select b{font:700 30px var(--mono)}
+details.card{padding:0}
+details>summary{list-style:none;cursor:pointer;padding:16px;font:700 19px/1.2 var(--serif);display:flex;justify-content:space-between;align-items:center;gap:10px}
+details>summary::-webkit-details-marker{display:none}
+details>summary:after{content:"+";font:700 26px/1 var(--mono);color:var(--rust)}details[open]>summary:after{content:"\2212"}
+details>.in{padding:0 16px 16px}
+details details.card{box-shadow:none;margin:12px 0}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--field)}
+.seg label{margin:0;text-align:center;padding:12px 4px;cursor:pointer;font-size:15px;border-left:2px solid var(--ink)}
+.seg label:first-child{border-left:0}.seg input{position:absolute;opacity:0;pointer-events:none}.seg label.on{background:var(--ink);color:var(--paper)}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:2px dashed #cbb994;margin-top:10px}
+.sw b{display:block}.sw span{color:var(--mute);font-size:14px}
+.tog{position:relative;flex:none;width:58px;height:32px;margin:0}.tog input{opacity:0;width:0;height:0;position:absolute}
+.tog i{position:absolute;inset:0;background:#d9caa8;border:2px solid var(--ink);border-radius:999px;transition:.15s}
+.tog i:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:var(--field);border:2px solid var(--ink);border-radius:50%;transition:.15s;box-sizing:border-box}
+.tog input:checked+i{background:var(--teal)}.tog input:checked+i:before{transform:translateX(26px)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{border:2px solid var(--ink);border-radius:10px;padding:8px 10px;background:var(--field);min-width:0}
+.stat span{display:block;color:var(--mute);font-size:13px}.stat b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step{display:none}.step.on{display:block}
+.stepno{font:700 13px/1 system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:6px}
+.dots{display:flex;gap:8px;justify-content:center;margin:14px 0 2px}.dots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink)}.dots i.on{background:var(--ink)}
+.pic{font-size:46px;text-align:center;line-height:1;margin:6px 0 10px}
+.legend{display:grid;gap:10px;font-size:15px}.legend div{display:flex;gap:10px;align-items:center}
+.led{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);background:#d9caa8;position:relative;flex:none;overflow:hidden}
+.led:after{content:"";position:absolute;inset:0;background:var(--mustard);opacity:0}
+.led.s:after{animation:ls 1s infinite}.led.l:after{animation:ll 1s infinite}.led.f:after{animation:ll .25s infinite}.led.on:after{opacity:1}.led.d:after{animation:ld 1s infinite}
+@keyframes ls{0%,12%{opacity:1}13%,100%{opacity:0}}@keyframes ld{0%,12%{opacity:1}13%,24%{opacity:0}25%,37%{opacity:1}38%,100%{opacity:0}}@keyframes ll{0%,49%{opacity:1}50%,100%{opacity:0}}
+.note{border:2px dashed var(--ink);border-radius:12px;padding:10px 12px;font-size:15px;background:#f7edd2;margin-top:14px}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,160px);background:var(--ink);color:var(--paper);
+padding:14px 18px;border-radius:12px;border:2px solid var(--paper);font-weight:700;transition:transform .25s;max-width:calc(100% - 24px);z-index:9;text-align:center}
 #toast.show{transform:translate(-50%,0)}#toast.err{background:var(--bad)}
-footer{color:var(--mute);font-size:12px;text-align:center;padding:8px 0 24px}
-@media (max-width:420px){.big{font-size:38px}}
+footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
-<header><div class="wrap">
- <div class="brand"><div><b>TrueTick</b><br><small id="name">&nbsp;</small></div><span class="badge" id="badge"><i class="dot"></i><span id="state">Connecting...</span></span></div>
- <div class="time"><div><div class="big" id="local">--:--:--</div><div class="sub" id="date">Waiting for time</div></div>
- <div style="text-align:right"><div class="sub">Hands show</div><div class="mono" style="font-size:22px;font-weight:600" id="hands">--:--:--</div></div></div>
-</div></header>
+<div class="stripes"></div>
+<header><div class="wrap"><div class="logo">TrueTick<small>WiFi clock</small></div><div id="name"></div></div></header>
 <div class="wrap"><main>
 
-<section class="card"><h2>Status</h2><div class="body"><div class="grid">
- <div class="stat"><span>Should show</span><b class="mono" id="net">-</b></div>
- <div class="stat"><span>Last time sync</span><b id="sync">-</b></div>
- <div class="stat"><span>Timezone</span><b id="tzs">-</b></div>
- <div class="stat"><span>Next sync</span><b id="nsync">-</b></div>
- <div class="stat"><span>Battery</span><b id="batt">-</b></div>
- <div class="stat"><span>Chimes</span><b id="chs">-</b></div>
- <div class="stat"><span>WiFi</span><b id="wifi">-</b></div>
- <div class="stat"><span>This page</span><b id="win">-</b></div>
-</div></div></section>
+<div id="home">
+<section class="card now">
+ <svg class="face" viewBox="0 0 200 200" aria-hidden="true">
+  <circle cx="100" cy="100" r="95" fill="#fffaf0" stroke="#2b2118" stroke-width="5"/>
+  <circle cx="100" cy="100" r="86" fill="none" stroke="#e3a92b" stroke-width="2"/>
+  <g id="ticks"></g>
+  <g font-family="Georgia,serif" font-size="20" font-weight="700" fill="#2b2118" text-anchor="middle">
+   <text x="100" y="40">12</text><text x="166" y="107">3</text><text x="100" y="174">6</text><text x="34" y="107">9</text></g>
+  <line id="hh" x1="100" y1="112" x2="100" y2="58" stroke="#2b2118" stroke-width="8" stroke-linecap="round"/>
+  <line id="mh" x1="100" y1="114" x2="100" y2="30" stroke="#2b2118" stroke-width="5" stroke-linecap="round"/>
+  <line id="sh" x1="100" y1="120" x2="100" y2="24" stroke="#c4512f" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="100" cy="100" r="6" fill="#c4512f" stroke="#2b2118" stroke-width="2"/>
+ </svg>
+ <div class="mute small">Your clock's hands should look like this</div>
+ <div class="status"><i class="lamp" id="lamp"></i><span id="state">Connecting&hellip;</span></div>
+ <div class="digital" id="local">--:--:--</div>
+ <div class="mute small" id="date">&nbsp;</div>
+ <div class="btns two"><button class="pri" id="bwiz">Set the hands</button><button class="go" id="bsync">Get the time</button></div>
+</section>
 
-<details class="card" open><summary>Set the hands</summary><div class="body">
- <ol class="steps"><li><b>Pause</b>, then <b>Move second hand</b> and <b>Stop</b> it exactly on 12.</li>
- <li>Set the hour and minute hands with the crown.</li><li>Enter the time the hands show and press <b>Set</b>.</li><li><b>Resume</b>: the clock catches up by itself.</li></ol>
- <div class="btns"><button data-hand="pause">Pause</button><button data-hand="resume" class="pri">Resume</button>
- <button data-hand="jog">Move second hand</button><button data-hand="jogstop">Stop</button></div>
- <form id="fface"><label for="clock">Time shown by the hands</label>
- <div class="inl"><input id="clock" name="clock" inputmode="numeric" placeholder="HHMMSS, e.g. 101500" autocomplete="off"><button class="pri" type="submit">Set</button></div>
- <div class="hint">12-hour clock face. Seconds are optional (1015 means 10:15:00).</div></form>
- <label>Fine trim</label><div class="btns" style="margin-top:0"><button data-hand="minus">&minus;1 s (hands ahead)</button><button data-hand="plus">+1 s (hands behind)</button>
- <button data-hand="zero">Hands at 12:00:00</button></div>
-</div></details>
+<section class="card">
+ <h2>Hands a second out?</h2>
+ <p class="mute small">If the second hand is slightly early or late, nudge it here.</p>
+ <div class="btns two"><button data-hand="minus">It&rsquo;s 1 second fast</button><button data-hand="plus">It&rsquo;s 1 second slow</button></div>
+</section>
 
-<details class="card"><summary>Time &amp; sync</summary><div class="body"><form id="ftime">
- <label for="tz">Timezone</label><input id="tz" name="tz" autocomplete="off" autocapitalize="off" spellcheck="false">
- <div class="hint">IANA name such as Asia/Kolkata or Europe/London, or a POSIX rule. Daylight saving changes automatically.</div>
- <label for="ntp">NTP server</label><input id="ntp" name="ntp" autocomplete="off" autocapitalize="off" spellcheck="false">
- <div class="hint">time.google.com, time.cloudflare.com and pool.ntp.org are tried if this one doesn't answer.</div>
- <div class="btns"><button class="pri" type="submit">Save</button><button type="button" id="bsync">Sync now</button>
- <button type="button" id="btzb">Use this phone's timezone</button></div></form></div></details>
-
-<details class="card"><summary>Chimes</summary><div class="body"><form id="fchime" data-cfg>
+<details class="card"><summary>Chimes</summary><div class="in"><form id="fchime" data-cfg>
  <label>Speaker</label><div class="seg">
   <label><input type="radio" name="chime_out" value="0">Off</label>
   <label><input type="radio" name="chime_out" value="1">I2S amp</label>
-  <label><input type="radio" name="chime_out" value="2">DAC</label></div>
- <div class="hint">I2S: MAX98357A on GPIO18 (BCLK), 19 (LRC), 21 (DIN). DAC: PAM8302 input on GPIO26.</div>
+  <label><input type="radio" name="chime_out" value="2">DAC amp</label></div>
+ <div class="hint">Off if no speaker is fitted. I2S amp: MAX98357A. DAC amp: PAM8302 on GPIO26.</div>
  <label>Tune</label><div class="seg">
   <label><input type="radio" name="chime_tune" value="0">Westminster</label>
   <label><input type="radio" name="chime_tune" value="1">Whittington</label></div>
- <label for="chime_vol">Volume <span id="volv" style="color:var(--mute)"></span></label><input type="range" id="chime_vol" name="chime_vol" min="0" max="100" step="5">
- <div class="sw"><div><b>Quarter chimes</b><span>At :15, :30 and :45 as well as the hour</span></div><label class="tog"><input type="checkbox" name="chime_quarters"><i></i></label></div>
- <div class="sw" style="margin-top:0"><div><b>Strike the hours</b><span>Hour bell after the hour chime</span></div><label class="tog"><input type="checkbox" name="chime_strike"><i></i></label></div>
- <div class="row"><div><label for="quiet_from">Quiet from</label><select id="quiet_from" name="quiet_from"></select></div>
- <div><label for="quiet_to">Until</label><select id="quiet_to" name="quiet_to"></select></div></div>
- <div class="hint">Set both to the same hour to chime all night. Each chime wakes the clock, which shortens battery life.</div>
- <div class="btns"><button class="pri" type="submit">Save</button><button type="button" data-test="1">Test quarter</button><button type="button" data-test="4">Test hour</button></div>
+ <label for="chime_vol">Volume <span id="volv" class="mute"></span></label><input type="range" id="chime_vol" name="chime_vol" min="0" max="100" step="5">
+ <div class="sw"><div><b>Chime every quarter hour</b><span>Not just on the hour</span></div><label class="tog"><input type="checkbox" name="chime_quarters"><i></i></label></div>
+ <div class="sw"><div><b>Count the hours</b><span>Ring the hour bell after the chime</span></div><label class="tog"><input type="checkbox" name="chime_strike"><i></i></label></div>
+ <div class="two"><div><label for="quiet_from">Quiet from</label><select id="quiet_from" name="quiet_from"></select></div>
+ <div><label for="quiet_to">until</label><select id="quiet_to" name="quiet_to"></select></div></div>
+ <div class="hint">No chimes at night. Pick the same hour twice to chime all night.</div>
+ <div class="btns"><button class="pri" type="submit">Save chimes</button><div class="two"><button type="button" data-test="1">Play a quarter</button><button type="button" data-test="4">Play the hour</button></div></div>
 </form></div></details>
 
-<details class="card"><summary>Movement</summary><div class="body"><form id="fmove" data-cfg>
- <div class="row"><div><label for="norm_ms">Tick pulse (ms)</label><input type="number" id="norm_ms" name="norm_ms" min="1" max="59" inputmode="numeric"></div>
- <div><label for="norm_duty">Tick strength (%)</label><input type="number" id="norm_duty" name="norm_duty" min="10" max="95" inputmode="numeric"></div></div>
- <div class="row"><div><label for="fwd_ms">Fast pulse (ms)</label><input type="number" id="fwd_ms" name="fwd_ms" min="1" max="59" inputmode="numeric"></div>
- <div><label for="fwd_duty">Fast strength (%)</label><input type="number" id="fwd_duty" name="fwd_duty" min="10" max="95" inputmode="numeric"></div></div>
- <label>Fast-forward speed</label><div class="seg">
-  <label><input type="radio" name="fwd_rate" value="2">2 / s</label>
-  <label><input type="radio" name="fwd_rate" value="4">4 / s</label>
-  <label><input type="radio" name="fwd_rate" value="8">8 / s</label></div>
- <div class="hint">Use a slower speed if fast-forward skips or stutters.</div>
- <label for="tol">Correct the hands when off by (s)</label><input type="number" id="tol" name="tol" min="1" max="59" inputmode="numeric">
- <div class="sw"><div><b>Run backwards when ahead</b><span>Off: stop and wait instead (recommended)</span></div><label class="tog"><input type="checkbox" name="allow_rev"><i></i></label></div>
- <div class="btns"><button class="pri" type="submit">Apply</button></div>
+<details class="card"><summary>Time zone</summary><div class="in"><form id="ftime">
+ <p class="mute small">The clock sets itself from the internet. It only needs to know where you are. Summer time changes by itself.</p>
+ <label for="tz">Time zone</label><input id="tz" name="tz" autocomplete="off" autocapitalize="off" spellcheck="false">
+ <div class="btns"><button type="button" class="sun" id="btzb">Use this phone&rsquo;s time zone</button><button class="pri" type="submit">Save time zone</button></div>
 </form></div></details>
 
-<details class="card"><summary>Battery &amp; status hands</summary><div class="body"><form id="fstat" data-cfg>
- <div class="row"><div><label for="boost_mv">Boost below (mV)</label><input type="number" id="boost_mv" name="boost_mv" min="0" max="6000" inputmode="numeric"></div>
- <div><label for="boost_pct">Boost pulses by (%)</label><input type="number" id="boost_pct" name="boost_pct" min="0" max="50" inputmode="numeric"></div></div>
- <label for="park_mv">Park at 12:00 below (mV)</label><input type="number" id="park_mv" name="park_mv" min="0" max="6000" inputmode="numeric">
- <div class="hint">Below "Boost below", pulses get longer so a weak battery still moves the hands. On a weaker battery still, the clock runs on to 12:00:00 and stops there, so it restarts from a known position. 0 turns this off.</div>
- <label for="fault_hours">Show a lost time signal with the hands after</label>
- <select id="fault_hours" name="fault_hours"><option value="0">Never</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option></select>
- <div class="hint">The hands stop at <b>:55</b> if WiFi can't be reached, or at <b>:50</b> if WiFi works but no time server answers. They catch up as soon as the time is back.</div>
- <div class="sw"><div><b>Start-up self-test</b><span>Step the second hand 5 times at power-on</span></div><label class="tog"><input type="checkbox" name="sweep"><i></i></label></div>
- <div class="sw" style="margin-top:0"><div><b>Confirm manual sync</b><span>Two quick ticks and a short pause after Sync now</span></div><label class="tog"><input type="checkbox" name="wiggle"><i></i></label></div>
- <div class="btns"><button class="pri" type="submit">Save</button></div>
-</form></div></details>
-
-<details class="card"><summary>Firmware</summary><div class="body">
- <div class="grid"><div class="stat"><span>Installed</span><b id="fwv">-</b></div><div class="stat"><span>Latest release</span><b id="fwl">-</b></div></div>
- <div class="hint" id="fws"></div>
- <div class="btns"><button type="button" id="bfwc">Check for updates</button><button type="button" class="pri" id="bfwi" disabled>Install update</button></div>
- <form id="fupd" data-cfg>
- <label for="repo">GitHub repository</label><input id="repo" name="repo" placeholder="owner/truetick" autocomplete="off" autocapitalize="off" spellcheck="false">
- <div class="hint">Releases must include truetick-std.bin (with battery divider) or truetick-nodiv.bin.</div>
- <div class="sw"><div><b>Update automatically</b><span>Once a day, after a successful time sync</span></div><label class="tog"><input type="checkbox" name="auto_update"><i></i></label></div>
- <div class="btns"><button class="pri" type="submit">Save</button></div></form>
- <label for="fwfile">Install from a file</label>
- <div class="inl"><input type="file" id="fwfile" accept=".bin"><button type="button" id="bupl">Upload</button></div>
- <div class="hint" id="uplp">The clock records the hand position and restarts into the new firmware.</div>
+<details class="card"><summary>Clock details</summary><div class="in"><div class="grid">
+ <div class="stat"><span>Hands show</span><b id="hands">-</b></div>
+ <div class="stat"><span>Correct time</span><b id="net">-</b></div>
+ <div class="stat"><span>Last time check</span><b id="sync">-</b></div>
+ <div class="stat"><span>Next time check</span><b id="nsync">-</b></div>
+ <div class="stat"><span>Battery</span><b id="batt">-</b></div>
+ <div class="stat"><span>WiFi</span><b id="wifi">-</b></div>
+</div>
+ <h2 style="margin-top:18px;font-size:18px">What the light on the board means</h2><div class="legend">
+ <div><span class="led"></span>Off: all fine</div>
+ <div><span class="led d"></span>Two blinks a second: this page is open</div>
+ <div><span class="led s"></span>Short blink each second: can&rsquo;t get the time, trying again</div>
+ <div><span class="led l"></span>Long blink each second: clock is ahead, waiting</div>
+ <div><span class="led f"></span>Fast blinking: connecting to WiFi</div>
+ <div><span class="led on"></span>Steady: WiFi setup &ndash; join the TrueTick network</div>
+ </div>
 </div></details>
 
-<details class="card"><summary>What the LED means</summary><div class="body"><div class="legend">
- <div><span class="led"></span>Off: running normally</div>
- <div><span class="led s"></span>Short flash each second: time sync failing, retrying</div>
- <div><span class="led l"></span>Long flash each second: hands waiting for the time to catch up</div>
- <div><span class="led f"></span>Fast blinking: connecting to WiFi</div>
- <div><span class="led on"></span>Steady: WiFi setup portal (join the TrueTick hotspot)</div>
- <div><span class="led"></span>Two flashes at power-on: starting up</div>
-</div></div></details>
+<details class="card"><summary>For the installer</summary><div class="in">
+ <p class="mute small">Settings for whoever built the clock. You won&rsquo;t normally need these.</p>
+
+ <details class="card"><summary>Set the hands by number</summary><div class="in"><form id="fface">
+  <label for="clock">Time the hands show (HHMMSS)</label><input id="clock" name="clock" inputmode="numeric" placeholder="e.g. 101500" autocomplete="off">
+  <div class="btns"><button class="pri" type="submit">Set</button><div class="two"><button type="button" data-hand="pause">Stop clock</button><button type="button" data-hand="resume">Start clock</button></div>
+  <button type="button" data-hand="zero">Hands are at 12:00:00</button></div></form></div></details>
+
+ <details class="card"><summary>Time server</summary><div class="in"><form id="fntp">
+  <label for="ntp">NTP server</label><input id="ntp" name="ntp" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="hint">time.google.com, time.cloudflare.com and pool.ntp.org are tried if this one doesn&rsquo;t answer.</div>
+  <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
+
+ <details class="card"><summary>Movement</summary><div class="in"><form id="fmove" data-cfg>
+  <div class="two"><div><label for="norm_ms">Tick pulse (ms)</label><input type="number" id="norm_ms" name="norm_ms" min="1" max="59" inputmode="numeric"></div>
+  <div><label for="norm_duty">Tick strength (%)</label><input type="number" id="norm_duty" name="norm_duty" min="10" max="95" inputmode="numeric"></div></div>
+  <div class="two"><div><label for="fwd_ms">Fast pulse (ms)</label><input type="number" id="fwd_ms" name="fwd_ms" min="1" max="59" inputmode="numeric"></div>
+  <div><label for="fwd_duty">Fast strength (%)</label><input type="number" id="fwd_duty" name="fwd_duty" min="10" max="95" inputmode="numeric"></div></div>
+  <label>Fast-forward speed</label><div class="seg">
+   <label><input type="radio" name="fwd_rate" value="2">2/s</label><label><input type="radio" name="fwd_rate" value="4">4/s</label><label><input type="radio" name="fwd_rate" value="8">8/s</label></div>
+  <div class="hint">Slower if fast-forward skips or stutters.</div>
+  <label for="tol">Correct the hands when off by (s)</label><input type="number" id="tol" name="tol" min="1" max="59" inputmode="numeric">
+  <div class="sw"><div><b>Run backwards when ahead</b><span>Off: stop and wait (recommended)</span></div><label class="tog"><input type="checkbox" name="allow_rev"><i></i></label></div>
+  <div class="btns"><button class="pri" type="submit">Apply</button></div></form></div></details>
+
+ <details class="card"><summary>Battery &amp; warning hands</summary><div class="in"><form id="fstat" data-cfg>
+  <div class="two"><div><label for="boost_mv">Boost below (mV)</label><input type="number" id="boost_mv" name="boost_mv" min="0" max="6000" inputmode="numeric"></div>
+  <div><label for="boost_pct">Boost by (%)</label><input type="number" id="boost_pct" name="boost_pct" min="0" max="50" inputmode="numeric"></div></div>
+  <label for="park_mv">Park at 12:00 below (mV)</label><input type="number" id="park_mv" name="park_mv" min="0" max="6000" inputmode="numeric">
+  <div class="hint">On a weak battery the pulses get longer; weaker still, the clock stops at 12:00:00 so it restarts from a known place. 0 turns it off.</div>
+  <label for="fault_hours">Show lost time signal with the hands after</label>
+  <select id="fault_hours" name="fault_hours"><option value="0">Never</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option></select>
+  <div class="hint">Hands stop at <b>:55</b> with no WiFi, or <b>:50</b> with no time server, and catch up when it&rsquo;s back.</div>
+  <div class="sw"><div><b>Start-up self-test</b><span>Step the second hand 5 times at power-on</span></div><label class="tog"><input type="checkbox" name="sweep"><i></i></label></div>
+  <div class="sw"><div><b>Confirm a time check</b><span>Two quick ticks after &ldquo;Get the time&rdquo;</span></div><label class="tog"><input type="checkbox" name="wiggle"><i></i></label></div>
+  <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
+
+ <details class="card"><summary>Firmware</summary><div class="in">
+  <div class="grid"><div class="stat"><span>Installed</span><b id="fwv">-</b></div><div class="stat"><span>Latest release</span><b id="fwl">-</b></div></div>
+  <div class="hint" id="fws"></div>
+  <div class="btns two"><button type="button" id="bfwc">Check for updates</button><button type="button" class="pri" id="bfwi" disabled>Install</button></div>
+  <form id="fupd" data-cfg>
+  <label for="repo">GitHub repository</label><input id="repo" name="repo" placeholder="owner/truetick" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="sw"><div><b>Update automatically</b><span>Once a day, after a time check</span></div><label class="tog"><input type="checkbox" name="auto_update"><i></i></label></div>
+  <div class="btns"><button class="pri" type="submit">Save</button></div></form>
+  <label for="fwfile">Install from a file</label><input type="file" id="fwfile" accept=".bin">
+  <div class="btns"><button type="button" id="bupl">Upload</button></div>
+  <div class="hint" id="uplp">The clock remembers the hand position and restarts into the new firmware.</div>
+ </div></details>
+</div></details>
+
+<div class="note" id="win">&nbsp;</div>
+</div>
+
+<section class="card" id="wiz" hidden>
+ <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
+ <div class="step"><div class="stepno">Step 1 of 4</div><h2>Stop the clock</h2><div class="pic">&#9208;</div>
+  <p>The clock will stop ticking so you can set the hands.</p>
+  <div class="btns"><button class="pri" data-go="pause">Stop the clock</button></div></div>
+ <div class="step"><div class="stepno">Step 2 of 4</div><h2>Second hand to 12</h2><div class="pic">&#128347;</div>
+  <p>Press <b>Move</b>. The second hand walks round. Press <b>Stop</b> when it points straight up at <b>12</b>.</p>
+  <p class="mute small">Missed it? Press Move again &ndash; it just goes round once more.</p>
+  <div class="btns two"><button class="go" data-hand="jog">Move</button><button class="pri" data-hand="jogstop">Stop</button></div>
+  <div class="btns"><button data-next>It&rsquo;s on 12 &ndash; next</button></div></div>
+ <div class="step"><div class="stepno">Step 3 of 4</div><h2>Set hour and minute</h2><div class="pic">&#9881;</div>
+  <p>Turn the small knob on the back of the clock until the <b>minute hand sits exactly on a minute mark</b>. Any time is fine &ndash; it doesn&rsquo;t need to be right.</p>
+  <div class="btns"><button data-next>Done &ndash; next</button></div></div>
+ <div class="step"><div class="stepno">Step 4 of 4</div><h2>What time do the hands show?</h2>
+  <div class="big-select"><select id="wh" aria-label="Hour"></select><b>:</b><select id="wm" aria-label="Minute"></select></div>
+  <p class="mute small">Hour and minute, as the clock shows them right now.</p>
+  <div class="btns"><button class="go" data-go="start">Start the clock</button></div></div>
+ <div class="step"><h2>All done!</h2><div class="pic">&#10004;</div>
+  <p>Your clock now runs to the right time by itself. It may hurry or pause for a little while to catch up.</p>
+  <div class="btns"><button class="pri" data-close>Back</button></div></div>
+ <div class="btns" id="wcancel"><button data-cancel>Cancel</button></div>
+</section>
 
 <footer id="foot">&nbsp;</footer>
 </main></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 const $=id=>document.getElementById(id),Q=(s,r=document)=>r.querySelectorAll(s);
-let lastMsg=0,cfg={};
-function toast(t,err){const e=$('toast');e.textContent=t;e.className='show'+(err?' err':'');clearTimeout(e._t);e._t=setTimeout(()=>e.className='',3500)}
-function ago(s){if(s<0)return'never';if(s<90)return s+' s ago';if(s<5400)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
+let lastMsg=0,cfg={},st={},step=0,wizPaused=false;
+function toast(t,err){const e=$('toast');e.textContent=t;e.className='show'+(err?' err':'');clearTimeout(e._t);e._t=setTimeout(()=>e.className='',3800)}
+function ago(s){if(s<0)return'not yet';if(s<90)return s+' s ago';if(s<5400)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
 function dur(s){if(s<90)return s+' s';if(s<5400)return Math.round(s/60)+' min';return (s/3600).toFixed(1)+' h'}
 function segs(){for(const l of Q('.seg label'))l.classList.toggle('on',l.querySelector('input').checked)}
-async function post(url,data){
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function post(url,data,quiet){
  try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});
-  const j=await r.json().catch(()=>({ok:r.ok}));if(!r.ok||!j.ok){toast(j.error||'Request failed',1);return false}if(j.msg)toast(j.msg);setTimeout(refresh,600);return true}
- catch(e){toast('Clock not reachable',1);return false}}
+  const j=await r.json().catch(()=>({ok:r.ok}));if(!r.ok||!j.ok){toast(j.error||'That didn\'t work, please try again',1);return false}
+  if(j.msg&&!quiet)toast(j.msg);setTimeout(refresh,600);return true}
+ catch(e){toast('Can\'t reach the clock',1);return false}}
+(function(){let t='';for(let i=0;i<60;i++){const a=i*6*Math.PI/180,r1=i%5?82:76,w=i%5?1.5:3.5;
+ t+=`<line x1="${100+r1*Math.sin(a)}" y1="${100-r1*Math.cos(a)}" x2="${100+86*Math.sin(a)}" y2="${100-86*Math.cos(a)}" stroke="#2b2118" stroke-width="${w}"/>`}$('ticks').innerHTML=t})();
+function setHands(s){const p=(s||'').split(':').map(Number);if(p.length<3||p.some(isNaN))return;
+ const [h,m,x]=p;$('hh').setAttribute('transform',`rotate(${(h%12)*30+m/2} 100 100)`);
+ $('mh').setAttribute('transform',`rotate(${m*6+x/10} 100 100)`);$('sh').setAttribute('transform',`rotate(${x*6} 100 100)`)}
+function friendly(j){const s=j.state||'';
+ if(s=='Running')return['Your clock is on time','ok'];
+ if(/^Catching up/.test(s))return['Catching up to the right time','warn'];
+ if(/^Waiting/.test(s))return['Clock is ahead – waiting for the right time','warn'];
+ if(s=='Paused')return['Clock is stopped','warn'];
+ if(/^Moving/.test(s))return['Moving the second hand','warn'];
+ if(/no WiFi/.test(s))return['Can\'t reach WiFi – hands parked at :55','bad'];
+ if(/no time server/.test(s))return['Can\'t get the time – hands parked at :50','bad'];
+ return[s,j.level=='ok'?'ok':j.level]}
 async function refresh(){
- try{const j=await(await fetch('/status.json',{cache:'no-store'})).json();
-  $('name').textContent=j.name;$('state').textContent=j.state;$('badge').className='badge '+(j.level=='ok'?'':j.level);
-  $('local').textContent=j.local||'--:--:--';$('date').textContent=j.local?(j.date+' · '+j.zone+(j.dst?' (daylight saving)':'')):'Waiting for time';
+ try{const j=await(await fetch('/status.json',{cache:'no-store'})).json();st=j;
+  const [txt,lv]=friendly(j);$('state').textContent=txt;$('lamp').className='lamp '+(lv=='ok'?'':lv);
+  $('name').textContent=j.name;setHands(j.hands);
+  $('local').textContent=j.local||'--:--:--';$('date').textContent=j.local?(j.date+' · '+j.zone):'Getting the time…';
   $('hands').textContent=j.hands;$('net').textContent=j.net;
-  $('sync').textContent=j.last_sync_s<0?'not yet':ago(j.last_sync_s)+(j.last_sync_ok?'':' (failed)');
-  $('nsync').textContent=j.sync_fails?('retry in '+dur(j.next_sync_s)):('in '+dur(j.next_sync_s));
-  $('tzs').textContent=j.tz;
+  $('sync').textContent=ago(j.last_sync_s)+(j.last_sync_s>=0&&!j.last_sync_ok?' (failed)':'');
+  $('nsync').textContent=(j.sync_fails?'retry in ':'in ')+dur(j.next_sync_s);
   $('batt').textContent=(j.battery_mv==null?'not measured':(j.battery_mv/1000).toFixed(2)+' V')+(j.boost?', boosted':'');
-  $('chs').textContent=j.chime?(j.quiet_now?'quiet hours':'on'):'off';
-  $('wifi').textContent=j.ssid?(j.ssid+' · '+j.rssi+' dBm'):'-';
-  $('win').textContent=j.window_s<0?'always on':'open '+dur(Math.max(0,j.window_s))+' more';
+  $('wifi').textContent=j.ssid?(j.ssid+(j.rssi>-67?' (good)':j.rssi>-80?' (fair)':' (weak)')):'-';
+  $('win').innerHTML=j.window_s<0?'This page is always on (test build).':
+   '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the <b>config button</b> on the clock (BOOT on the board).';
   $('fwv').textContent=j.version+' ('+j.variant+')';$('fwl').textContent=j.fw_latest||'-';$('fws').textContent=j.fw_state;$('bfwi').disabled=!j.fw_available;
-  $('foot').textContent='v'+j.version+' · '+j.profile+' · '+j.build+' · '+j.ip+' · up '+dur(j.uptime_s);
-  if(lastMsg&&j.msg_id!=lastMsg&&j.msg)toast(j.msg,/fail/i.test(j.msg));lastMsg=j.msg_id;
- }catch(e){$('state').textContent='Offline';$('badge').className='badge bad'}}
+  $('foot').textContent='TrueTick v'+j.version+' · '+j.profile+' · '+j.ip;
+  if(lastMsg&&j.msg_id!=lastMsg&&j.msg&&$('wiz').hidden)toast(j.msg,/fail/i.test(j.msg));lastMsg=j.msg_id;
+ }catch(e){$('state').textContent='Can\'t reach the clock';$('lamp').className='lamp bad'}}
 function fill(){
  for(const f of Q('form[data-cfg]'))for(const el of f.elements){if(!el.name||!(el.name in cfg))continue;
   if(el.type=='checkbox')el.checked=!!cfg[el.name];else if(el.type=='radio')el.checked=String(cfg[el.name])==el.value;else el.value=cfg[el.name]}
  if(document.activeElement!=$('tz'))$('tz').value=cfg.tz;if(document.activeElement!=$('ntp'))$('ntp').value=cfg.ntp;
  $('volv').textContent=cfg.chime_vol+'%';segs()}
 async function loadCfg(){try{cfg=await(await fetch('/config.json',{cache:'no-store'})).json();fill()}catch(e){}}
-for(const s of ['quiet_from','quiet_to']){const e=$(s);for(let h=0;h<24;h++)e.add(new Option(String(h).padStart(2,'0')+':00',h))}
+for(const s of ['quiet_from','quiet_to']){const e=$(s);for(let h=0;h<24;h++)e.add(new Option((h%12||12)+(h<12?' am':' pm'),h))}
+for(let h=1;h<=12;h++)$('wh').add(new Option(h,h));for(let m=0;m<60;m++)$('wm').add(new Option(String(m).padStart(2,'0'),m));
 $('chime_vol').oninput=e=>$('volv').textContent=e.target.value+'%';
 document.addEventListener('change',e=>{if(e.target.type=='radio')segs()});
-$('btzb').onclick=()=>{try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;$('tz').value=z;toast(z+': press Save')}catch(e){toast('Not available',1)}};
+$('btzb').onclick=()=>{try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;$('tz').value=z;toast(z+' – now press Save')}catch(e){toast('Not available on this phone',1)}};
 for(const f of Q('form[data-cfg]'))f.onsubmit=async e=>{e.preventDefault();const d={};
  for(const el of f.elements){if(!el.name)continue;if(el.type=='checkbox')d[el.name]=el.checked?1:0;else if(el.type=='radio'){if(el.checked)d[el.name]=el.value}else d[el.name]=el.value}
  if(await post('/config',d))setTimeout(loadCfg,900)};
-$('ftime').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:$('tz').value.trim(),ntp:$('ntp').value.trim()}))setTimeout(loadCfg,900)};
+$('ftime').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:$('tz').value.trim(),ntp:cfg.ntp}))setTimeout(loadCfg,900)};
+$('fntp').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:cfg.tz,ntp:$('ntp').value.trim()}))setTimeout(loadCfg,900)};
 $('fface').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:cfg.tz,ntp:cfg.ntp,clock:$('clock').value}))$('clock').value=''};
 $('bsync').onclick=()=>post('/sync',{});
 $('bfwc').onclick=()=>post('/fw/check',{});
-$('bfwi').onclick=()=>{if(confirm('Install the update now? The clock restarts and catches up.'))post('/fw/install',{})};
+$('bfwi').onclick=()=>{if(confirm('Install the update now? The clock restarts and then catches up.'))post('/fw/install',{})};
 $('bupl').onclick=()=>{const f=$('fwfile').files[0];if(!f){toast('Choose a .bin file first',1);return}
  const x=new XMLHttpRequest(),fd=new FormData();fd.append('firmware',f,f.name);
  x.upload.onprogress=e=>{if(e.lengthComputable)$('uplp').textContent='Uploading '+Math.round(100*e.loaded/e.total)+'%'};
- x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}if(x.status==200&&j.ok){$('uplp').textContent='Installed. Restarting, reload in 20 s';toast('Firmware installed, restarting')}else{$('uplp').textContent='Upload failed';toast(j.error||'Upload failed',1)}};
+ x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}if(x.status==200&&j.ok){$('uplp').textContent='Installed. Restarting – reload in 20 s';toast('Firmware installed, restarting')}else{$('uplp').textContent='Upload failed';toast(j.error||'Upload failed',1)}};
  x.onerror=()=>toast('Upload failed',1);x.open('POST','/update');x.send(fd)};
-for(const b of Q('[data-hand]'))b.onclick=()=>post('/hands',{a:b.dataset.hand});
+for(const b of Q('[data-hand]'))b.onclick=()=>post('/hands',{a:b.dataset.hand},!$('wiz').hidden);
 for(const b of Q('[data-test]'))b.onclick=()=>post('/chime/test',{q:b.dataset.test});
+// Set-the-hands wizard
+function show(n){step=n;Q('#wiz .step').forEach((s,i)=>s.classList.toggle('on',i==n));Q('#dots i').forEach((d,i)=>d.classList.toggle('on',i<=n));
+ $('wcancel').hidden=n>=4;$('dots').hidden=n>=4;scrollTo(0,0)}
+function openWiz(on){$('home').hidden=on;$('wiz').hidden=!on;if(on){wizPaused=false;show(0)}else scrollTo(0,0)}
+$('bwiz').onclick=()=>openWiz(true);
+for(const b of Q('[data-next]'))b.onclick=()=>show(step+1);
+for(const b of Q('[data-close]'))b.onclick=()=>openWiz(false);
+for(const b of Q('[data-cancel]'))b.onclick=async()=>{if(wizPaused)await post('/hands',{a:'resume'},1);openWiz(false)};
+Q('[data-go=pause]')[0].onclick=async()=>{if(await post('/hands',{a:'pause'},1)){wizPaused=true;show(1)}};
+Q('[data-go=start]')[0].onclick=async()=>{
+ const h=+$('wh').value,m=+$('wm').value,c=String(h%12).padStart(2,'0')+String(m).padStart(2,'0')+'00';
+ if(!await post('/time',{tz:cfg.tz,ntp:cfg.ntp,clock:c},1))return;
+ await sleep(1200);
+ if(!await post('/hands',{a:'resume'},1))return;
+ wizPaused=false;show(4)};
+// Pre-select the hour/minute the clock thinks the hands show
+const _show=show;show=n=>{if(n==3&&st.hands){const p=st.hands.split(':').map(Number);$('wh').value=(p[0]%12)||12;$('wm').value=p[1]}_show(n)};
 loadCfg();refresh();setInterval(refresh,2000);
 </script></body></html>
 )HTML";

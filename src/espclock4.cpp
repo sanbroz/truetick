@@ -167,17 +167,21 @@ void init_gpio_pin(gpio_num_t pin, rtc_gpio_mode_t state, int level) {
 void led_set(bool on) { rtc_gpio_set_level(LEDPIN_GPIO, on ? 1 : 0); }
 
 // Main CPU takes the LED over from the ULP (e.g. while connecting)
-static volatile int led_cpu_mode = 0;   // 0 = ULP owns LED, 1 = fast blink (searching), 2 = solid (setup portal)
+// 0 = ULP owns LED, 1 = fast blink (searching), 2 = solid (setup portal), 3 = double blink every second (settings page open)
+static volatile int led_cpu_mode = 0;
 static TimerHandle_t led_timer = NULL;
 static void led_timer_cb(TimerHandle_t) {
   static bool on = false;
+  static uint8_t n = 0;
+  n = (n + 1) & 7;
   if (led_cpu_mode == 1) { on = !on; led_set(on); }
+  else if (led_cpu_mode == 3) led_set(n == 0 || n == 2);
 }
 void led_cpu(int mode) {
   led_cpu_mode = mode;
   _set(VAR_LED_CPU, mode ? 1 : 0);
   if (led_timer == NULL) led_timer = xTimerCreate("led", pdMS_TO_TICKS(125), pdTRUE, NULL, led_timer_cb);
-  if (mode == 1) xTimerStart(led_timer, 0);
+  if (mode == 1 || mode == 3) xTimerStart(led_timer, 0);
   else xTimerStop(led_timer, 0);
   led_set(mode == 2);
 }
@@ -196,6 +200,10 @@ void init_gpio() {
   init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   init_gpio_pin(RESETBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_OUTPUT, HIGH);
   init_gpio_pin(LEDPIN_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+  rtc_gpio_init(CFGBTN_PIN_GPIO);          // Config button, read by the ULP during deep sleep
+  rtc_gpio_set_direction(CFGBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pulldown_dis(CFGBTN_PIN_GPIO);
+  rtc_gpio_pullup_en(CFGBTN_PIN_GPIO);
 }
 
 void init_adc() {
@@ -840,6 +848,11 @@ void wakeup_ulp() {
       save_config();
       break;
     }
+    case WAKE_CONFIG_BUTTON: {
+      debug("wakeup_ulp(): config button, opening the settings page");
+      open_settings_window = true;   // clock keeps running
+      break;
+    }
     case WAKE_RESET_BUTTON: {
       save_config();
       if (_get(VAR_PAUSE_CLOCK) == 1) {
@@ -959,6 +972,7 @@ void awake_window(uint32_t duration_ms) {
       settings_started = true;
     }
     if (settings_poll() && duration_ms) awake_until_ms = millis() + duration_ms;
+    if (duration_ms && led_cpu_mode == 0) led_cpu(3);   // double blink: settings page open (WiFi code may have taken the LED)
     if (millis() - last_report >= 10000) {
       last_report = millis();
       debug_vars("awake_window()");
@@ -968,6 +982,7 @@ void awake_window(uint32_t duration_ms) {
   // Don't lose a one-shot wake request raised just before going to sleep
   if (ulp_wake_pending()) service_ulp_wake();
   awake_until_ms = 0;
+  if (led_cpu_mode == 3) led_cpu(0);
   server.end();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);

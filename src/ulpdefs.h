@@ -49,6 +49,10 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #define TOLERANCE_SS            1                                 // Default: if diff(clock time, network time) < tolerance (secs), skip ffwd/stop (1-59); runtime setting
 #define LEDPIN_GPIO             GPIO_NUM_2                        // Built-in LED (active high)
 #define LEDPIN                  RTCIO_GPIO2_CHANNEL
+#ifndef CFGBTN_PIN_GPIO                                           // Config button (active low): opens the settings page without pausing the clock.
+#define CFGBTN_PIN_GPIO         GPIO_NUM_0                        //   Default: the board's BOOT button. Must be an RTC GPIO (0,2,4,12-15,25-27,32-39)
+#define CFGBTN_PIN              RTCIO_GPIO0_CHANNEL               //   and CFGBTN_PIN its RTCIO_GPIOn_CHANNEL
+#endif
 #define MAX_PULSE_MS            60                                // Each pulse should take exactly this long to execute (msecs)
 #define NORM_TICK_FILLER_MS     (MAX_PULSE_MS-NORM_TICK_MS)       // Length to filler in msecs for rest of forward tick cycle
 #define FWD_TICK_FILLER_MS      (MAX_PULSE_MS-FWD_TICK_MS)        // Length to filler in msecs for rest of forward tick cycle
@@ -59,7 +63,7 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 enum {
   LBL_STRESS_TEST, LBL_CHECK_VDD, LBL_CHECK_RESETBTN, LBL_CHECK_PAUSE_CLOCK, LBL_DO_TICK_ACTION, LBL_COMPUTE_TICK_ACTION, LBL_CHECK_TUNE_ULP_TIMER, 
   LBL_FN_NORM_TICK, LBL_FN_FWD_TICK, LBL_FN_REV_TICKA, LBL_FN_REV_TICKB, LBL_FN_INC_CLOCK, LBL_FN_DEC_CLOCK, LBL_FN_CALC_TIME_DIFF, LBL_FN_IS_DIFF_LESS_THAN,
-  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT,
+  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT, LBL_CFGBTN,
   LBL_NEXT = 100, LBL_MARKER = 2000, LBL_MARKER_NEXT = 1000,
 };
 
@@ -103,6 +107,7 @@ enum {
   VAR_CHIME_EN,           // 1 = wake the main CPU at every quarter hour (net time) to chime
   VAR_FAULT_MM,           // Fault indication: hold the hands when they reach this minute (50/55); 0 = none
   VAR_FAULT_HELD,         // 1 = hands held at the fault minute (no ticks; time keeps counting)
+  VAR_CFG_ARMED,          // 1 = config button is held down; main CPU is woken when it is released
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
 };
@@ -116,6 +121,7 @@ enum {
   WAKE_DEBUG,
   WAKE_PARKED,            // Hands parked at 12:00:00 on low battery; main CPU saves state
   WAKE_CHIME,             // Quarter hour reached (net time): main CPU plays the chime
+  WAKE_CONFIG_BUTTON,     // Config button pressed and released: main CPU opens the settings page (clock keeps running)
 };
 
 // Tick actions
