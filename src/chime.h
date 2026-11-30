@@ -88,7 +88,7 @@ static void chime_restore_tick_pins() {
   init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
 }
 
-static bool chime_audio_begin(int mode) {
+static bool chime_audio_begin(int mode, bool ramp = true) {
   if (sine_lut[1 << (SINE_BITS - 2)] == 0) {
     for (int i = 0; i < (1 << SINE_BITS); i++) sine_lut[i] = (int16_t)(32767 * sinf(2 * PI * i / (1 << SINE_BITS)));
   }
@@ -123,7 +123,7 @@ static bool chime_audio_begin(int mode) {
     return false;
   }
   chime_out_mode = mode;
-  if (mode == CHIME_OUT_DAC) chime_dac_ramp(true);
+  if (mode == CHIME_OUT_DAC && ramp) chime_dac_ramp(true);
   return true;
 }
 
@@ -148,14 +148,49 @@ static void chime_dac_ramp(bool up) {
   }
 }
 
-static void chime_audio_end() {
-  if (chime_out_mode == CHIME_OUT_DAC) chime_dac_ramp(false);
+static void chime_audio_end(bool ramp = true) {
+  if (chime_out_mode == CHIME_OUT_DAC && ramp) chime_dac_ramp(false);
   i2s_zero_dma_buffer(I2S_NUM_0);
   delay(50);
   if (chime_out_mode == CHIME_OUT_DAC) i2s_set_dac_mode(I2S_DAC_CHANNEL_DISABLE);
   i2s_driver_uninstall(I2S_NUM_0);
   if (chime_out_mode == CHIME_OUT_DAC) { dac_output_disable(DAC_CHANNEL_2); chime_restore_tick_pins(); }
   chime_out_mode = CHIME_OUT_OFF;
+}
+
+// ---- Beeps (button feedback) ----------------------------------------------------------------
+// A beep session keeps the audio driver open. Each beep carries its own short envelope on both the
+// tone and (DAC output) the mid-scale bias, so between beeps the DAC rests at 0 V: a DC-coupled
+// amplifier stays off and nothing clicks.
+static bool chime_beep_begin(int mode) {
+  if (mode == CHIME_OUT_OFF) return false;
+  return chime_audio_begin(mode, false);
+}
+static void chime_beep(float freq, int ms, float vol) {
+  if (chime_out_mode == CHIME_OUT_OFF) return;
+  static int16_t buf[256 * 2];
+  const int edge = CHIME_RATE * 12 / 1000;
+  const int total = CHIME_RATE * ms / 1000 + 2 * edge;
+  uint32_t ph = 0, st = (uint32_t)(freq / CHIME_RATE * 4294967296.0);
+  for (int done = 0; done < total; ) {
+    int n = min(total - done, 256);
+    for (int i = 0; i < n; i++) {
+      int k = done + i;
+      float env = k < edge ? 0.5f - 0.5f * cosf(PI * k / edge) : (k > total - edge ? 0.5f - 0.5f * cosf(PI * (total - k) / edge) : 1.0f);
+      float s = sine_lut[ph >> (32 - SINE_BITS)] * 0.45f * vol * env;
+      ph += st;
+      int32_t out;
+      if (chime_out_mode == CHIME_OUT_DAC) out = constrain((int32_t)(env * 32768.0f + s), 0, 65535) & 0xFF00;
+      else out = (int32_t)s;
+      buf[2 * i] = buf[2 * i + 1] = (int16_t)out;
+    }
+    size_t written;
+    i2s_write(I2S_NUM_0, buf, n * 2 * sizeof(int16_t), &written, portMAX_DELAY);
+    done += n;
+  }
+}
+static void chime_beep_end() {
+  if (chime_out_mode != CHIME_OUT_OFF) chime_audio_end(false);
 }
 
 // Render and output `seconds` of the current voices

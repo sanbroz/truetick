@@ -44,6 +44,7 @@ The clock sleeps most of the time with WiFi off. The settings page at `http://tr
 - **for 5 minutes after power-on.** If the saved WiFi can't be reached, the **TrueTick-xxxx** setup hotspot opens for 3 minutes instead.
 - **after a press of the config button (BOOT, GPIO0).** The clock keeps running; the LED double-flashes while the page is up (5 minutes, longer while you use it). The LED lights while the button is held; the clock wakes when you let go.
 - **after a short press of the pause button.** The clock pauses and the page stays up for 5 minutes, longer while you use it. Press again, or use Resume on the page, to restart. It then catches up by itself.
+- **without a phone** (boards with the Seiko-style controls): flip the switch to SET as the second hand reaches 12, set the hour and minute hands with the knob, enter the time they show with the four digit buttons (H10 H1 M10 M1, 24-hour, one beep per press) and flip back to ON. Set them ahead and the clock waits for the time to catch up.
 - **to change the battery:** hold the config button for 3 seconds until the LED blinks fast, then let go. Three long flashes: the hands are stopped and their position saved, so the battery can come out. With a new battery the clock carries on from there and catches up. A short press instead starts the hands again.
 - **to start from scratch:** hold the pause button for about 10 seconds for a factory reset. This opens the setup hotspot until WiFi is configured.
 

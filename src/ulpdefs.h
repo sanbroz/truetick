@@ -57,6 +57,15 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #define CFGBTN_PIN_GPIO         GPIO_NUM_0                        //   Default: the board's BOOT button. Must be an RTC GPIO (0,2,4,12-15,25-27,32-39)
 #define CFGBTN_PIN              RTCIO_GPIO0_CHANNEL               //   and CFGBTN_PIN its RTCIO_GPIOn_CHANNEL
 #endif
+#ifdef RETRO_CONTROLS                                             // Seiko-style controls: OFF/ON/SET switch + H10 H1 M10 M1 digit buttons
+#define RETRO_SET_GPIO          GPIO_NUM_14                       //   SET position of the slide switch (to GND), watched by the ULP
+#define RETRO_SET_PIN           RTCIO_GPIO14_CHANNEL
+#define RETRO_OFF_PIN           23                                //   OFF position (to GND): chimes silent
+#define RETRO_HP_PIN            18                                //   H10 (buttons to GND, read only while in SET)
+#define RETRO_HM_PIN            19                                //   H1
+#define RETRO_MP_PIN            21                                //   M10
+#define RETRO_MM_PIN            22                                //   M1
+#endif
 #define CFG_LONG_RUNS           21                                // Config button held this many ULP runs (~3 s at 7 counted runs/s) = battery change
 #define MAX_PULSE_MS            60                                // Each pulse should take exactly this long to execute (msecs)
 #define NORM_TICK_FILLER_MS     (MAX_PULSE_MS-NORM_TICK_MS)       // Length to filler in msecs for rest of forward tick cycle
@@ -68,7 +77,7 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 enum {
   LBL_STRESS_TEST, LBL_CHECK_VDD, LBL_CHECK_RESETBTN, LBL_CHECK_PAUSE_CLOCK, LBL_DO_TICK_ACTION, LBL_COMPUTE_TICK_ACTION, LBL_CHECK_TUNE_ULP_TIMER, 
   LBL_FN_NORM_TICK, LBL_FN_FWD_TICK, LBL_FN_REV_TICKA, LBL_FN_REV_TICKB, LBL_FN_INC_CLOCK, LBL_FN_DEC_CLOCK, LBL_FN_CALC_TIME_DIFF, LBL_FN_IS_DIFF_LESS_THAN,
-  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT, LBL_CFGBTN,
+  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT, LBL_CFGBTN, LBL_SETSW,
   LBL_NEXT = 100, LBL_MARKER = 2000, LBL_MARKER_NEXT = 1000,
 };
 
@@ -113,6 +122,10 @@ enum {
   VAR_FAULT_MM,           // Fault indication: hold the hands when they reach this minute (50/55); 0 = none
   VAR_FAULT_HELD,         // 1 = hands held at the fault minute (no ticks; time keeps counting)
   VAR_CFG_ARMED,          // Config button: ULP runs it has been held (0 = released); CPU woken on release
+  VAR_SET_SW,             // ULP: 1 = SET switch position reported to the CPU
+  VAR_RETRO_ACTIVE,       // 1 = in SET: hands stopped, buttons enter the time they show
+  VAR_RETRO_H,            // entered hour (0-23)
+  VAR_RETRO_M,            // entered minute (0-59)
   VAR_BATT_CHANGE,        // 1 = hands paused and saved for a battery change (cleared on resume)
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
@@ -128,7 +141,8 @@ enum {
   WAKE_PARKED,            // Hands parked at 12:00:00 on low battery; main CPU saves state
   WAKE_CHIME,             // Quarter hour reached (net time): main CPU plays the chime
   WAKE_CONFIG_BUTTON,     // Config button pressed and released: main CPU opens the settings page (clock keeps running)
-  WAKE_BATTERY_CHANGE,    // Config button held ~3 s: pause the hands and save their position, safe to remove the battery
+  WAKE_BATTERY_CHANGE,
+  WAKE_SET_SWITCH,        // Slide switch moved into or out of SET    // Config button held ~3 s: pause the hands and save their position, safe to remove the battery
 };
 
 // Tick actions

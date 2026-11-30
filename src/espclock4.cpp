@@ -208,6 +208,12 @@ void init_gpio() {
   rtc_gpio_set_direction(CFGBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
   rtc_gpio_pulldown_dis(CFGBTN_PIN_GPIO);
   rtc_gpio_pullup_en(CFGBTN_PIN_GPIO);
+#ifdef RETRO_CONTROLS
+  rtc_gpio_init(RETRO_SET_GPIO);           // SET position of the slide switch, read by the ULP
+  rtc_gpio_set_direction(RETRO_SET_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pulldown_dis(RETRO_SET_GPIO);
+  rtc_gpio_pullup_en(RETRO_SET_GPIO);
+#endif
 }
 
 void init_adc() {
@@ -889,6 +895,11 @@ void wakeup_ulp() {
       }
       break;
     }
+    case WAKE_SET_SWITCH: {
+      debug("wakeup_ulp(): SET switch moved");
+      open_settings_window = true;   // retro_poll() in the awake loop does the rest
+      break;
+    }
     case WAKE_BATTERY_CHANGE: {
       // Config button held ~3 s: stop the hands, save where they are, and say it's safe to remove the battery.
       // With a new battery the clock starts from this saved position and catches up by itself.
@@ -941,7 +952,10 @@ static bool in_quiet_hours(int hour) {
   return f < t ? (hour >= f && hour < t) : (hour >= f || hour < t);
 }
 
+bool retro_chimes_off();
+
 void handle_chime(bool force_quarter, int forced) {
+  if (retro_chimes_off()) { debug("handle_chime(): switch at OFF"); return; }
   if (cparams.chime_out == CHIME_OUT_OFF) return;
   int quarter, strikes;
   if (force_quarter) {
@@ -981,6 +995,7 @@ void maybe_auto_update() {
 }
 
 #include "settings.h"
+#include "retro.h"
 
 #ifndef SETTINGS_WINDOW_MS
 #define SETTINGS_WINDOW_MS (5*60*1000UL)   // settings page stays available this long after power-on / button pause
@@ -1023,7 +1038,9 @@ void awake_window(uint32_t duration_ms) {
       settings_begin();
       settings_started = true;
     }
-    if (settings_poll() && duration_ms) awake_until_ms = millis() + duration_ms;
+    bool activity = settings_poll();
+    activity |= retro_poll();
+    if (activity && duration_ms) awake_until_ms = millis() + duration_ms;
     if (duration_ms && led_cpu_mode == 0) led_cpu(3);   // double blink: settings page open (WiFi code may have taken the LED)
     if (millis() - last_report >= 10000) {
       last_report = millis();

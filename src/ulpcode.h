@@ -202,6 +202,27 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_CFG_ARMED, 0),
     I_WAKE(),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*9),
+#ifdef RETRO_CONTROLS
+  /////////////////////////////////////////////////////////////////////////////////
+  // SET switch: wake the main CPU when it moves into or out of SET (not on the once-a-second call)
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_SETSW),
+    X_MASK_BNE(LBL_SETSW+LBL_NEXT, NORM_COUNT_MASK),
+    M_BX(LBL_SETSW+LBL_NEXT*9),
+  M_LABEL(LBL_SETSW+LBL_NEXT),
+    X_GPIO_GET(RETRO_SET_PIN),                                    // Active LOW
+    X_BGZ(LBL_SETSW+LBL_NEXT*2),
+    X_RTC_BNEI(LBL_SETSW+LBL_NEXT*9, VAR_SET_SW, 0),
+    X_RTC_SETI(VAR_SET_SW, 1),
+    M_BX(LBL_SETSW+LBL_NEXT*3),
+  M_LABEL(LBL_SETSW+LBL_NEXT*2),
+    X_RTC_BEQI(LBL_SETSW+LBL_NEXT*9, VAR_SET_SW, 0),
+    X_RTC_SETI(VAR_SET_SW, 0),
+  M_LABEL(LBL_SETSW+LBL_NEXT*3),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_SET_SWITCH),
+    I_WAKE(),
+  M_LABEL(LBL_SETSW+LBL_NEXT*9),
+#endif
   /////////////////////////////////////////////////////////////////////////////////
   // Mailbox from main CPU: adjust clock time by +/-1s (hand trim)
   /////////////////////////////////////////////////////////////////////////////////

@@ -78,7 +78,18 @@ static String json_str(const char* s) {
   return o + "\"";
 }
 
+#ifdef RETRO_CONTROLS
+static void retro_debug(int set, const String& btn);
+#endif
+
 static const char* state_text() {
+#ifdef RETRO_CONTROLS
+  if (_get(VAR_RETRO_ACTIVE)) {
+    static char buf[40];
+    snprintf(buf, sizeof(buf), "Setting: hands show %02d:%02d", _get(VAR_RETRO_H), _get(VAR_RETRO_M));
+    return buf;
+  }
+#endif
   if (_get(VAR_JOG) > 0) return "Moving second hand";
   if (_get(VAR_PARK) == 2) return "Parked at 12:00 (battery low)";
   if (_get(VAR_PAUSE_CLOCK) == 2) return _get(VAR_BATT_CHANGE) ? "Ready for battery change" : "Paused";
@@ -431,6 +442,7 @@ function friendly(j){const s=j.state||'';
  if(/^Catching up/.test(s))return['Catching up to the right time','warn'];
  if(/^Waiting/.test(s))return['Clock is ahead – waiting for the right time','warn'];
  if(s=='Paused')return['Clock is stopped','warn'];
+ if(/^Setting/.test(s))return[s,'warn'];
  if(/battery change/.test(s))return['Ready – you can change the battery now','warn'];
  if(/^Moving/.test(s))return['Moving the second hand','warn'];
  if(/no WiFi/.test(s))return['Can\'t reach WiFi – hands parked at :55','bad'];
@@ -662,6 +674,13 @@ void settings_begin() {
     if (req->hasParam("cfg_held", true)) _set(VAR_CFG_ARMED, int_param(req, "cfg_held", 0));
     send_ok(req, "ok");
   });
+#ifdef RETRO_CONTROLS
+  // Bench testing of the retro controls: set=1/0 simulates the SET switch (-1 = real switch), btn=h10|h1|m10|m1|ss presses
+  server.on("/debug/retro", HTTP_POST, [](AsyncWebServerRequest* req) {
+    retro_debug(req->hasParam("set", true) ? int_param(req, "set", -1) : -2, req->hasParam("btn", true) ? req->getParam("btn", true)->value() : String());
+    send_ok(req, "ok");
+  });
+#endif
   // Bench testing: record one failed sync (backoff, LED code, fault hands) without taking the network down
   server.on("/debug/syncfail", HTTP_POST, [](AsyncWebServerRequest* req) {
     note_sync_result(false, int_param(req, "kind", SYNC_FAIL_TIME));
