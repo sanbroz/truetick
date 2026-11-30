@@ -80,7 +80,7 @@ static String json_str(const char* s) {
 static const char* state_text() {
   if (_get(VAR_JOG) > 0) return "Moving second hand";
   if (_get(VAR_PARK) == 2) return "Parked at 12:00 (battery low)";
-  if (_get(VAR_PAUSE_CLOCK) == 2) return "Paused";
+  if (_get(VAR_PAUSE_CLOCK) == 2) return _get(VAR_BATT_CHANGE) ? "Ready for battery change" : "Paused";
   if (_get(VAR_PAUSE_CLOCK) == 1) return "Stopped (battery low)";
   if (_get(VAR_FAULT_HELD)) return _get(VAR_FAULT_MM) == 55 ? "Holding at :55 (no WiFi)" : "Holding at :50 (no time server)";
   if (_get(VAR_PARK) == 1) return "Battery low, will park at 12:00";
@@ -309,12 +309,15 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="stat"><span>Battery</span><b id="batt">-</b></div>
  <div class="stat"><span>WiFi</span><b id="wifi">-</b></div>
 </div>
+ <h2 style="margin-top:18px;font-size:18px">Changing the battery</h2>
+ <p class="small">Hold the button on the clock for 3 seconds until the light blinks fast, then let go. After three long flashes the hands stop where they are and it&rsquo;s safe to take the battery out. With the new battery in, the clock carries on from there and catches up by itself. Changed your mind? Press the button once to start the hands again.</p>
  <h2 style="margin-top:18px;font-size:18px">What the light on the board means</h2><div class="legend">
  <div><span class="led"></span>Off: all fine</div>
  <div><span class="led d"></span>Two blinks a second: this page is open</div>
  <div><span class="led s"></span>Short blink each second: can&rsquo;t get the time, trying again</div>
  <div><span class="led l"></span>Long blink each second: clock is ahead, waiting</div>
- <div><span class="led f"></span>Fast blinking: connecting to WiFi</div>
+ <div><span class="led f"></span>Fast blinking: connecting to WiFi, or button held 3 s (let go to prepare for a battery change)</div>
+ <div><span class="led l"></span>Three long flashes after letting go: safe to change the battery</div>
  <div><span class="led on"></span>Steady: WiFi setup &ndash; join the TrueTick network</div>
  </div>
 </div></details>
@@ -422,6 +425,7 @@ function friendly(j){const s=j.state||'';
  if(/^Catching up/.test(s))return['Catching up to the right time','warn'];
  if(/^Waiting/.test(s))return['Clock is ahead – waiting for the right time','warn'];
  if(s=='Paused')return['Clock is stopped','warn'];
+ if(/battery change/.test(s))return['Ready – you can change the battery now','warn'];
  if(/^Moving/.test(s))return['Moving the second hand','warn'];
  if(/no WiFi/.test(s))return['Can\'t reach WiFi – hands parked at :55','bad'];
  if(/no time server/.test(s))return['Can\'t get the time – hands parked at :50','bad'];
@@ -632,6 +636,8 @@ void settings_begin() {
     if (req->hasParam("mm", true)) _set(VAR_CLK_MM, int_param(req, "mm", 0) % 60);
     if (req->hasParam("ss", true)) _set(VAR_CLK_SS, int_param(req, "ss", 0) % 60);
     if (req->hasParam("pause", true)) _set(VAR_PAUSE_CLOCK, int_param(req, "pause", 0));
+    // Simulate the config button being released after this many held ULP runs (21+ = battery change)
+    if (req->hasParam("cfg_held", true)) _set(VAR_CFG_ARMED, int_param(req, "cfg_held", 0));
     send_ok(req, "ok");
   });
   // Bench testing: record one failed sync (backoff, LED code, fault hands) without taking the network down
@@ -688,6 +694,7 @@ static void apply_hand_action(int h) {
       if (_get(VAR_PAUSE_CLOCK) == 0) { set_msg("Already running"); break; }
       do_sync();
       _set(VAR_PAUSE_CLOCK, 0);
+      _set(VAR_BATT_CHANGE, 0);
       save_config();
       if (last_sync_ok) set_msg("Resumed");
       break;

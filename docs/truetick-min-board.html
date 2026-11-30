@@ -143,7 +143,7 @@ a{color:var(--accent)}
 <tr><td class="mono">Y1</td><td>Crystal</td><td>32.768 kHz, e.g. CL = 12.5 pF</td><td>Accurate slow clock for the ULP timer (about 20 ppm instead of up to 5%).</td><td><span class="tag req">REQUIRED</span></td></tr>
 <tr><td class="mono">C5, C6</td><td>Crystal load caps</td><td class="num">≈ 2 × (CL − 3 pF)</td><td>18 pF each for a 12.5 pF crystal; follow the crystal's datasheet and Espressif's layout guide.</td><td><span class="tag req">REQUIRED</span></td></tr>
 <tr><td class="mono">R2, R3, C7</td><td>Battery divider</td><td class="num">1 MΩ / 1 MΩ, 100 nF</td><td>Lets the ULP read the cell on GPIO34. Costs about 1.7 µA.</td><td><span class="tag req">REQUIRED</span></td></tr>
-<tr><td class="mono">SW1, R4</td><td>CONFIG button</td><td class="num">tactile, 10 kΩ pull-up</td><td>On GPIO0: press to open the settings page; hold at reset to flash. One button does both.</td><td><span class="tag req">REQUIRED</span></td></tr>
+<tr><td class="mono">SW1, R4</td><td>CONFIG button</td><td class="num">tactile, 10 kΩ pull-up</td><td>On GPIO0: press to open the settings page; hold 3 s to prepare for a battery change; hold at reset to flash.</td><td><span class="tag req">REQUIRED</span></td></tr>
 <tr><td class="mono">D1, R5</td><td>Status LED</td><td class="num">high-efficiency LED, 1 kΩ</td><td>On GPIO2 (keeps the pin low at boot, which flashing needs).</td><td><span class="tag req">REQUIRED</span></td></tr>
 <tr><td class="mono">J1</td><td>Coil connector</td><td>2-pin JST-PH or solder pads</td><td>To the clock movement's coil, after its own circuit is removed.</td><td><span class="tag req">REQUIRED</span></td></tr>
 <tr><td class="mono">J2</td><td>Programming pads</td><td>3V3, GND, TX0, RX0, EN, IO0</td><td>Pogo or Tag-Connect for the first flash. Updates after that come from GitHub.</td><td><span class="tag req">REQUIRED</span></td></tr>
@@ -158,6 +158,9 @@ a{color:var(--accent)}
 <p><b>Leave unconnected:</b> GPIO12 (sets flash voltage at boot, must stay low) and GPIO15. No USB-serial chip, no regulator, no power LED on the board: each of those draws current all day.</p>
 <p><b>LiFePO4 note:</b> a cell straight off the charger reads up to 3.65 V, slightly above the module's 3.6 V maximum. It settles to about 3.35 V within hours. Charge in an external charger and let it rest, or charge to 3.5 V.</p>
 </div>
+
+<h2>Changing the battery</h2>
+<p>No backup capacitor is needed. Hold CONFIG for 3 seconds until the LED blinks fast, then let go: the hands stop, their position is saved, and three long flashes say the battery can come out. With the new cell in, the clock starts from that position and catches up by itself. A short press instead starts the hands again. A flat battery needs no button at all: the clock parks at 12:00 and saves that first.</p>
 
 <h2>Using a standard 18650 instead</h2>
 <p>A Li-ion 18650 runs from 4.2 V down to about 3.0 V, above the module's 3.6 V limit when full, so it needs a regulator. That is the only change: a low-dropout regulator with its two capacitors between the cell and the 3V3 rail. The divider stays on the cell side so it measures the battery, not the regulated rail.</p>

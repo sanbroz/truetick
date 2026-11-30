@@ -174,6 +174,35 @@ const ulp_insn_t ulp_code[] = {
     M_BX(LBL_COMMON_RESTART_CLOCK),
   M_LABEL(LBL_CHECK_RESETBTN+LBL_NEXT*9),
   /////////////////////////////////////////////////////////////////////////////////
+  // Config button (before the pause check, so it also works while the hands are paused).
+  // LED on while held; after CFG_LONG_RUNS (~3 s) it blinks: release = prepare for a battery change.
+  // The CPU is woken on release (keeps GPIO0 high at the CPU restart). Skips the once-a-second
+  // call, so it can't clash with the chime/update/tune wake reasons.
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_CFGBTN),
+    X_MASK_BNE(LBL_CFGBTN+LBL_NEXT, NORM_COUNT_MASK),
+    M_BX(LBL_CFGBTN+LBL_NEXT*9),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT),
+    X_GPIO_GET(CFGBTN_PIN),                                       // Active LOW
+    X_BGZ(LBL_CFGBTN+LBL_NEXT*3),
+    X_RTC_BGEI(LBL_CFGBTN+LBL_NEXT*2, VAR_CFG_ARMED, 200),        // Held: count runs (saturating)
+    X_RTC_INC(VAR_CFG_ARMED),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT*2),
+    X_GPIO_SET(LEDPIN, 1),
+    X_RTC_BLI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, CFG_LONG_RUNS),
+    X_MASK_BNE(LBL_CFGBTN+LBL_NEXT*9, 2),                         // Long press: blink
+    X_GPIO_SET(LEDPIN, 0),
+    M_BX(LBL_CFGBTN+LBL_NEXT*9),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT*3),                                 // Released
+    X_RTC_BEQI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, 0),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_CONFIG_BUTTON),
+    X_RTC_BLI(LBL_CFGBTN+LBL_NEXT*4, VAR_CFG_ARMED, CFG_LONG_RUNS),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_BATTERY_CHANGE),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT*4),
+    X_RTC_SETI(VAR_CFG_ARMED, 0),
+    I_WAKE(),
+  M_LABEL(LBL_CFGBTN+LBL_NEXT*9),
+  /////////////////////////////////////////////////////////////////////////////////
   // Mailbox from main CPU: adjust clock time by +/-1s (hand trim)
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_MAILBOX),
@@ -349,26 +378,6 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_TICK_ACTION, TICK_STOP),
     X_RTC_SETI(VAR_DEBUG, TICK_STOP),
   M_LABEL(LBL_COMPUTE_TICK_ACTION+LBL_NEXT*9),
-  /////////////////////////////////////////////////////////////////////////////////
-  // Config button: LED on while held; wake the main CPU on release (waking on release keeps
-  // GPIO0 high at the CPU restart). Not on the once-a-second call, so it can't clash with the
-  // chime/update/tune wake reasons, and the clock keeps ticking.
-  /////////////////////////////////////////////////////////////////////////////////
-  M_LABEL(LBL_CFGBTN),
-    X_MASK_BNE(LBL_CFGBTN+LBL_NEXT, NORM_COUNT_MASK),
-    M_BX(LBL_CFGBTN+LBL_NEXT*9),
-  M_LABEL(LBL_CFGBTN+LBL_NEXT),
-    X_GPIO_GET(CFGBTN_PIN),                                       // Active LOW
-    X_BGZ(LBL_CFGBTN+LBL_NEXT*2),
-    X_RTC_SETI(VAR_CFG_ARMED, 1),
-    X_GPIO_SET(LEDPIN, 1),
-    M_BX(LBL_CFGBTN+LBL_NEXT*9),
-  M_LABEL(LBL_CFGBTN+LBL_NEXT*2),
-    X_RTC_BEQI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, 0),
-    X_RTC_SETI(VAR_CFG_ARMED, 0),
-    X_RTC_SETI(VAR_WAKE_REASON, WAKE_CONFIG_BUTTON),
-    I_WAKE(),
-  M_LABEL(LBL_CFGBTN+LBL_NEXT*9),
   /////////////////////////////////////////////////////////////////////////////////
   // Check whether we need to wake up MCU to tune the ULP timer
   /////////////////////////////////////////////////////////////////////////////////

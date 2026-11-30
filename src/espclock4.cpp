@@ -865,6 +865,31 @@ void wakeup_ulp() {
     case WAKE_CONFIG_BUTTON: {
       debug("wakeup_ulp(): config button, opening the settings page");
       open_settings_window = true;   // clock keeps running
+      if (_get(VAR_BATT_CHANGE)) {
+        // Battery change called off (or done without removing power): start the hands again.
+        // Network time didn't advance while paused, so sync first, then catch up.
+        _set(VAR_BATT_CHANGE, 0);
+        _set(VAR_UPDATE_PENDING, 2);
+        _set(VAR_PAUSE_CLOCK, 0);
+        save_config();
+        debug("wakeup_ulp(): battery change cancelled, hands restarting");
+      }
+      break;
+    }
+    case WAKE_BATTERY_CHANGE: {
+      // Config button held ~3 s: stop the hands, save where they are, and say it's safe to remove the battery.
+      // With a new battery the clock starts from this saved position and catches up by itself.
+      _set(VAR_JOG, 0);
+      _set(VAR_PAUSE_CLOCK, 2);
+      _set(VAR_BATT_CHANGE, 1);
+      delay(200);                    // let a tick in progress finish so the saved position is exact
+      save_config();
+      debug("wakeup_ulp(): ready for battery change, hands saved at %02d:%02d:%02d",
+        _get(VAR_CLK_HH), _get(VAR_CLK_MM), _get(VAR_CLK_SS));
+      _set(VAR_LED_CPU, 1);          // three long flashes: safe to remove the battery
+      for (int i = 0; i < 3; i++) { led_set(true); delay(700); led_set(false); delay(400); }
+      _set(VAR_LED_CPU, led_cpu_mode ? 1 : 0);
+      open_settings_window = false;
       break;
     }
     case WAKE_RESET_BUTTON: {
