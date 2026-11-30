@@ -141,6 +141,7 @@ static String status_json() {
   j += "\"name\":" + json_str(getClockName()) + ",\"version\":\"" FIRMWARE_VERSION "\",\"variant\":\"" FIRMWARE_VARIANT "\",";
   j += "\"fw_latest\":" + json_str(ota_latest) + ",\"fw_state\":" + json_str(ota_state) + ",";
   j += String("\"fw_available\":") + (ota_asset_url[0] ? "true" : "false") + ",";
+  j += "\"timebase\":" + json_str(slowclk_describe().c_str()) + ",";
 #ifdef CLOCK_25CM
   j += "\"profile\":\"25 cm movement\",";
 #else
@@ -438,7 +439,7 @@ async function refresh(){
   $('win').innerHTML=j.window_s<0?'This page is always on (test build).':
    '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the <b>config button</b> on the clock (BOOT on the board).';
   $('fwv').textContent=j.version+' ('+j.variant+')';$('fwl').textContent=j.fw_latest||'-';$('fws').textContent=j.fw_state;$('bfwi').disabled=!j.fw_available;
-  $('foot').textContent='TrueTick v'+j.version+' · '+j.profile+' · '+j.ip;
+  $('foot').textContent='TrueTick v'+j.version+' · '+j.profile+' · '+(j.timebase||'')+' · '+j.ip;
   if(lastMsg&&j.msg_id!=lastMsg&&j.msg&&$('wiz').hidden)toast(j.msg,/fail/i.test(j.msg));lastMsg=j.msg_id;
  }catch(e){$('state').textContent='Can\'t reach the clock';$('lamp').className='lamp bad'}}
 function fill(){

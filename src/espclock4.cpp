@@ -38,6 +38,7 @@ static bool shouldSaveConfig = false;
 static char param_tz[48] = "UTC", param_url[128] = DEFAULT_NTP_SERVER;
 static char buf_timezone[48] = "", buf_clock_time[10] = "", buf_script_url[128] = DEFAULT_NTP_SERVER;
 static esp_sleep_wakeup_cause_t wake_cause;
+static int saved_slowclk = -1;   // slow clock source the saved ULP tuning was made with (0 = RC, 1 = crystal, -1 = unknown)
 #ifndef GITHUB_REPO
 #define GITHUB_REPO ""
 #endif
@@ -141,6 +142,8 @@ uint32_t adc_to_voltage(uint16_t adc) {
 void fatal_error() {
   esp_deep_sleep_start();
 }
+
+#include "slowclk.h"
 
 void init_vars() {
   memset((void*)RTC_SLOW_MEM, 0, 8192);
@@ -400,6 +403,7 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("auto_update")) cparams.auto_update = dict["auto_update"];
   if (dict.containsKey("repo")) strlcpy(param_repo, dict["repo"] | "", sizeof(param_repo));
   if (dict.containsKey("upd_checked")) upd_checked = dict["upd_checked"];
+  if (dict.containsKey("slowclk")) saved_slowclk = dict["slowclk"];
   clamp_params(cparams);
   strncpy(param_tz, dict["tz"], sizeof(param_tz)-1);
   strncpy(param_url, dict["url"], sizeof(param_url)-1);
@@ -471,6 +475,7 @@ void save_config() {
   dict["tickpin"] = _get(VAR_TICKPIN);
   dict["tune_level"] = _get(VAR_TUNE_LEVEL);
   dict["ulp_timer"] = VAR_ULP_TIMER();
+  dict["slowclk"] = slowclk_is_xtal() ? 1 : 0;
   File file = FILESYS.open(CONFIG_FILE, FILE_WRITE);
   if (!file) fatal_error();
   if (dict.overflowed()) debug("save_config(): JSON document overflowed");
@@ -754,6 +759,15 @@ void startup() {
   init_vars();
   load_config();
 
+  // Slow clock source (internal RC or 32 kHz crystal). ULP tuning made on the other source doesn't apply.
+  if (slowclk_setup(saved_slowclk)) {
+    debug("startup(): slow clock source changed, restarting ULP timer tuning");
+    _set(VAR_TUNE_LEVEL, 0);
+    _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[0]);
+    _set(VAR_ULP_TIMERH, HI_WORD(DEF_ULP_TIMER));
+    _set(VAR_ULP_TIMERL, LO_WORD(DEF_ULP_TIMER));
+  }
+
   // Initialize ADC and GPIO
   init_adc(); _set(VAR_ADC_VDD, _get(VAR_ADC_VDDH));
 #ifdef NO_VDD_CHECK
@@ -916,7 +930,7 @@ void handle_chime(bool force_quarter, int forced) {
 // Release builds only (debug builds have no published asset).
 void maybe_auto_update() {
   if (!cparams.auto_update || !valid_repo(param_repo)) return;
-  if (strcmp(FIRMWARE_VARIANT, "std") != 0 && strcmp(FIRMWARE_VARIANT, "nodiv") != 0) return;
+  if (strcmp(FIRMWARE_VARIANT, "std") != 0 && strcmp(FIRMWARE_VARIANT, "nodiv") != 0 && strcmp(FIRMWARE_VARIANT, "xtal") != 0) return;
   if (_get(VAR_PARK) || !WiFi.isConnected()) return;
   time_t now = time(NULL);
   if (now < 1600000000L) return;                                  // clock not set yet

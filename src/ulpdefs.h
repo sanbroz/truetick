@@ -44,7 +44,11 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #define TICKPIN1                RTCIO_GPIO25_CHANNEL 
 #define TICKPIN2                RTCIO_GPIO27_CHANNEL
 #define RESETBTN_PIN            RTCIO_GPIO4_CHANNEL
+#ifdef RTC_XTAL32K
+#define VDD_CHANNEL             ADC1_GPIO34_CHANNEL               // Battery divider on GPIO34 (GPIO32/33 hold the 32 kHz crystal)
+#else
 #define VDD_CHANNEL             ADC1_GPIO33_CHANNEL               // Maps to GPIO33
+#endif
 #define SUPPLY_VHIGH            (SUPPLY_VLOW + 200)               // By default 0.2v higher than SUPPLY_VLOW
 #define TOLERANCE_SS            1                                 // Default: if diff(clock time, network time) < tolerance (secs), skip ffwd/stop (1-59); runtime setting
 #define LEDPIN_GPIO             GPIO_NUM_2                        // Built-in LED (active high)
