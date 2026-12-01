@@ -162,7 +162,7 @@ a{color:var(--accent)}
 <p>Component-level circuit. Blocks join through the orange net labels: every label with the same name is the same wire. Dashed blocks are optional.</p>
 <figure>
 <div class="scroll">
-<svg class="sch" viewBox="0 0 1400 1330" role="img" aria-label="TrueTick minimum board schematic: ESP32-WROOM-32E powered from a LiFePO4 cell, with reset RC, battery divider on IO34, 32.768 kHz crystal on IO32 and IO33, clock coil on IO25 and IO27, CONFIG button on IO0, LED on IO2, programming header, an optional one-transistor chime amplifier on IO26, an optional switched GPS module, and an 18650 plus regulator alternative.">
+<svg class="sch" viewBox="0 0 1400 1330" role="img" aria-label="TrueTick minimum board schematic: ESP32-WROOM-32E powered from a LiFePO4 cell, with reset RC, battery divider on IO34, 32.768 kHz crystal on IO32 and IO33, clock coil on IO25 and IO27, CONFIG button on IO0, LED on IO2, programming header, an optional MAX98357A I2S chime amplifier on IO26, IO5 and IO12 with its shutdown pin on IO15, an optional switched GPS module, and an 18650 plus regulator alternative.">
 <rect x="640" y="70" width="200" height="600" class="u"/>
 <text x="740.0" y="56" text-anchor="middle" class="h">U1  ESP32-WROOM-32E</text>
 <line x1="600" y1="130" x2="640" y2="130"/>
@@ -230,51 +230,66 @@ a{color:var(--accent)}
 <text x="832" y="164" text-anchor="end" class="p">IO27</text>
 <polygon class="nl" points="880,160 886,152 938,152 938,168 886,168"/>
 <text x="891" y="164" text-anchor="start" class="n">COIL_B</text>
-<line x1="840" y1="210" x2="880" y2="210"/>
-<text x="845" y="205" text-anchor="start" class="v">11</text>
-<text x="832" y="214" text-anchor="end" class="p">IO26</text>
-<polygon class="nl" points="880,210 886,202 931,202 931,218 886,218"/>
-<text x="891" y="214" text-anchor="start" class="n">CHIME</text>
-<line x1="840" y1="260" x2="880" y2="260"/>
-<text x="845" y="255" text-anchor="start" class="v">25</text>
-<text x="832" y="264" text-anchor="end" class="p">IO0</text>
-<polygon class="nl" points="880,260 886,252 938,252 938,268 886,268"/>
-<text x="891" y="264" text-anchor="start" class="n">CONFIG</text>
-<line x1="840" y1="300" x2="880" y2="300"/>
-<text x="845" y="295" text-anchor="start" class="v">24</text>
-<text x="832" y="304" text-anchor="end" class="p">IO2</text>
-<polygon class="nl" points="880,300 886,292 917,292 917,308 886,308"/>
-<text x="891" y="304" text-anchor="start" class="n">LED</text>
-<line x1="840" y1="350" x2="880" y2="350"/>
-<text x="845" y="345" text-anchor="start" class="v">35</text>
-<text x="832" y="354" text-anchor="end" class="p">TXD0</text>
-<polygon class="nl" points="880,350 886,342 924,342 924,358 886,358"/>
-<text x="891" y="354" text-anchor="start" class="n">TXD0</text>
-<line x1="840" y1="390" x2="880" y2="390"/>
-<text x="845" y="385" text-anchor="start" class="v">34</text>
-<text x="832" y="394" text-anchor="end" class="p">RXD0</text>
-<polygon class="nl" points="880,390 886,382 924,382 924,398 886,398"/>
-<text x="891" y="394" text-anchor="start" class="n">RXD0</text>
+<line x1="840" y1="200" x2="880" y2="200"/>
+<text x="845" y="195" text-anchor="start" class="v">11</text>
+<text x="832" y="204" text-anchor="end" class="p">IO26</text>
+<polygon class="nl" points="880,200 886,192 952,192 952,208 886,208"/>
+<text x="891" y="204" text-anchor="start" class="n">I2S_BCLK</text>
+<line x1="840" y1="240" x2="880" y2="240"/>
+<text x="845" y="235" text-anchor="start" class="v">29</text>
+<text x="832" y="244" text-anchor="end" class="p">IO5</text>
+<polygon class="nl" points="880,240 886,232 945,232 945,248 886,248"/>
+<text x="891" y="244" text-anchor="start" class="n">I2S_LRC</text>
+<line x1="840" y1="280" x2="880" y2="280"/>
+<text x="845" y="275" text-anchor="start" class="v">14</text>
+<text x="832" y="284" text-anchor="end" class="p">IO12</text>
+<polygon class="nl" points="880,280 886,272 945,272 945,288 886,288"/>
+<text x="891" y="284" text-anchor="start" class="n">I2S_DIN</text>
+<line x1="840" y1="320" x2="880" y2="320"/>
+<text x="845" y="315" text-anchor="start" class="v">23</text>
+<text x="832" y="324" text-anchor="end" class="p">IO15</text>
+<polygon class="nl" points="880,320 886,312 938,312 938,328 886,328"/>
+<text x="891" y="324" text-anchor="start" class="n">AMP_EN</text>
+<line x1="840" y1="360" x2="880" y2="360"/>
+<text x="845" y="355" text-anchor="start" class="v">25</text>
+<text x="832" y="364" text-anchor="end" class="p">IO0</text>
+<polygon class="nl" points="880,360 886,352 938,352 938,368 886,368"/>
+<text x="891" y="364" text-anchor="start" class="n">CONFIG</text>
+<line x1="840" y1="400" x2="880" y2="400"/>
+<text x="845" y="395" text-anchor="start" class="v">24</text>
+<text x="832" y="404" text-anchor="end" class="p">IO2</text>
+<polygon class="nl" points="880,400 886,392 917,392 917,408 886,408"/>
+<text x="891" y="404" text-anchor="start" class="n">LED</text>
 <line x1="840" y1="440" x2="880" y2="440"/>
-<text x="845" y="435" text-anchor="start" class="v">16</text>
-<text x="832" y="444" text-anchor="end" class="p">IO13</text>
-<polygon class="nl" points="880,440 886,432 938,432 938,448 886,448"/>
-<text x="891" y="444" text-anchor="start" class="n">GPS_EN</text>
+<text x="845" y="435" text-anchor="start" class="v">35</text>
+<text x="832" y="444" text-anchor="end" class="p">TXD0</text>
+<polygon class="nl" points="880,440 886,432 924,432 924,448 886,448"/>
+<text x="891" y="444" text-anchor="start" class="n">TXD0</text>
 <line x1="840" y1="480" x2="880" y2="480"/>
-<text x="845" y="475" text-anchor="start" class="v">27</text>
-<text x="832" y="484" text-anchor="end" class="p">IO16</text>
-<polygon class="nl" points="880,480 886,472 945,472 945,488 886,488"/>
-<text x="891" y="484" text-anchor="start" class="n">GPS_TXD</text>
+<text x="845" y="475" text-anchor="start" class="v">34</text>
+<text x="832" y="484" text-anchor="end" class="p">RXD0</text>
+<polygon class="nl" points="880,480 886,472 924,472 924,488 886,488"/>
+<text x="891" y="484" text-anchor="start" class="n">RXD0</text>
 <line x1="840" y1="520" x2="880" y2="520"/>
-<text x="845" y="515" text-anchor="start" class="v">28</text>
-<text x="832" y="524" text-anchor="end" class="p">IO17</text>
-<polygon class="nl" points="880,520 886,512 945,512 945,528 886,528"/>
-<text x="891" y="524" text-anchor="start" class="n">GPS_RXD</text>
+<text x="845" y="515" text-anchor="start" class="v">16</text>
+<text x="832" y="524" text-anchor="end" class="p">IO13</text>
+<polygon class="nl" points="880,520 886,512 938,512 938,528 886,528"/>
+<text x="891" y="524" text-anchor="start" class="n">GPS_EN</text>
 <line x1="840" y1="560" x2="880" y2="560"/>
-<text x="845" y="555" text-anchor="start" class="v">7</text>
-<text x="832" y="564" text-anchor="end" class="p">IO35</text>
+<text x="845" y="555" text-anchor="start" class="v">27</text>
+<text x="832" y="564" text-anchor="end" class="p">IO16</text>
 <polygon class="nl" points="880,560 886,552 945,552 945,568 886,568"/>
-<text x="891" y="564" text-anchor="start" class="n">GPS_PPS</text>
+<text x="891" y="564" text-anchor="start" class="n">GPS_TXD</text>
+<line x1="840" y1="600" x2="880" y2="600"/>
+<text x="845" y="595" text-anchor="start" class="v">28</text>
+<text x="832" y="604" text-anchor="end" class="p">IO17</text>
+<polygon class="nl" points="880,600 886,592 945,592 945,608 886,608"/>
+<text x="891" y="604" text-anchor="start" class="n">GPS_RXD</text>
+<line x1="840" y1="640" x2="880" y2="640"/>
+<text x="845" y="635" text-anchor="start" class="v">7</text>
+<text x="832" y="644" text-anchor="end" class="p">IO35</text>
+<polygon class="nl" points="880,640 886,632 945,632 945,648 886,648"/>
+<text x="891" y="644" text-anchor="start" class="n">GPS_PPS</text>
 <line x1="700" y1="670" x2="700" y2="690"/>
 <text x="704" y="684" text-anchor="start" class="v">1</text>
 <line x1="740" y1="670" x2="740" y2="690"/>
@@ -288,8 +303,6 @@ a{color:var(--accent)}
 <line x1="734" y1="702" x2="746" y2="702"/>
 <line x1="738" y1="706" x2="742" y2="706"/>
 <text x="740.0" y="660" text-anchor="middle" class="p">GND: 1, 15, 38, pad 39</text>
-<text x="780" y="520" text-anchor="middle" class="v">not connected:</text>
-<text x="780" y="536" text-anchor="middle" class="v">IO12, IO15</text>
 <rect x="20" y="20" width="490" height="190" rx="6" class="bb"/>
 <text x="32" y="40" text-anchor="start" class="h">Power: LiFePO4 cell straight to 3.3 V</text>
 <line x1="70" y1="90" x2="420" y2="90"/>
@@ -551,65 +564,76 @@ a{color:var(--accent)}
 <text x="1221" y="448" text-anchor="middle" class="r">J2</text>
 <text x="1221" y="630" text-anchor="middle" class="v"></text>
 <rect x="20" y="700" width="480" height="390" rx="6" class="ob"/>
-<text x="32" y="720" text-anchor="start" class="h">Optional: chime amplifier on the DAC</text>
-<polygon class="nl" points="130,810 124,802 79,802 79,818 124,818"/>
-<text x="119" y="814" text-anchor="end" class="n">CHIME</text>
-<line x1="130" y1="810" x2="145" y2="810"/>
-<rect x="145" y="804" width="30" height="12"/>
-<line x1="175" y1="810" x2="190" y2="810"/>
-<text x="160" y="798" text-anchor="middle" class="r">R7 220 Ω</text>
-<line x1="190" y1="810" x2="250" y2="810"/>
-<circle cx="220" cy="810" r="3" class="f"/>
-<line x1="220" y1="810" x2="220" y2="825"/>
-<rect x="214" y="825" width="12" height="30"/>
-<line x1="220" y1="855" x2="220" y2="870"/>
-<text x="231" y="838" text-anchor="start" class="r">R8</text>
-<text x="231" y="852" text-anchor="start" class="v">100 kΩ</text>
-<line x1="220" y1="870" x2="220" y2="878"/>
-<line x1="210" y1="878" x2="230" y2="878"/>
-<line x1="214" y1="882" x2="226" y2="882"/>
-<line x1="218" y1="886" x2="222" y2="886"/>
-<line x1="250" y1="810" x2="264" y2="810"/>
-<line x1="264" y1="794" x2="264" y2="826"/>
-<line x1="264" y1="802" x2="280" y2="788"/>
-<line x1="280" y1="788" x2="280" y2="770"/>
-<line x1="264" y1="818" x2="280" y2="832"/>
-<line x1="280" y1="832" x2="280" y2="850"/>
-<polygon class="f" points="280,832 271,830 276,824"/>
-<text x="288" y="808" text-anchor="start" class="r">Q2</text>
-<text x="288" y="822" text-anchor="start" class="v">BC337-40</text>
-<line x1="280" y1="770" x2="280" y2="760"/>
-<line x1="271" y1="760" x2="289" y2="760"/>
-<text x="280" y="755" text-anchor="middle" class="n">+VBAT</text>
-<line x1="280" y1="850" x2="280" y2="862"/>
-<rect x="273" y="862" width="14" height="22"/>
-<polygon points="287,862 300,852 300,894 287,884"/>
-<line x1="280" y1="884" x2="280" y2="910"/>
-<text x="306" y="872" text-anchor="start" class="r">SP1</text>
-<text x="306" y="886" text-anchor="start" class="v">8 Ω, 0.5 W</text>
-<line x1="280" y1="910" x2="280" y2="918"/>
-<line x1="270" y1="918" x2="290" y2="918"/>
-<line x1="274" y1="922" x2="286" y2="922"/>
-<line x1="278" y1="926" x2="282" y2="926"/>
-<line x1="420" y1="810" x2="420" y2="800"/>
-<line x1="411" y1="800" x2="429" y2="800"/>
-<text x="420" y="795" text-anchor="middle" class="n">+VBAT</text>
-<line x1="420" y1="810" x2="420" y2="827"/>
-<line x1="409" y1="827" x2="431" y2="827"/>
-<path d="M409 837 Q420 830 431 837"/>
-<text x="406" y="825" text-anchor="end" class="v">+</text>
-<line x1="420" y1="833" x2="420" y2="850"/>
-<text x="435" y="828" text-anchor="start" class="r">C8</text>
-<text x="435" y="842" text-anchor="start" class="v">470 µF</text>
-<line x1="420" y1="850" x2="420" y2="858"/>
-<line x1="410" y1="858" x2="430" y2="858"/>
-<line x1="414" y1="862" x2="426" y2="862"/>
-<line x1="418" y1="866" x2="422" y2="866"/>
-<text x="36" y="980" text-anchor="start" class="v">Emitter follower: the speaker follows the DAC.</text>
-<text x="36" y="998" text-anchor="start" class="v">R8 keeps Q2 off in sleep. Firmware fades the DAC</text>
-<text x="36" y="1016" text-anchor="start" class="v">bias in and out (no thump, 0 mA between chimes).</text>
-<text x="36" y="1040" text-anchor="start" class="v">MAX98357A (I2S, IO18/19/21) only without</text>
-<text x="36" y="1058" text-anchor="start" class="v">the retro buttons, which use those pins.</text>
+<text x="32" y="720" text-anchor="start" class="h">Optional: chime amplifier (MAX98357A, I2S)</text>
+<rect x="200" y="764" width="120" height="196" class="u"/>
+<text x="260.0" y="756" text-anchor="middle" class="r">U4  MAX98357A</text>
+<line x1="150" y1="795" x2="200" y2="795"/>
+<polygon class="nl" points="150,795 144,787 78,787 78,803 144,803"/>
+<text x="139" y="799" text-anchor="end" class="n">I2S_BCLK</text>
+<text x="207" y="799" text-anchor="start" class="p">BCLK</text>
+<line x1="150" y1="825" x2="200" y2="825"/>
+<polygon class="nl" points="150,825 144,817 85,817 85,833 144,833"/>
+<text x="139" y="829" text-anchor="end" class="n">I2S_LRC</text>
+<text x="207" y="829" text-anchor="start" class="p">LRCLK</text>
+<line x1="150" y1="855" x2="200" y2="855"/>
+<polygon class="nl" points="150,855 144,847 85,847 85,863 144,863"/>
+<text x="139" y="859" text-anchor="end" class="n">I2S_DIN</text>
+<text x="207" y="859" text-anchor="start" class="p">DIN</text>
+<line x1="150" y1="885" x2="200" y2="885"/>
+<polygon class="nl" points="150,885 144,877 92,877 92,893 144,893"/>
+<text x="139" y="889" text-anchor="end" class="n">AMP_EN</text>
+<text x="207" y="889" text-anchor="start" class="p">SD_MODE</text>
+<line x1="180" y1="915" x2="200" y2="915"/>
+<text x="207" y="919" text-anchor="start" class="p">GAIN</text>
+<text x="176" y="919" text-anchor="end" class="v">n.c. = 9 dB</text>
+<text x="313" y="799" text-anchor="end" class="p">VDD</text>
+<text x="313" y="859" text-anchor="end" class="p">OUT+</text>
+<text x="313" y="919" text-anchor="end" class="p">OUT−</text>
+<text x="313" y="949" text-anchor="end" class="p">GND</text>
+<line x1="320" y1="795" x2="470" y2="795"/>
+<line x1="470" y1="795" x2="470" y2="785"/>
+<line x1="461" y1="785" x2="479" y2="785"/>
+<text x="470" y="780" text-anchor="middle" class="n">+VBAT</text>
+<circle cx="350" cy="795" r="3" class="f"/>
+<line x1="350" y1="795" x2="350" y2="812"/>
+<line x1="339" y1="812" x2="361" y2="812"/>
+<line x1="339" y1="818" x2="361" y2="818"/>
+<line x1="350" y1="818" x2="350" y2="835"/>
+<text x="365" y="813" text-anchor="start" class="r">C8</text>
+<text x="365" y="827" text-anchor="start" class="v">10 µF</text>
+<line x1="350" y1="835" x2="350" y2="843"/>
+<line x1="340" y1="843" x2="360" y2="843"/>
+<line x1="344" y1="847" x2="356" y2="847"/>
+<line x1="348" y1="851" x2="352" y2="851"/>
+<circle cx="420" cy="795" r="3" class="f"/>
+<line x1="420" y1="795" x2="420" y2="812"/>
+<line x1="409" y1="812" x2="431" y2="812"/>
+<line x1="409" y1="818" x2="431" y2="818"/>
+<line x1="420" y1="818" x2="420" y2="835"/>
+<text x="435" y="813" text-anchor="start" class="r">C11</text>
+<text x="435" y="827" text-anchor="start" class="v">100 nF</text>
+<line x1="420" y1="835" x2="420" y2="843"/>
+<line x1="410" y1="843" x2="430" y2="843"/>
+<line x1="414" y1="847" x2="426" y2="847"/>
+<line x1="418" y1="851" x2="422" y2="851"/>
+<line x1="320" y1="855" x2="380" y2="855"/>
+<line x1="320" y1="915" x2="380" y2="915"/>
+<line x1="380" y1="855" x2="380" y2="867"/>
+<rect x="373" y="867" width="14" height="22"/>
+<polygon points="387,867 400,857 400,899 387,889"/>
+<line x1="380" y1="889" x2="380" y2="915"/>
+<text x="406" y="877" text-anchor="start" class="r">SP1</text>
+<text x="406" y="891" text-anchor="start" class="v">4-8 Ω</text>
+<line x1="320" y1="945" x2="345" y2="945"/>
+<line x1="345" y1="945" x2="345" y2="953"/>
+<line x1="335" y1="953" x2="355" y2="953"/>
+<line x1="339" y1="957" x2="351" y2="957"/>
+<line x1="343" y1="961" x2="347" y2="961"/>
+<text x="36" y="990" text-anchor="start" class="v">AMP_EN high = playing (about 2.5 mA idle).</text>
+<text x="36" y="1008" text-anchor="start" class="v">Held low in deep sleep: under 1 µA.</text>
+<text x="36" y="1026" text-anchor="start" class="v">Speaker floats: never tie OUT− to GND.</text>
+<text x="36" y="1050" text-anchor="start" class="v">PAM8302 instead: IN+ from IO26 through</text>
+<text x="36" y="1068" text-anchor="start" class="v">1 µF, SD to AMP_EN, no I2S lines.</text>
 <rect x="520" y="700" width="470" height="390" rx="6" class="ob"/>
 <text x="532" y="720" text-anchor="start" class="h">Optional: GPS module (fit later)</text>
 <line x1="620" y1="770" x2="620" y2="760"/>
@@ -857,13 +881,13 @@ a{color:var(--accent)}
 <tr><td class="mono">R6</td><td>Coil series resistor</td><td class="num">sized from coil resistance</td><td>Brings the drive closer to the movement's designed 1.5 V: quieter tick, less current.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">D2, D3</td><td>Coil clamp</td><td>BAT54S (dual Schottky) ×2</td><td>Catches the coil's switch-off spike, as in the Silicon Chip design. The ESP32's own pin diodes do this weakly.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">Q1</td><td>Reverse-polarity FET</td><td>P-MOSFET, e.g. DMG3415</td><td>Only if the cell holder isn't keyed.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
-<tr><td class="mono">SW2, SW3&ndash;SW6</td><td>Seiko-style controls</td><td>3-position slide switch, 4 tactile buttons</td><td>Set the clock without a phone: OFF / ON / SET switch and one button per digit of the time. Internal pull-ups, no resistors. The buttons use IO18/19/21, so the I2S amplifier option goes.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
+<tr><td class="mono">SW2, SW3&ndash;SW6</td><td>Seiko-style controls</td><td>3-position slide switch, 4 tactile buttons</td><td>Set the clock without a phone: OFF / ON / SET switch and one button per digit of the time. Internal pull-ups, no resistors.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 <tr><td class="mono">J3, Q3, R9</td><td>GPS footprint (fit later)</td><td>4-pin header, P-MOSFET (e.g. DMG3415), 100 kΩ gate pull-up</td><td>Room for a GPS module where WiFi is poor. The FET cuts its 25–45 mA when it isn't syncing. Firmware support is a proposal.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
-<tr><td class="mono">Q2, R7, R8, C8, SP1</td><td>Chime amplifier</td><td>BC337-40, 220 Ω, 100 kΩ, 470 µF, 8 Ω 0.5 W speaker</td><td>One-transistor emitter follower on the DAC (GPIO26) for the Westminster / Whittington chimes. Draws about 125 mA while chiming and nothing between chimes. A MAX98357A (I2S) module is the louder, more efficient alternative.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
+<tr><td class="mono">U4, C8, C11, SP1</td><td>Chime amplifier</td><td>MAX98357A, 10 µF, 100 nF, 4–8 Ω speaker</td><td>I2S class-D amplifier for the Westminster / Whittington chimes and the button beeps: BCLK on GPIO26, LRC on GPIO5, DIN on GPIO12. Its SD_MODE pin goes to GPIO15, so it is on only while it plays: about 2.5 mA idle, under 1 µA shut down. A PAM8302 fed from the DAC on GPIO26, with SD on GPIO15, works too.</td><td><span class="tag opt">OPTIONAL</span></td></tr>
 </tbody></table></div>
 
 <div class="callout">
-<p><b>Leave unconnected:</b> GPIO12 (sets flash voltage at boot, must stay low) and GPIO15. No USB-serial chip, no regulator, no power LED on the board: each of those draws current all day.</p>
+<p><b>Strapping pins:</b> GPIO12 sets the flash voltage at boot and must be low then. It carries the amplifier&rsquo;s DIN input, which doesn&rsquo;t pull it up; never add a pull-up there. GPIO15 (amp enable) only silences the boot messages when low. No USB-serial chip, no regulator, no power LED on the board: each of those draws current all day.</p>
 <p><b>LiFePO4 note:</b> a cell straight off the charger reads up to 3.65 V, slightly above the module's 3.6 V maximum. It settles to about 3.35 V within hours. Charge in an external charger and let it rest, or charge to 3.5 V.</p>
 </div>
 
@@ -911,7 +935,8 @@ a{color:var(--accent)}
 <tr><td class="num">34</td><td>Battery voltage (ADC1 channel 6)</td><td>ULP, once a second</td><td class="done">espclock4-xtal build</td></tr>
 <tr><td class="num">0</td><td>CONFIG button (and BOOT for flashing)</td><td>ULP: LED on while held, wakes CPU on release</td><td class="done">as today</td></tr>
 <tr><td class="num">2</td><td>Status LED</td><td>ULP codes, CPU while awake</td><td class="done">as today</td></tr>
-<tr><td class="num">26</td><td>Chime audio (DAC)</td><td>CPU while chiming</td><td class="done">as today, with fade in/out</td></tr>
+<tr><td class="num">26, 5, 12</td><td>Chime amp I2S: BCLK, LRC, DIN (26 is the DAC output for a PAM8302 instead)</td><td>CPU while chiming or beeping</td><td class="done">all builds</td></tr>
+<tr><td class="num">15</td><td>Amp enable: MAX98357A SD_MODE or PAM8302 SD, high = on</td><td>CPU while playing; held low in deep sleep</td><td class="done">all builds</td></tr>
 <tr><td class="num">14, 23</td><td>Slide switch: SET, OFF (to GND)</td><td>ULP watches SET in deep sleep; OFF read at chime time</td><td class="done">xtal build</td></tr>
 <tr><td class="num">18, 19, 21, 22</td><td>Digit buttons H10, H1, M10, M1</td><td>CPU, only while in SET</td><td class="done">xtal build</td></tr>
 <tr><td class="num">13</td><td>GPS power switch (low = on)</td><td>CPU; held high in deep sleep</td><td class="todo">proposal</td></tr>
@@ -981,6 +1006,7 @@ a{color:var(--accent)}
 <tr><td>WiFi syncs</td><td class="num">≈0.13 mAh each</td><td>12 a day today (≈1.6 mAh/day). Once a day with the crystal lock (≈0.13 mAh/day). Faster reconnects help too.</td></tr>
 <tr><td>Deep sleep + ULP</td><td class="num">measure</td><td>The ULP busy-waits ~60 ms of every 125 ms run; shortening that is the main lever.</td></tr>
 <tr><td>Divider, LED</td><td class="num">≈2 µA + blinks</td><td>Use 5–10 ms LED flashes instead of 125 ms steps.</td></tr>
+<tr><td>Chime amplifier between chimes</td><td class="num">under 1 µA</td><td>Shut down through GPIO15. Left on, a MAX98357A idles at about 2.5 mA and a PAM8302 at about 4 mA: more than everything else together.</td></tr>
 </tbody></table></div>
 
 <h2>Quieter ticks</h2>

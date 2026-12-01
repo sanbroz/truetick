@@ -3,9 +3,11 @@
  *
  * Westminster and Whittington quarter chimes with hour strikes, synthesised as bell tones.
  *
- * Output (chosen on the settings page):
- *   - MAX98357A I2S amplifier: BCLK = GPIO18, LRC/WS = GPIO19, DIN = GPIO21
+ * Output (chosen on the settings page), pins in ulpdefs.h:
+ *   - MAX98357A I2S amplifier: BCLK = GPIO26, LRC/WS = GPIO5, DIN = GPIO12
  *   - PAM8302 (or similar) analog amplifier fed from the ESP32 DAC on GPIO26
+ * Either amp's shutdown pin goes to CHIME_AMP_EN (GPIO15), so the amp is on only while it plays. Idle, a
+ * PAM8302 draws about 4 mA and a MAX98357A about 2.5 mA: far more than the sleeping clock.
  *
  * Included from espclock4.cpp. Playback blocks the main CPU (up to ~40s at the hour).
  */
@@ -15,9 +17,6 @@
 #include <driver/i2s.h>
 #include <driver/dac.h>
 
-#define CHIME_I2S_BCLK      18
-#define CHIME_I2S_LRC       19
-#define CHIME_I2S_DIN       21
 #define CHIME_RATE          22050
 #define CHIME_MAX_VOICES    8
 
@@ -88,6 +87,28 @@ static void chime_restore_tick_pins() {
   init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
 }
 
+// Amp shutdown pin (an RTC GPIO, so it stays low through deep sleep)
+void chime_amp(bool on) {
+#if CHIME_AMP_EN >= 0
+  rtc_gpio_set_level((gpio_num_t)CHIME_AMP_EN, on ? 1 : 0);
+#endif
+}
+
+static const int chime_i2s_pins[] = { CHIME_I2S_BCLK, CHIME_I2S_LRC, CHIME_I2S_DIN };
+
+// Hand the I2S pins to the digital matrix (init_gpio isolates GPIO12), and back to idle afterwards
+static void chime_i2s_pins_claim() {
+  for (int p : chime_i2s_pins) {
+    if (rtc_gpio_is_valid_gpio((gpio_num_t)p)) { rtc_gpio_hold_dis((gpio_num_t)p); rtc_gpio_deinit((gpio_num_t)p); }
+  }
+}
+static void chime_i2s_pins_release() {
+  for (int p : chime_i2s_pins) {
+    if (p == 12) rtc_gpio_isolate(GPIO_NUM_12);
+    else pinMode(p, INPUT);
+  }
+}
+
 static bool chime_audio_begin(int mode, bool ramp = true) {
   if (sine_lut[1 << (SINE_BITS - 2)] == 0) {
     for (int i = 0; i < (1 << SINE_BITS); i++) sine_lut[i] = (int16_t)(32767 * sinf(2 * PI * i / (1 << SINE_BITS)));
@@ -106,6 +127,7 @@ static bool chime_audio_begin(int mode, bool ramp = true) {
     cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
     cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
     if (i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL) != ESP_OK) return false;
+    chime_i2s_pins_claim();
     i2s_pin_config_t pins = {};
     pins.bck_io_num = CHIME_I2S_BCLK;
     pins.ws_io_num = CHIME_I2S_LRC;
@@ -123,13 +145,16 @@ static bool chime_audio_begin(int mode, bool ramp = true) {
     return false;
   }
   chime_out_mode = mode;
-  if (mode == CHIME_OUT_DAC && ramp) chime_dac_ramp(true);
+  if (mode == CHIME_OUT_DAC && ramp) chime_dac_ramp(true);   // the bias settles while the amp is still off
+  else i2s_zero_dma_buffer(I2S_NUM_0);                       // I2S: clocks running, silence
+  chime_amp(true);
+  delay(mode == CHIME_OUT_DAC ? 60 : 20);                    // amp start-up (it has its own pop suppression)
   return true;
 }
 
-// DAC output: the signal sits on a mid-scale bias. Ramp that bias up before the first bell and down
-// after the last one (raised cosine, 120 ms), so a DC-coupled amplifier such as a one-transistor
-// emitter follower doesn't thump, and draws no current between chimes.
+// DAC output: the signal sits on a mid-scale bias. Ramp that bias up before the amp is switched on and
+// down after it is switched off (raised cosine, 120 ms): the amp's input capacitor charges and
+// discharges in silence, and the DAC rests at 0 V between chimes.
 static void chime_dac_ramp(bool up) {
   static int16_t buf[256 * 2];
   const int total = CHIME_RATE * 120 / 1000;
@@ -149,22 +174,25 @@ static void chime_dac_ramp(bool up) {
 }
 
 static void chime_audio_end(bool ramp = true) {
-  if (chime_out_mode == CHIME_OUT_DAC && ramp) chime_dac_ramp(false);
   i2s_zero_dma_buffer(I2S_NUM_0);
-  delay(50);
+  delay(30);
+  chime_amp(false);
+  delay(5);
+  if (chime_out_mode == CHIME_OUT_DAC && ramp) chime_dac_ramp(false);
+  delay(20);
   if (chime_out_mode == CHIME_OUT_DAC) i2s_set_dac_mode(I2S_DAC_CHANNEL_DISABLE);
   i2s_driver_uninstall(I2S_NUM_0);
   if (chime_out_mode == CHIME_OUT_DAC) { dac_output_disable(DAC_CHANNEL_2); chime_restore_tick_pins(); }
+  else chime_i2s_pins_release();
   chime_out_mode = CHIME_OUT_OFF;
 }
 
 // ---- Beeps (button feedback) ----------------------------------------------------------------
-// A beep session keeps the audio driver open. Each beep carries its own short envelope on both the
-// tone and (DAC output) the mid-scale bias, so between beeps the DAC rests at 0 V: a DC-coupled
-// amplifier stays off and nothing clicks.
+// A beep session keeps the audio driver and the amp on (only while the clock is in SET). Each beep
+// has a short envelope so it doesn't click; the DAC bias stays put for the whole session.
 static bool chime_beep_begin(int mode) {
   if (mode == CHIME_OUT_OFF) return false;
-  return chime_audio_begin(mode, false);
+  return chime_audio_begin(mode);
 }
 static void chime_beep(float freq, int ms, float vol) {
   if (chime_out_mode == CHIME_OUT_OFF) return;
@@ -180,7 +208,7 @@ static void chime_beep(float freq, int ms, float vol) {
       float s = sine_lut[ph >> (32 - SINE_BITS)] * 0.45f * vol * env;
       ph += st;
       int32_t out;
-      if (chime_out_mode == CHIME_OUT_DAC) out = constrain((int32_t)(env * 32768.0f + s), 0, 65535) & 0xFF00;
+      if (chime_out_mode == CHIME_OUT_DAC) out = constrain((int32_t)(32768.0f + s), 0, 65535) & 0xFF00;
       else out = (int32_t)s;
       buf[2 * i] = buf[2 * i + 1] = (int16_t)out;
     }
@@ -190,7 +218,7 @@ static void chime_beep(float freq, int ms, float vol) {
   }
 }
 static void chime_beep_end() {
-  if (chime_out_mode != CHIME_OUT_OFF) chime_audio_end(false);
+  if (chime_out_mode != CHIME_OUT_OFF) chime_audio_end();
 }
 
 // Render and output `seconds` of the current voices

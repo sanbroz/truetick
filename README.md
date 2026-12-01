@@ -34,8 +34,9 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 | Config button (to GND) | 0 (the board's BOOT button) |
 | Battery voltage divider (1:2) | 33 |
 | Status LED | 2: on board on D1 Mini32 / DevKit V1. The DevKitC V4 has no user LED, so wire an LED + 330 ohm resistor from GPIO2 to GND |
-| MAX98357A I2S amp: BCLK / LRC / DIN | 18 / 19 / 21 |
-| PAM8302 amp input (DAC) | 26 |
+| MAX98357A I2S amp: BCLK / LRC / DIN | 26 / 5 / 12 |
+| PAM8302 amp input (DAC), instead of the MAX98357A | 26 |
+| Amp enable: MAX98357A SD_MODE or PAM8302 SD (high = on, low between chimes) | 15 |
 
 ## Getting to the settings page
 

@@ -295,7 +295,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <label><input type="radio" name="chime_out" value="0">Off</label>
   <label><input type="radio" name="chime_out" value="1">I2S amp</label>
   <label><input type="radio" name="chime_out" value="2">DAC amp</label></div>
- <div class="hint">Off if no speaker is fitted. I2S amp: MAX98357A. DAC amp: PAM8302 on GPIO26.</div>
+ <div class="hint">Off if no speaker is fitted. I2S amp: MAX98357A on GPIO26/5/12. DAC amp: PAM8302 on GPIO26. Amp shutdown pin: GPIO15.</div>
  <label>Tune</label><div class="seg">
   <label><input type="radio" name="chime_tune" value="0">Westminster</label>
   <label><input type="radio" name="chime_tune" value="1">Whittington</label></div>

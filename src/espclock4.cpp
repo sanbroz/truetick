@@ -199,7 +199,12 @@ void init_gpio() {
   esp_deep_sleep_disable_rom_logging(); // Suppress boot messages
 #endif
   rtc_gpio_isolate(GPIO_NUM_12); // Reduce current drain through pullups/pulldowns
+#if CHIME_AMP_EN >= 0
+  init_gpio_pin((gpio_num_t)CHIME_AMP_EN, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);   // chime amp shut down
+#endif
+#if CHIME_AMP_EN != 15
   rtc_gpio_isolate(GPIO_NUM_15);
+#endif
   init_gpio_pin(TICKPIN1_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   init_gpio_pin(RESETBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_OUTPUT, HIGH);
@@ -1119,6 +1124,7 @@ void setup() {
 #else
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
 #endif
+  chime_amp(false);                        // never sleep with the amp on (e.g. left in SET)
   esp_sleep_enable_ulp_wakeup();
   esp_deep_sleep_start();
 }

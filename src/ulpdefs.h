@@ -66,6 +66,18 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #define RETRO_MP_PIN            21                                //   M10
 #define RETRO_MM_PIN            22                                //   M1
 #endif
+// Chime amplifier. One pin map for every build (GPIO18/19/21 belong to the digit buttons):
+//   MAX98357A I2S amp: BCLK, LRC, DIN. PAM8302 analog amp: input from the DAC on GPIO26 (the same pin as
+//   BCLK: the two amps are alternatives). CHIME_AMP_EN drives the amp's shutdown pin (MAX98357A SD_MODE,
+//   PAM8302 SD): high while chiming or beeping, held low in deep sleep. -1 = no enable line.
+#ifndef CHIME_I2S_BCLK
+#define CHIME_I2S_BCLK          26
+#define CHIME_I2S_LRC           5
+#define CHIME_I2S_DIN           12                                //   GPIO12 must be low at boot: the amp's DIN input doesn't pull it up
+#endif
+#ifndef CHIME_AMP_EN
+#define CHIME_AMP_EN            15                                //   Must be an RTC GPIO so it stays low in deep sleep
+#endif
 #define CFG_LONG_RUNS           21                                // Config button held this many ULP runs (~3 s at 7 counted runs/s) = battery change
 #define MAX_PULSE_MS            60                                // Each pulse should take exactly this long to execute (msecs)
 #define NORM_TICK_FILLER_MS     (MAX_PULSE_MS-NORM_TICK_MS)       // Length to filler in msecs for rest of forward tick cycle
