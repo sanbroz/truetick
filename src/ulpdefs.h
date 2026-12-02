@@ -38,6 +38,48 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #endif
 #define ULP_PROG_START          200                               // ULP code starts here; region before this reserved for variables and stack
 #define ULP_CALL_PER_SEC        8                                 // Number of times ULP is called per sec
+#ifdef BOARD_TBEAM
+// LilyGO T-Beam T22 v1.1 (ESP32 + SX1276 LoRa + NEO-6M GPS + AXP192 power chip), LoRa kept working.
+// The radio (5 19 27 18 23 26, DIO1 33, DIO2 32), the GPS (34 12), the AXP192 (I2C 21 22, IRQ 35), the
+// middle button (38) and the board LED (4) keep their pins; TrueTick uses the header pins that are left.
+// Board code: board_tbeam.h. Wiring: docs/truetick-min-board.html.
+#define TICKPIN1_GPIO           GPIO_NUM_25
+#define TICKPIN2_GPIO           GPIO_NUM_13
+#define TICKPIN1                RTCIO_GPIO25_CHANNEL
+#define TICKPIN2                RTCIO_GPIO13_CHANNEL
+#define NO_RESETBTN                                               // No pause/reset button: pause is on the settings page,
+#define RESETBTN_PIN_GPIO       GPIO_NUM_38                       //   factory reset = middle button held at power-on
+#define LEDPIN_GPIO             GPIO_NUM_4                        // The board's LED (lit when low)
+#define LEDPIN                  RTCIO_GPIO4_CHANNEL
+#ifndef LED_ACTIVE_LOW
+#define LED_ACTIVE_LOW          1
+#endif
+#define CFGBTN_PIN_GPIO         GPIO_NUM_38                       // The board's middle button (pull-up on the board)
+#define CFGBTN_PIN              RTCIO_GPIO38_CHANNEL
+#ifdef RETRO_CONTROLS
+#define RETRO_SET_GPIO          GPIO_NUM_36                       // SET position (to GND). Input-only pin: needs an external pull-up
+#define RETRO_SET_PIN           RTCIO_GPIO36_CHANNEL
+#define RETRO_LADDER_CH         ADC1_CHANNEL_3                    // GPIO39: OFF and H10 H1 M10 M1 on one resistor ladder (retro.h)
+#endif
+#define CHIME_I2S_BCLK          14
+#define CHIME_I2S_LRC           0                                 // Driven only while chiming; floats high at boot as GPIO0 must
+#define CHIME_I2S_DIN           2
+#define CHIME_AMP_EN            15
+#define NO_DAC_CHIME                                              // GPIO26 is LoRa DIO0: MAX98357A (I2S) only
+#define VDD_PMU                                                   // Battery voltage from the AXP192, not a divider
+#define PMU_SDA                 21
+#define PMU_SCL                 22
+#define LORA_SCK                5
+#define LORA_MISO               19
+#define LORA_MOSI               27
+#define LORA_CS                 18
+#define LORA_RST                23
+#define LORA_DIO0               26
+#define LORA_DIO1               33
+#define LORA_DIO2               32
+#define GPS_RX_PIN              34                                // ESP32 receives on 34 (GPS TX)
+#define GPS_TX_PIN              12                                // ESP32 sends on 12 (GPS RX)
+#else
 #define TICKPIN1_GPIO           GPIO_NUM_25 
 #define TICKPIN2_GPIO           GPIO_NUM_27 
 #define RESETBTN_PIN_GPIO       GPIO_NUM_4
@@ -49,8 +91,6 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #else
 #define VDD_CHANNEL             ADC1_GPIO33_CHANNEL               // Maps to GPIO33
 #endif
-#define SUPPLY_VHIGH            (SUPPLY_VLOW + 200)               // By default 0.2v higher than SUPPLY_VLOW
-#define TOLERANCE_SS            1                                 // Default: if diff(clock time, network time) < tolerance (secs), skip ffwd/stop (1-59); runtime setting
 #define LEDPIN_GPIO             GPIO_NUM_2                        // Built-in LED (active high)
 #define LEDPIN                  RTCIO_GPIO2_CHANNEL
 #ifndef CFGBTN_PIN_GPIO                                           // Config button (active low): opens the settings page without pausing the clock.
@@ -78,6 +118,14 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #ifndef CHIME_AMP_EN
 #define CHIME_AMP_EN            15                                //   Must be an RTC GPIO so it stays low in deep sleep
 #endif
+#endif // BOARD_TBEAM
+#define SUPPLY_VHIGH            (SUPPLY_VLOW + 200)               // By default 0.2v higher than SUPPLY_VLOW
+#define TOLERANCE_SS            1                                 // Default: if diff(clock time, network time) < tolerance (secs), skip ffwd/stop (1-59); runtime setting
+#ifndef LED_ACTIVE_LOW
+#define LED_ACTIVE_LOW          0
+#endif
+#define LED_ON_LVL              (LED_ACTIVE_LOW ? 0 : 1)
+#define LED_OFF_LVL             (LED_ACTIVE_LOW ? 1 : 0)
 // Crystal lock: the RTC counter runs from the 32.768 kHz crystal, so its bit 15 flips exactly once a second.
 // XLOCK_TEST_BIT (bench only) forces the lock on the internal RC with another bit, to exercise the ULP code.
 #ifdef XLOCK_TEST_BIT
@@ -150,6 +198,7 @@ enum {
   VAR_XLOCK_PH,           // Last seen value of RTC counter bit XLOCK_BIT (flips once a second)
   VAR_XLOCK_SECS,         // Seconds counted by the lock (16-bit, wraps): for checking it against the RTC counter
   VAR_XLOCK_RESEL,        // Deep-sleep wakes where the crystal had to be selected again (each adds an RC spell)
+  VAR_PARK_WAKE,          // VDD_PMU: ULP runs since the last battery check while parked
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
 };
@@ -165,6 +214,7 @@ enum {
   WAKE_CHIME,             // Quarter hour reached (net time): main CPU plays the chime
   WAKE_CONFIG_BUTTON,     // Config button pressed and released: main CPU opens the settings page (clock keeps running)
   WAKE_BATTERY_CHANGE,
+  WAKE_PARK_CHECK,        // VDD_PMU: parked; wake briefly so the CPU reads the battery (charged yet?)
   WAKE_SET_SWITCH,        // Slide switch moved into or out of SET    // Config button held ~3 s: pause the hands and save their position, safe to remove the battery
 };
 

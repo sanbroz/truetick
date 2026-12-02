@@ -123,12 +123,12 @@ const ulp_insn_t ulp_code[] = {
     I_SUBR(R0, R0, R1),                                           // call_count < N => LED on
     M_BXF(LBL_LED+LBL_NEXT*3),
   M_LABEL(LBL_LED+LBL_NEXT*4),
-    X_GPIO_SET(LEDPIN, 0),
+    X_GPIO_SET(LEDPIN, LED_OFF_LVL),
     M_BX(LBL_LED+LBL_NEXT*9),
   M_LABEL(LBL_LED+LBL_NEXT*3),
-    X_GPIO_SET(LEDPIN, 1),
+    X_GPIO_SET(LEDPIN, LED_ON_LVL),
   M_LABEL(LBL_LED+LBL_NEXT*9),
-#ifndef NO_VDD_CHECK // Define NO_VDD_CHECK to test without the GPIO33 voltage divider fitted
+#if !defined(NO_VDD_CHECK) && !defined(VDD_PMU) // NO_VDD_CHECK: no divider fitted; VDD_PMU: the CPU reads the battery from a power chip
   /////////////////////////////////////////////////////////////////////////////////
   // Check VDD every second via ADC on voltage divider
   /////////////////////////////////////////////////////////////////////////////////
@@ -163,6 +163,15 @@ const ulp_insn_t ulp_code[] = {
   M_LABEL(LBL_CHECK_PARKED),
     X_RTC_BNEI(LBL_CHECK_PARKED+LBL_NEXT*9, VAR_PARK, 2),
     X_RTC_BGEV(LBL_CHECK_PARKED+LBL_NEXT, VAR_ADC_VDD, VAR_ADC_VDDH),
+#ifdef VDD_PMU
+    // Only the CPU can read the battery: wake it every 10 minutes, so a recharged clock starts again
+    X_RTC_INC(VAR_PARK_WAKE),
+    X_RTC_BLI(LBL_CHECK_PARKED+LBL_NEXT*2, VAR_PARK_WAKE, 600 * ULP_CALL_PER_SEC),
+    X_RTC_SETI(VAR_PARK_WAKE, 0),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_PARK_CHECK),
+    I_WAKE(),
+  M_LABEL(LBL_CHECK_PARKED+LBL_NEXT*2),
+#endif
     M_BX(LBL_COMMON_HALT),
   M_LABEL(LBL_CHECK_PARKED+LBL_NEXT),
     X_RTC_SETI(VAR_PARK, 0),                                      // Supply restored: hands are at 12:00:00, catch up
@@ -184,6 +193,7 @@ const ulp_insn_t ulp_code[] = {
   /////////////////////////////////////////////////////////////////////////////////
   // Check reset button
   /////////////////////////////////////////////////////////////////////////////////
+#ifndef NO_RESETBTN
   M_LABEL(LBL_CHECK_RESETBTN),
     X_GPIO_GET(RESETBTN_PIN),                                     // Active LOW
     X_BGZ(LBL_CHECK_RESETBTN+LBL_NEXT*9),
@@ -205,6 +215,7 @@ const ulp_insn_t ulp_code[] = {
     X_BZ(LBL_CHECK_RESETBTN+LBL_NEXT*2),                          // Wait for reset button to be released
     M_BX(LBL_COMMON_RESTART_CLOCK),
   M_LABEL(LBL_CHECK_RESETBTN+LBL_NEXT*9),
+#endif
   /////////////////////////////////////////////////////////////////////////////////
   // Config button (before the pause check, so it also works while the hands are paused).
   // LED on while held; after CFG_LONG_RUNS (~3 s) it blinks: release = prepare for a battery change.
@@ -220,10 +231,10 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_BGEI(LBL_CFGBTN+LBL_NEXT*2, VAR_CFG_ARMED, 200),        // Held: count runs (saturating)
     X_RTC_INC(VAR_CFG_ARMED),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*2),
-    X_GPIO_SET(LEDPIN, 1),
+    X_GPIO_SET(LEDPIN, LED_ON_LVL),
     X_RTC_BLI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, CFG_LONG_RUNS),
     X_MASK_BNE(LBL_CFGBTN+LBL_NEXT*9, 2),                         // Long press: blink
-    X_GPIO_SET(LEDPIN, 0),
+    X_GPIO_SET(LEDPIN, LED_OFF_LVL),
     M_BX(LBL_CFGBTN+LBL_NEXT*9),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*3),                                 // Released
     X_RTC_BEQI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, 0),

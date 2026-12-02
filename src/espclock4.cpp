@@ -145,6 +145,7 @@ void fatal_error() {
 }
 
 #include "slowclk.h"
+#include "board_tbeam.h"
 
 void init_vars() {
   memset((void*)RTC_SLOW_MEM, 0, 8192);
@@ -167,8 +168,16 @@ void init_gpio_pin(gpio_num_t pin, rtc_gpio_mode_t state, int level) {
   rtc_gpio_set_level(pin, level); 
 }
 
-// Built-in LED on GPIO2, driven as an RTC GPIO so the ULP can flash status codes during deep sleep
-void led_set(bool on) { rtc_gpio_set_level(LEDPIN_GPIO, on ? 1 : 0); }
+// Status LED (built-in LED on GPIO2), driven as an RTC GPIO so the ULP can flash status codes during deep sleep
+void led_set(bool on) { rtc_gpio_set_level(LEDPIN_GPIO, on ? LED_ON_LVL : LED_OFF_LVL); }
+
+// Button input with a pull-up. GPIO34-39 are input-only with no internal pulls: those need an external one.
+static void rtc_input_pullup(gpio_num_t pin) {
+  rtc_gpio_init(pin);
+  rtc_gpio_set_direction(pin, RTC_GPIO_MODE_INPUT_ONLY);
+  if (pin < GPIO_NUM_34) { rtc_gpio_pulldown_dis(pin); rtc_gpio_pullup_en(pin); }
+}
+static void input_pullup(int pin) { pinMode(pin, pin < 34 ? INPUT_PULLUP : INPUT); }
 
 // Main CPU takes the LED over from the ULP (e.g. while connecting)
 // 0 = ULP owns LED, 1 = fast blink (searching), 2 = solid (setup portal), 3 = double blink every second (settings page open)
@@ -207,21 +216,21 @@ void init_gpio() {
 #endif
   init_gpio_pin(TICKPIN1_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+#ifndef NO_RESETBTN
   init_gpio_pin(RESETBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_OUTPUT, HIGH);
-  init_gpio_pin(LEDPIN_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
-  rtc_gpio_init(CFGBTN_PIN_GPIO);          // Config button, read by the ULP during deep sleep
-  rtc_gpio_set_direction(CFGBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
-  rtc_gpio_pulldown_dis(CFGBTN_PIN_GPIO);
-  rtc_gpio_pullup_en(CFGBTN_PIN_GPIO);
+#endif
+  init_gpio_pin(LEDPIN_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LED_OFF_LVL);
+  rtc_input_pullup(CFGBTN_PIN_GPIO);       // Config button, read by the ULP during deep sleep
 #ifdef RETRO_CONTROLS
-  rtc_gpio_init(RETRO_SET_GPIO);           // SET position of the slide switch, read by the ULP
-  rtc_gpio_set_direction(RETRO_SET_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
-  rtc_gpio_pulldown_dis(RETRO_SET_GPIO);
-  rtc_gpio_pullup_en(RETRO_SET_GPIO);
+  rtc_input_pullup(RETRO_SET_GPIO);        // SET position of the slide switch, read by the ULP
 #endif
 }
 
 void init_adc() {
+#ifdef VDD_PMU
+  pmu_update_vdd();                        // battery voltage from the power chip; the ULP doesn't use the ADC
+  debug("init_adc(): battery from the power chip, VDD adc equivalent = %d", _get(VAR_ADC_VDD));
+#else
   adc1_config_width(ADC_WIDTH_BIT_12);
   adc1_config_channel_atten(VDD_CHANNEL, ADC_ATTEN_DB_11);
   int sum = 0;
@@ -229,6 +238,7 @@ void init_adc() {
   _set(VAR_ADC_VDD, sum/8);
   debug("init_adc(): raw VDD adc (GPIO33) = %d", sum/8);
   adc1_ulp_enable(); // This has to be done _after_ using adc1_get_raw(], otherwise I_ADC() will block
+#endif
 }
 
 // Supply voltage (mV, before the 1:2 divider) -> ADC reading; 0 if mv <= 0
@@ -254,6 +264,9 @@ void clamp_params(ClockParams& c) {
   c.boost_mv = constrain(c.boost_mv, 0, 6000);
   c.park_mv = constrain(c.park_mv, 0, 6000);
   c.chime_out = constrain(c.chime_out, 0, 2);
+#ifdef NO_DAC_CHIME
+  if (c.chime_out == 2) c.chime_out = 1;   // no DAC pin on this board: the I2S amp
+#endif
   c.chime_tune = constrain(c.chime_tune, 0, 1);
   c.chime_vol = constrain(c.chime_vol, 0, 100);
   c.quiet_from = constrain(c.quiet_from, 0, 23);
@@ -786,7 +799,7 @@ String saved_wifi_ssid() {
 
 void startup() {
   // Perform factory reset?
-  pinMode(RESETBTN_PIN_GPIO, INPUT_PULLUP);
+  input_pullup(RESETBTN_PIN_GPIO);
   bool reset_btn = !digitalRead(RESETBTN_PIN_GPIO);
   if (reset_btn && FILESYS.exists(CONFIG_FILE)) {
     delay(500);
@@ -812,6 +825,8 @@ void startup() {
   init_adc(); _set(VAR_ADC_VDD, _get(VAR_ADC_VDDH));
 #ifdef NO_VDD_CHECK
   _set(VAR_ADC_VDD, 4095); // no voltage divider fitted: treat the supply as full (no boost, no parking)
+#elif defined(VDD_PMU)
+  pmu_update_vdd();        // the real battery voltage (the ULP won't measure it)
 #endif
   init_gpio();
   led_flash(2); // two flashes: starting in run mode
@@ -846,8 +861,17 @@ void maybe_auto_update();
 static bool open_settings_window = false;  // set when the user pauses the clock with the button
 
 void wakeup_ulp() {
+#ifdef VDD_PMU
+  pmu_update_vdd();        // battery voltage from the power chip (the ULP's low-battery park uses it)
+  if (_get(VAR_WAKE_REASON) == WAKE_PARK_CHECK) {
+    // Parked: only the battery reading was wanted. The ULP starts the hands if it's back above the threshold.
+    debug("wakeup_ulp(): parked, battery check: VDD adc %d (restart at %d)", _get(VAR_ADC_VDD), _get(VAR_ADC_VDDH));
+    return;
+  }
+#else
   // This needs to be done ASAP, otherwise ULP will hang at I_ADC()
   adc1_ulp_enable();
+#endif
 
   // If VDD is below minimum level, save config to flash and fall back to deep sleep
   load_config(SKIP_RTC_VARS);
@@ -1089,6 +1113,11 @@ void setup() {
   // This function is called either due to initial powerup or ULP wakeup
   wake_cause = esp_sleep_get_wakeup_cause();
   debug("setup(): reset_reason=%d, wake_cause=%d", esp_reset_reason(), wake_cause);
+#ifdef BOARD_TBEAM
+  // Power-on: radio supply on before anything drives its pins, then the radio to sleep and the GPS off.
+  // Every other boot: the radio's control lines back to their idle levels.
+  if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) tbeam_power_on(); else tbeam_boot();
+#endif
   #ifdef STRESS_TEST
     switch(wake_cause) {
       case ESP_SLEEP_WAKEUP_UNDEFINED: {
@@ -1141,6 +1170,9 @@ void setup() {
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
 #endif
   chime_amp(false);                        // never sleep with the amp on (e.g. left in SET)
+#ifdef BOARD_TBEAM
+  tbeam_sleep();
+#endif
   esp_sleep_enable_ulp_wakeup();
   esp_deep_sleep_start();
 }

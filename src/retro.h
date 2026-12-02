@@ -32,12 +32,46 @@ static bool retro_bad = false;                // last entry wasn't a time: wait 
 static int retro_dbg_set = -1;                // /debug/retro: -1 = real switch, 0/1 = simulated position
 static volatile int retro_dbg_press = 0;      // /debug/retro: one simulated press (RB_* mask)
 
+#ifdef RETRO_LADDER_CH
+// OFF and the four digit buttons on one ADC pin (T-Beam). 470k pull-up from 3V3 to the ADC pin, 10 nF from
+// the ADC pin to GND, and each contact from the ADC pin to GND through:
+//   OFF 0 (direct)   H1 47k   H10 220k   M10 680k   M1 1.5M
+// giving about 0, 0.30, 1.05, 1.95 and 2.51 V; H10+M10 together 0.86 V. Other pairs read as one button.
+// The OFF position draws 7 uA through the pull-up; nothing else draws current until pressed.
+static bool retro_ladder_on = false;
+static void retro_ladder_enable(bool on) {
+  if (!on || retro_ladder_on) return;
+  retro_ladder_on = true;
+  adc1_config_width(ADC_WIDTH_BIT_12);
+  adc1_config_channel_atten(RETRO_LADDER_CH, ADC_ATTEN_DB_11);
+}
+static int retro_ladder_mv() {
+  int sum = 0;
+  adc1_get_raw(RETRO_LADDER_CH);
+  for (int i = 0; i < 8; i++) sum += adc1_get_raw(RETRO_LADDER_CH);
+  return adc_to_voltage(sum / 8);
+}
+static int retro_ladder_decode(int mv) {
+  if (mv > 2850) return 0;                              // nothing pressed
+  if (mv > 2250) return RB_MM;
+  if (mv > 1520) return RB_MP;
+  if (mv > 965)  return RB_HP;
+  if (mv > 590)  return RB_HP | RB_MP;
+  if (mv > 150)  return RB_HM;
+  return -1;                                            // OFF position
+}
+#endif
+
 static void retro_init_pins() {
+#ifdef RETRO_LADDER_CH
+  retro_ladder_enable(true);
+#else
   pinMode(RETRO_OFF_PIN, INPUT_PULLUP);
   pinMode(RETRO_HP_PIN, INPUT_PULLUP);
   pinMode(RETRO_HM_PIN, INPUT_PULLUP);
   pinMode(RETRO_MP_PIN, INPUT_PULLUP);
   pinMode(RETRO_MM_PIN, INPUT_PULLUP);
+#endif
 }
 
 static bool retro_set_switch() {
@@ -47,18 +81,28 @@ static bool retro_set_switch() {
 
 // OFF position of the slide switch: chimes silent
 bool retro_chimes_off() {
+#ifdef RETRO_LADDER_CH
+  retro_ladder_enable(true);
+  return retro_ladder_decode(retro_ladder_mv()) < 0;
+#else
   pinMode(RETRO_OFF_PIN, INPUT_PULLUP);
   delayMicroseconds(50);
   return digitalRead(RETRO_OFF_PIN) == LOW;
+#endif
 }
 
 static int retro_buttons() {
+#ifdef RETRO_LADDER_CH
+  retro_ladder_enable(true);
+  return max(0, retro_ladder_decode(retro_ladder_mv()));
+#else
   int m = 0;
   if (digitalRead(RETRO_HP_PIN) == LOW) m |= RB_HP;
   if (digitalRead(RETRO_HM_PIN) == LOW) m |= RB_HM;
   if (digitalRead(RETRO_MP_PIN) == LOW) m |= RB_MP;
   if (digitalRead(RETRO_MM_PIN) == LOW) m |= RB_MM;
   return m;
+#endif
 }
 
 // Beep, or blink the LED when there is no speaker
