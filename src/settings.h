@@ -157,7 +157,19 @@ static String status_json() {
   j += "\"timebase\":" + json_str(slowclk_describe().c_str()) + ",";
 #ifdef BOARD_TBEAM
   j += "\"board\":" + json_str(tbeam_describe().c_str()) + ",";
+  j += tbeam_power_json();
+  j += "\"gps\":\"NEO-6M fitted, switched off (GPS time comes in a later firmware)\",";
+#else
+  j += "\"power\":null,\"charging\":false,\"battery_ma\":null,\"gps\":\"none fitted\",";
 #endif
+  {
+    // Where the time last came from, and how long ago (the system clock runs on through deep sleep)
+    int src = _get(VAR_TIME_SRC);
+    time_t at = ((uint32_t)_get(VAR_TIME_AT_H) << 16) | _get(VAR_TIME_AT_L), now = time(NULL);
+    String s = src == TIME_SRC_NTP ? String("NTP (") + ntp_server_label(_get(VAR_TIME_SRV)) + ")" :
+               src == TIME_SRC_HAND ? String("set by hand (SET switch)") : src == TIME_SRC_GPS ? String("GPS") : String("none yet");
+    j += "\"time_source\":" + json_str(s.c_str()) + ",\"time_source_age_s\":" + (src && now >= at ? (long)(now - at) : -1L) + ",";
+  }
   if (_get(VAR_XLOCK) == 2) {
     // Lock check: RTC counter seconds minus seconds the ULP counted. Constant while no second is lost.
     j += String("\"xlock_off\":") + (int)(uint16_t)((rtc_time_get() >> XLOCK_BIT) - _get(VAR_XLOCK_SECS)) + ",";
@@ -329,6 +341,9 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="stat"><span>Next time check</span><b id="nsync">-</b></div>
  <div class="stat"><span>Battery</span><b id="batt">-</b></div>
  <div class="stat"><span>WiFi</span><b id="wifi">-</b></div>
+ <div class="stat"><span>Time from</span><b id="tsrc">-</b></div>
+ <div class="stat"><span>GPS</span><b id="gps">-</b></div>
+ <div class="stat" id="pwrst"><span>Power</span><b id="pwr">-</b></div>
 </div>
  <form id="fname" data-cfg><label for="host">This clock&rsquo;s name</label>
  <input id="host" name="host" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -465,6 +480,11 @@ async function refresh(){
   $('sync').textContent=ago(j.last_sync_s)+(j.last_sync_s>=0&&!j.last_sync_ok?' (failed)':'');
   $('nsync').textContent=(j.sync_fails?'retry in ':'in ')+dur(j.next_sync_s);
   $('batt').textContent=(j.battery_mv==null?'not measured':(j.battery_mv/1000).toFixed(2)+' V')+(j.boost?', boosted':'');
+  $('tsrc').textContent=j.time_source+(j.time_source_age_s>=0?', '+ago(j.time_source_age_s):'');
+  $('gps').textContent=j.gps||'-';
+  $('pwrst').hidden=j.power==null;
+  if(j.power!=null)$('pwr').textContent=(j.power=='usb'?'USB':'Battery')+(j.charging?', charging '+Math.abs(j.battery_ma)+' mA':
+   j.battery_ma==null?', no battery':j.battery_ma<0?', using '+(-j.battery_ma)+' mA from the battery':j.power=='usb'?', battery full':', '+j.battery_ma+' mA');
   $('hosturl').textContent='http://'+j.host+'.local';if(!cfg.host)$('host').placeholder=j.host;
   $('wifi').textContent=j.ssid?(j.ssid+(j.rssi>-67?' (good)':j.rssi>-80?' (fair)':' (weak)')):'-';
   $('win').innerHTML=j.window_s<0?'This page is always on (test build).':

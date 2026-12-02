@@ -104,6 +104,7 @@ static int pmu_last_mv = -1;            // last battery reading (0 = no battery)
 static bool pmu_last_ok = false;        // AXP192 answered at the last reading
 static int pmu_last_ma = 0;             // battery current, mA: + charging, - discharging (0.5 mA steps)
 static int pmu_last_st = -1;            // status register 0x01: bit 6 charging, bit 5 battery, bit 7 over-temperature
+static int pmu_last_in = -1;            // input status register 0x00: bit 5 USB (VBUS) present
 
 // Battery current in mA (+ charging, - discharging); the AXP192 measures in 0.5 mA steps
 static int pmu_batt_ma() {
@@ -118,6 +119,7 @@ void pmu_update_vdd() {
   int mv = pmu_batt_mv();
   pmu_last_mv = mv;
   pmu_last_st = pmu_read(AXP_REG_STATUS);
+  pmu_last_in = pmu_read(0x00);
   pmu_last_ma = pmu_batt_ma();
   _set(VAR_ADC_VDD, mv > 0 ? supply_mv_to_adc(mv) : 4095);
 }
@@ -208,6 +210,15 @@ void tbeam_boot() { tbeam_lora_pins(); }
 
 // Just before deep sleep: digital pads keep their held levels through sleep only with this set
 void tbeam_sleep() { gpio_deep_sleep_hold_en(); }
+
+// Power state for status.json (cached values): "power":"usb|battery", "charging", "battery_ma"
+String tbeam_power_json() {
+  if (pmu_last_mv < 0 || pmu_last_st < 0 || pmu_last_in < 0) return "\"power\":null,\"charging\":false,\"battery_ma\":null,";
+  bool usb = pmu_last_in & 0x20;
+  bool chg = pmu_last_st & 0x40;
+  return String("\"power\":\"") + (usb ? "usb" : "battery") + "\",\"charging\":" + (chg ? "true" : "false") +
+    ",\"battery_ma\":" + (pmu_last_mv > 0 ? String(pmu_last_ma) : String("null")) + ",";
+}
 
 // Uses only cached values: safe to call from the web server task
 String tbeam_describe() {

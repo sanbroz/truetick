@@ -154,6 +154,7 @@ static void retro_exit() {
     struct timeval tv = { mktime(&t), 0 };
     settimeofday(&tv, NULL);
     _set(VAR_NET_HH, h % 12); _set(VAR_NET_MM, m); _set(VAR_NET_SS, 0);
+    note_time_source(TIME_SRC_HAND);
     debug("retro: no network time, using %02d:%02d", h, m);
   }
   _set(VAR_RETRO_ACTIVE, 0);

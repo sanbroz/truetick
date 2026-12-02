@@ -657,6 +657,27 @@ bool ntp_query(const char* host, uint32_t timeout_ms, time_t& utc) {
 }
 
 bool get_nettime_ntp();
+
+// Record where the time came from, for the status page
+void note_time_source(int src, int server = 0) {
+  time_t now = time(NULL);
+  _set(VAR_TIME_SRC, src);
+  _set(VAR_TIME_SRV, server);
+  _set(VAR_TIME_AT_H, (uint32_t)now >> 16);
+  _set(VAR_TIME_AT_L, (uint32_t)now & 0xffff);
+}
+
+static const char* const NTP_FALLBACKS[] = { "time.google.com", "time.cloudflare.com", "pool.ntp.org" };
+
+// The configured NTP server (configs saved by older firmware hold an HTTP script URL here: use the default)
+static const char* ntp_configured() {
+  return (param_url[0] && strncmp(param_url, "http", 4) != 0) ? param_url : DEFAULT_NTP_SERVER;
+}
+
+// Name of NTP server number i: 0 = the configured one, then the fallbacks
+const char* ntp_server_label(int i) {
+  return i <= 0 ? ntp_configured() : i <= 3 ? NTP_FALLBACKS[i - 1] : "?";
+}
 // Get current local time via NTP and store it as the network time (12-hr)
 bool get_nettime() {
   last_sync_ok = get_nettime_ntp();
@@ -667,7 +688,7 @@ bool get_nettime() {
 bool get_nettime_ntp() {
   // Configs saved by older firmware hold an HTTP script URL here; use the default NTP server instead
   static char ntp_server[sizeof(param_url)];
-  strlcpy(ntp_server, (param_url[0] && strncmp(param_url, "http", 4) != 0) ? param_url : DEFAULT_NTP_SERVER, sizeof(ntp_server));
+  strlcpy(ntp_server, ntp_configured(), sizeof(ntp_server));
 
   char posix_tz[64];
   if (!lookup_posix_tz(param_tz, posix_tz, sizeof(posix_tz))) {
@@ -676,13 +697,14 @@ bool get_nettime_ntp() {
 
   // Query servers directly with short timeouts. (lwIP's SNTP client waits ~15s before
   // retrying a lost packet, which made syncs fail whenever one UDP reply was dropped.)
-  const char* servers[] = { ntp_server, "time.google.com", "time.cloudflare.com", "pool.ntp.org" };
+  const char* servers[] = { ntp_server, NTP_FALLBACKS[0], NTP_FALLBACKS[1], NTP_FALLBACKS[2] };
   const char* used = NULL;
+  int used_i = 0;
   time_t utc = 0;
   for (int attempt = 0; attempt < 2 && !used; attempt++) {
     for (size_t i = 0; i < sizeof(servers)/sizeof(servers[0]) && !used; i++) {
       if (i > 0 && strcmp(servers[i], ntp_server) == 0) continue;
-      if (ntp_query(servers[i], 2000, utc)) used = servers[i];
+      if (ntp_query(servers[i], 2000, utc)) { used = servers[i]; used_i = i; }
       else debug("get_nettime(): no reply from %s (attempt %d)", servers[i], attempt + 1);
     }
   }
@@ -704,6 +726,7 @@ bool get_nettime_ntp() {
   _set(VAR_NET_HH, now.tm_hour % 12);
   _set(VAR_NET_MM, now.tm_min);
   _set(VAR_NET_SS, now.tm_sec);
+  note_time_source(TIME_SRC_NTP, used_i);
   return true;
 }
 

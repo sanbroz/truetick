@@ -199,6 +199,10 @@ enum {
   VAR_XLOCK_SECS,         // Seconds counted by the lock (16-bit, wraps): for checking it against the RTC counter
   VAR_XLOCK_RESEL,        // Deep-sleep wakes where the crystal had to be selected again (each adds an RC spell)
   VAR_PARK_WAKE,          // VDD_PMU: ULP runs since the last battery check while parked
+  VAR_TIME_SRC,           // Where the time last came from: TIME_SRC_* (status page)
+  VAR_TIME_SRV,           // NTP: which server answered (index into ntp_server_label())
+  VAR_TIME_AT_H,          // When (Unix time, high and low 16 bits); the system clock runs on through deep sleep
+  VAR_TIME_AT_L,
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
 };
@@ -217,6 +221,9 @@ enum {
   WAKE_PARK_CHECK,        // VDD_PMU: parked; wake briefly so the CPU reads the battery (charged yet?)
   WAKE_SET_SWITCH,        // Slide switch moved into or out of SET    // Config button held ~3 s: pause the hands and save their position, safe to remove the battery
 };
+
+// Time sources (VAR_TIME_SRC)
+enum { TIME_SRC_NONE, TIME_SRC_NTP, TIME_SRC_HAND, TIME_SRC_GPS };
 
 // Tick actions
 enum {
