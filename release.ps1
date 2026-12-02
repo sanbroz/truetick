@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 
 $env:FW_VERSION = $Version.TrimStart('v')
 try {
-  foreach ($build in @(@{ env = 'espclock4'; asset = 'truetick-std.bin' }, @{ env = 'espclock4-nodiv'; asset = 'truetick-nodiv.bin' }, @{ env = 'espclock4-xtal'; asset = 'truetick-xtal.bin' })) {
+  foreach ($build in @(@{ env = 'espclock4'; asset = 'truetick-std.bin' }, @{ env = 'espclock4-nodiv'; asset = 'truetick-nodiv.bin' }, @{ env = 'espclock4-xtal'; asset = 'truetick-xtal.bin' }, @{ env = 'espclock4-tbeam'; asset = 'truetick-tbeam.bin' })) {
     & $pio run -e $build.env
     if ($LASTEXITCODE -ne 0) { throw "Build $($build.env) failed" }
     Copy-Item (Join-Path $PSScriptRoot ".pio\build\$($build.env)\firmware.bin") (Join-Path $out $build.asset) -Force

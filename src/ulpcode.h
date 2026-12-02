@@ -115,7 +115,10 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_GETR(VAR_TICK_ACTION, R0),
     I_SUBI(R0, R0, TICK_STOP),
     M_BXZ(LBL_LED+LBL_NEXT),
-    M_BX(LBL_LED+LBL_NEXT*2),
+    X_RTC_GETR(VAR_SLEEP_COUNT, R0),                              // Failing sync: flash every 4th second only
+    I_ANDI(R0, R0, 3),                                            //   (a quarter of the LED current)
+    M_BXZ(LBL_LED+LBL_NEXT*2),
+    M_BX(LBL_LED+LBL_NEXT*4),
   M_LABEL(LBL_LED+LBL_NEXT),
     I_MOVI(R1, 4),
   M_LABEL(LBL_LED+LBL_NEXT*2),
@@ -245,6 +248,25 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_CFG_ARMED, 0),
     I_WAKE(),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*9),
+#ifdef PEK_IRQ_PIN
+  /////////////////////////////////////////////////////////////////////////////////
+  // T-Beam power button: the AXP192 pulls its IRQ line low on a short or long press and holds it there until
+  // the CPU clears the status over I2C (which the ULP can't reach). Report it once; the latch is cleared
+  // by the CPU after it has cleared the AXP192. Not on the once-a-second call (other wake reasons).
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_PEK),
+    X_MASK_BNE(LBL_PEK+LBL_NEXT, NORM_COUNT_MASK),
+    M_BX(LBL_PEK+LBL_NEXT*9),
+  M_LABEL(LBL_PEK+LBL_NEXT),
+    X_RTC_BEQI(LBL_PEK+LBL_NEXT*9, VAR_PEK_EN, 0),
+    X_RTC_BNEI(LBL_PEK+LBL_NEXT*9, VAR_PEK_LATCH, 0),
+    X_GPIO_GET(PEK_IRQ_PIN),                                      // Active LOW
+    X_BGZ(LBL_PEK+LBL_NEXT*9),
+    X_RTC_SETI(VAR_PEK_LATCH, 1),
+    X_RTC_SETI(VAR_WAKE_REASON, WAKE_POWER_KEY),
+    I_WAKE(),
+  M_LABEL(LBL_PEK+LBL_NEXT*9),
+#endif
 #ifdef RETRO_CONTROLS
   /////////////////////////////////////////////////////////////////////////////////
   // SET switch: wake the main CPU when it moves into or out of SET (not on the once-a-second call)
@@ -253,6 +275,7 @@ const ulp_insn_t ulp_code[] = {
     X_MASK_BNE(LBL_SETSW+LBL_NEXT, NORM_COUNT_MASK),
     M_BX(LBL_SETSW+LBL_NEXT*9),
   M_LABEL(LBL_SETSW+LBL_NEXT),
+    X_RTC_BEQI(LBL_SETSW+LBL_NEXT*9, VAR_RETRO_EN, 0),           // not fitted: the pin may float
     X_GPIO_GET(RETRO_SET_PIN),                                    // Active LOW
     X_BGZ(LBL_SETSW+LBL_NEXT*2),
     X_RTC_BNEI(LBL_SETSW+LBL_NEXT*9, VAR_SET_SW, 0),
@@ -343,8 +366,49 @@ const ulp_insn_t ulp_code[] = {
     X_DELAY_MS(MAX_PULSE_MS),
     // If 1 second has passed, we need to update some counters and increment network time
   M_LABEL(LBL_DO_TICK_ACTION+LBL_NEXT*6),
+#if defined(RTC_XTAL32K) || defined(XLOCK_TEST_BIT)
+    X_MASK_BNE(LBL_TRIM+LBL_NEXT*6, NORM_COUNT_MASK),             // Relative branch: reaches only +/-127 words,
+    M_BX(LBL_TRIM),                                               //   so the jump past the trim and chime code
+  M_LABEL(LBL_TRIM+LBL_NEXT*6),                                   //   goes through an absolute one
+    M_BX(LBL_DO_TICK_ACTION+LBL_NEXT*9),
+  /////////////////////////////////////////////////////////////////////////////////
+  // Crystal drift trim: every TRIM_DIVN seconds add TRIM_STEP to a 16-bit accumulator. Each overflow is one
+  // second of drift, applied while the net seconds are 5-50 (a quarter-hour chime is never doubled or missed):
+  // crystal slow = one extra net second, crystal fast = one net second dropped.
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_TRIM),
+    X_RTC_BEQI(LBL_TRIM+LBL_NEXT*3, VAR_TRIM_STEP, 0),
+    X_RTC_INC(VAR_TRIM_DIV),                                      // R0 = seconds since the last step
+    X_RTC_GETR(VAR_TRIM_DIVN, R1),
+    I_SUBR(R0, R0, R1),
+    M_BXF(LBL_TRIM+LBL_NEXT*3),                                   // Fewer than TRIM_DIVN
+    X_RTC_SETI(VAR_TRIM_DIV, 0),
+    X_RTC_GETR(VAR_TRIM_ACC, R0),
+    X_RTC_GETR(VAR_TRIM_STEP, R1),
+    I_ADDR(R0, R0, R1),
+    M_BXF(LBL_TRIM+LBL_NEXT),
+    X_RTC_SETR(VAR_TRIM_ACC, R0),
+    M_BX(LBL_TRIM+LBL_NEXT*3),
+  M_LABEL(LBL_TRIM+LBL_NEXT),                                     // Overflow: one second of drift
+    X_RTC_SETR(VAR_TRIM_ACC, R0),
+    X_RTC_INC(VAR_TRIM_PEND),
+  M_LABEL(LBL_TRIM+LBL_NEXT*3),
+    X_RTC_BEQI(LBL_TRIM+LBL_NEXT*9, VAR_TRIM_PEND, 0),
+    X_RTC_BLI(LBL_TRIM+LBL_NEXT*9, VAR_NET_SS, 5),
+    X_RTC_BGEI(LBL_TRIM+LBL_NEXT*9, VAR_NET_SS, 51),
+    X_RTC_GETR(VAR_TRIM_PEND, R0),
+    I_SUBI(R0, R0, 1),
+    X_RTC_SETR(VAR_TRIM_PEND, R0),
+    X_RTC_INC(VAR_TRIM_DONE),
+    X_RTC_BEQI(LBL_TRIM+LBL_NEXT*8, VAR_TRIM_DIR, 0),
+    X_STACK_PUSHI(VAR_NET_SS), X_STACK_PUSHI(VAR_NET_MM), X_STACK_PUSHI(VAR_NET_HH), X_CALL(LBL_FN_INC_CLOCK),
+  M_LABEL(LBL_TRIM+LBL_NEXT*9),                                   // The second's own step
+    X_STACK_PUSHI(VAR_NET_SS), X_STACK_PUSHI(VAR_NET_MM), X_STACK_PUSHI(VAR_NET_HH), X_CALL(LBL_FN_INC_CLOCK),
+  M_LABEL(LBL_TRIM+LBL_NEXT*8),                                   // Crystal fast: this second's step dropped
+#else
     X_MASK_BNE(LBL_DO_TICK_ACTION+LBL_NEXT*9, NORM_COUNT_MASK), 
     X_STACK_PUSHI(VAR_NET_SS), X_STACK_PUSHI(VAR_NET_MM), X_STACK_PUSHI(VAR_NET_HH), X_CALL(LBL_FN_INC_CLOCK),
+#endif
     X_RTC_INC(VAR_SLEEP_COUNT),
     // Quarter hour (net time mm:00 with mm in 0/15/30/45): wake main CPU to chime
     X_RTC_BEQI(LBL_CHIME+LBL_NEXT*9, VAR_CHIME_EN, 0),

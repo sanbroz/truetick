@@ -70,6 +70,16 @@ struct ClockParams {
   bool wiggle = true;                  // two quick ticks + pause after a successful manual sync
   // Firmware updates
   bool auto_update = true;             // check GitHub once a day after a successful sync and install newer releases
+  // Boards with a power chip and GPS (T-Beam)
+  int gps_mode = 1;                    // 0 = off, 1 = when WiFi or the time server fails, 2 = GPS only (no WiFi syncs)
+  int batt_mah = 2600;                 // battery capacity for the days-left estimate (mAh)
+  // SET switch and digit buttons (RETRO_CONTROLS builds). Off on the T-Beam until they're wired: its pins
+  // (36 SET, 39 ladder) have no pull-ups, and floating they read as SET or OFF
+#ifdef BOARD_TBEAM
+  bool retro = false;
+#else
+  bool retro = true;
+#endif
 };
 static char param_repo[64] = GITHUB_REPO_DEFAULT;   // GitHub "owner/repo" with the releases
 static char param_host[32] = "";                     // network name (mDNS / DHCP); empty = truetick-xxxx from the chip ID
@@ -221,6 +231,9 @@ void init_gpio() {
 #endif
   init_gpio_pin(LEDPIN_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LED_OFF_LVL);
   rtc_input_pullup(CFGBTN_PIN_GPIO);       // Config button, read by the ULP during deep sleep
+#ifdef PEK_IRQ_GPIO
+  rtc_input_pullup(PEK_IRQ_GPIO);          // AXP192 IRQ (power button), read by the ULP; pulled up on the board
+#endif
 #ifdef RETRO_CONTROLS
   rtc_input_pullup(RETRO_SET_GPIO);        // SET position of the slide switch, read by the ULP
 #endif
@@ -272,6 +285,8 @@ void clamp_params(ClockParams& c) {
   c.quiet_from = constrain(c.quiet_from, 0, 23);
   c.quiet_to = constrain(c.quiet_to, 0, 23);
   if (c.fault_hours != 0 && c.fault_hours != 12 && c.fault_hours != 24 && c.fault_hours != 48) c.fault_hours = 24;
+  c.gps_mode = constrain(c.gps_mode, 0, 2);
+  c.batt_mah = constrain(c.batt_mah, 100, 20000);
 }
 
 // Value for each ULP placeholder PS(id), given calibrated ULP cycles per ms
@@ -336,6 +351,10 @@ void load_and_run_ulp() {
   _set(VAR_ADC_VBOOST, supply_mv_to_adc(cparams.boost_mv));
   _set(VAR_ADC_VPARK, supply_mv_to_adc(cparams.park_mv));
   _set(VAR_CHIME_EN, cparams.chime_out != 0);
+#ifdef RETRO_CONTROLS
+  _set(VAR_RETRO_EN, cparams.retro);
+  if (!cparams.retro) _set(VAR_SET_SW, 0);
+#endif
   // Seconds from the crystal: a fresh lock notes the phase first; a running lock (ULP reload) carries on,
   // so a second that passes during the reload is still counted
   if (!slowclk_lock_wanted()) _set(VAR_XLOCK, 0);
@@ -427,6 +446,9 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("quiet_from")) cparams.quiet_from = dict["quiet_from"];
   if (dict.containsKey("quiet_to")) cparams.quiet_to = dict["quiet_to"];
   if (dict.containsKey("fault_hours")) cparams.fault_hours = dict["fault_hours"];
+  if (dict.containsKey("gps_mode")) cparams.gps_mode = dict["gps_mode"];
+  if (dict.containsKey("batt_mah")) cparams.batt_mah = dict["batt_mah"];
+  if (dict.containsKey("retro")) cparams.retro = dict["retro"];
   if (dict.containsKey("sweep")) cparams.sweep = dict["sweep"];
   if (dict.containsKey("wiggle")) cparams.wiggle = dict["wiggle"];
   if (dict.containsKey("auto_update")) cparams.auto_update = dict["auto_update"];
@@ -491,6 +513,9 @@ void save_config() {
   dict["quiet_from"] = cparams.quiet_from;
   dict["quiet_to"] = cparams.quiet_to;
   dict["fault_hours"] = cparams.fault_hours;
+  dict["gps_mode"] = cparams.gps_mode;
+  dict["batt_mah"] = cparams.batt_mah;
+  dict["retro"] = cparams.retro;
   dict["sweep"] = cparams.sweep;
   dict["wiggle"] = cparams.wiggle;
   dict["auto_update"] = cparams.auto_update;
@@ -625,6 +650,12 @@ static bool last_sync_ok = false;
 
 // Single SNTP (RFC 4330) request. On success, utc = current UTC time (rounded to nearest second,
 // compensated for half the round-trip time).
+// The last NTP reply as an exact pair: RTC counter (slow clock cycles) and UTC in ms at the moment it arrived.
+// The crystal drift trim compares two such pairs (xtal_trim_update()).
+static bool ntp_rx_fresh = false;
+static uint64_t ntp_rx_rtc = 0;
+static int64_t ntp_rx_utc_ms = 0;
+
 bool ntp_query(const char* host, uint32_t timeout_ms, time_t& utc) {
   IPAddress ip;
   if (!WiFi.hostByName(host, ip)) return false;
@@ -645,6 +676,9 @@ bool ntp_query(const char* host, uint32_t timeout_ms, time_t& utc) {
           uint32_t frac_ms = (uint32_t)(((uint64_t)frac * 1000) >> 32);
           uint32_t ms = frac_ms + (millis() - t0) / 2 + 500; // add half RTT, round to nearest second
           utc = (time_t)(secs - 2208988800UL) + ms / 1000;  // NTP epoch (1900) -> Unix epoch (1970)
+          ntp_rx_rtc = rtc_time_get();
+          ntp_rx_utc_ms = (int64_t)(secs - 2208988800UL) * 1000 + frac_ms + (millis() - t0) / 2;
+          ntp_rx_fresh = true;
           ok = true;
         }
         break;
@@ -658,6 +692,7 @@ bool ntp_query(const char* host, uint32_t timeout_ms, time_t& utc) {
 
 bool get_nettime_ntp();
 void apply_utc(time_t utc);
+static void xtal_trim_update();
 
 // Record where the time came from, for the status page
 void note_time_source(int src, int server = 0) {
@@ -716,6 +751,7 @@ bool get_nettime_ntp() {
 
   apply_utc(utc);
   debug("get_nettime(): server=%s, tz=%s (%s)", used, param_tz, posix_tz);
+  xtal_trim_update();     // crystal drift: from the RTC counter and this NTP reply alone
   note_time_source(TIME_SRC_NTP, used_i);
   return true;
 }
@@ -741,9 +777,16 @@ void apply_utc(time_t utc) {
 
 // Get the time: WiFi and NTP first, GPS (where fitted) when that fails
 bool sync_time() {
+#ifdef HAS_GPS
+  if (cparams.gps_mode == 2) {             // GPS only: no WiFi (the settings page still brings WiFi up)
+    last_sync_ok = gps_get_time();
+    last_sync_ms = millis();
+    return last_sync_ok;
+  }
+#endif
   bool ok = init_wifi() && get_nettime();
 #ifdef HAS_GPS
-  if (!ok) {
+  if (!ok && cparams.gps_mode == 1) {
     debug("sync_time(): no network time, trying GPS");
     last_sync_ok = ok = gps_get_time();
     last_sync_ms = millis();
@@ -782,6 +825,74 @@ void note_sync_result(bool ok, int kind = SYNC_FAIL_TIME) {
 
 static char xlock_drift[48] = "";   // last crystal-lock drift measurement (status.json)
 
+// Crystal drift trim. The RTC counter counts the crystal through deep sleep, and NTP gives the time to a few
+// ms, so two syncs an hour or more apart measure the crystal's error to about 1 ppm (the ULP's net time is
+// only whole seconds). The ULP then adds or drops a second at the measured rate (LBL_TRIM). Kept in RTC
+// memory: survives deep sleep, starts again after a power cut.
+#ifndef XTRIM_MIN_S
+#define XTRIM_MIN_S 3600                    // shortest baseline for a drift measurement (bench builds: shorter)
+#endif
+static_assert(VAR_STACK_REGION + 24 <= ULP_PROG_START, "ULP variables and stack overlap the ULP program");
+#define W16(v) ((uint32_t)_get(v) & 0xffff)
+
+float xtal_trim_ppm_get() { return (int32_t)((W16(VAR_XT_PPMH) << 16) | W16(VAR_XT_PPML)) / 100.0f; }
+static void xtal_trim_ppm_set(float ppm) {
+  int32_t v = (int32_t)lroundf(ppm * 100.0f);
+  _set(VAR_XT_PPMH, ((uint32_t)v >> 16) & 0xffff);
+  _set(VAR_XT_PPML, (uint32_t)v & 0xffff);
+}
+
+static void xtal_trim_apply() {
+  float ppm = xtal_trim_ppm_get();
+  double r = fabs(ppm) / 1e6;               // seconds of drift per second
+  int divn = 64;
+  while (divn > 1 && r * 65536.0 * divn > 65535.0) divn /= 2;
+  uint32_t step = (uint32_t)(r * 65536.0 * divn + 0.5);
+  if (step > 65535) step = 65535;
+  if (fabs(ppm) < 0.5) step = 0;
+  _set(VAR_TRIM_DIVN, divn);
+  _set(VAR_TRIM_DIR, ppm < 0 ? 1 : 0);
+  _set(VAR_TRIM_STEP, step);
+  debug("xtal_trim_apply(): %+.2f ppm: step %u every %d s, %s", ppm, step, divn,
+    ppm < 0 ? "adds a second (crystal slow)" : "drops a second (crystal fast)");
+}
+
+static void xtal_trim_update() {
+  if (!ntp_rx_fresh || !_get(VAR_XLOCK)) return;
+  ntp_rx_fresh = false;
+  uint64_t a_rtc = ((uint64_t)W16(VAR_XA_RTC2) << 32) | (W16(VAR_XA_RTC1) << 16) | W16(VAR_XA_RTC0);
+  int64_t a_ms = (int64_t)((W16(VAR_XA_SECH) << 16) | W16(VAR_XA_SECL)) * 1000 + W16(VAR_XA_MS);
+  if (a_rtc && ntp_rx_rtc > a_rtc) {
+    double dt = (ntp_rx_utc_ms - a_ms) / 1000.0;
+    if (dt < XTRIM_MIN_S) return;           // keep the older anchor: a longer baseline measures better
+    double xs = (double)(ntp_rx_rtc - a_rtc) / (double)(1ULL << XLOCK_BIT);
+    double ppm = (xs - dt) / dt * 1e6;
+    debug("xtal_trim_update(): crystal %+.2f ppm over %.0f s", ppm, dt);
+    if (fabs(ppm) < 500000) {
+      int n = _get(VAR_XT_N);
+      xtal_trim_ppm_set(n ? (xtal_trim_ppm_get() + ppm) / 2 : ppm);   // follows temperature changes, damps noise
+      _set(VAR_XT_N, min(n + 1, 1000));
+      xtal_trim_apply();
+    }
+  }
+  _set(VAR_XA_RTC0, ntp_rx_rtc & 0xffff);
+  _set(VAR_XA_RTC1, (ntp_rx_rtc >> 16) & 0xffff);
+  _set(VAR_XA_RTC2, (ntp_rx_rtc >> 32) & 0xffff);
+  uint32_t secs = (uint32_t)(ntp_rx_utc_ms / 1000);
+  _set(VAR_XA_SECH, secs >> 16);
+  _set(VAR_XA_SECL, secs & 0xffff);
+  _set(VAR_XA_MS, (uint32_t)(ntp_rx_utc_ms % 1000));
+}
+
+// Seconds until the next scheduled sync. With the crystal trimmed it wakes every 12 hours (the ULP's
+// 16-bit counters top out at ~18 h) and syncs every other time: once a day.
+int sync_interval() {
+  int level = _get(VAR_TUNE_LEVEL);
+  bool last = level >= (int)(sizeof(TUNE_INTERVALS)/sizeof(int)) - 1;
+  if (_get(VAR_XLOCK) && _get(VAR_XT_N) > 0 && last) return 12*60*60;
+  return TUNE_INTERVALS[level];
+}
+
 void tune_ulp_timer() {
   int nethh = _get(VAR_NET_HH), netmm = _get(VAR_NET_MM), netss = _get(VAR_NET_SS), old_sleep_count = _get(VAR_SLEEP_COUNT);
   if (!sync_time()) {
@@ -801,12 +912,11 @@ void tune_ulp_timer() {
   }
   if (_get(VAR_XLOCK)) {
     // Seconds come from the crystal: the ULP timer only paces the runs, nothing to tune. Log the drift.
-    debug("tune_ulp_timer(): crystal lock, %d s off after %d s (%.1f ppm, +/-0.5 s rounding)",
-      (int)diff, _get(VAR_SLEEP_INTERVAL), diff * 1e6 / _get(VAR_SLEEP_INTERVAL));
-    snprintf(xlock_drift, sizeof(xlock_drift), "%d s in %d s", (int)diff, _get(VAR_SLEEP_INTERVAL));
+    debug("tune_ulp_timer(): crystal lock, %d s off at this sync (trim %+.1f ppm)", (int)diff, xtal_trim_ppm_get());
+    snprintf(xlock_drift, sizeof(xlock_drift), "%d s at the last sync", (int)diff);
     int level = _get(VAR_TUNE_LEVEL);
     if (level < (int)(sizeof(TUNE_INTERVALS)/sizeof(int)) - 1) _set(VAR_TUNE_LEVEL, ++level);
-    _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[level]);
+    _set(VAR_SLEEP_INTERVAL, sync_interval());
     return;
   }
   float multipler = (float)(_get(VAR_SLEEP_INTERVAL) + diff) / (_get(VAR_SLEEP_INTERVAL));
@@ -874,6 +984,9 @@ void startup() {
   pmu_update_vdd();        // the real battery voltage (the ULP won't measure it)
 #endif
   init_gpio();
+#ifdef PEK_IRQ_GPIO
+  tbeam_power_key_arm();   // power button: clear what's pending, watch the IRQ line if it's pulled up
+#endif
   led_flash(2); // two flashes: starting in run mode
 
   // Skip if VDD is below minimum threshold
@@ -927,6 +1040,15 @@ void wakeup_ulp() {
 
   // Low battery (park pending or parked): don't spend energy on WiFi syncs
   int reason = _get(VAR_WAKE_REASON);
+#ifdef PEK_IRQ_GPIO
+  if (reason == WAKE_POWER_KEY) {
+    // Power button: a short press works like the config button (settings page; restarts paused hands), a long
+    // press like holding it (hands stopped and saved) - before the AXP192 cuts the power at its shutdown time
+    int k = pmu_power_key();
+    debug("wakeup_ulp(): power button, %s", k == 2 ? "long press: saving the hands" : k == 1 ? "short press" : "nothing pending");
+    reason = k == 2 ? WAKE_BATTERY_CHANGE : k == 1 ? WAKE_CONFIG_BUTTON : WAKE_NONE;
+  }
+#endif
   if (_get(VAR_PARK) != 0 && (reason == WAKE_UPDATE_NETTIME || reason == WAKE_TUNE_ULP_TIMER || reason == WAKE_CHIME)) {
     debug("wakeup_ulp(): low battery (park=%d), skipping sync", _get(VAR_PARK));
     save_config();
@@ -958,10 +1080,17 @@ void wakeup_ulp() {
       break;
     }
     case WAKE_TUNE_ULP_TIMER: {
+      if (_get(VAR_SYNC_SKIP) && !_get(VAR_SYNC_FAILS)) {
+        _set(VAR_SYNC_SKIP, 0);            // crystal trimmed: every other 12-hour wake skips the sync
+        _set(VAR_SLEEP_INTERVAL, sync_interval());
+        debug("wakeup_ulp(): sync skipped (crystal trimmed, %+.1f ppm): next in %d s", xtal_trim_ppm_get(), sync_interval());
+        break;
+      }
       last_sync_ok = false;
       tune_ulp_timer();
       if (last_sync_ok) {                  // from NTP, or from GPS without WiFi
-        _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[_get(VAR_TUNE_LEVEL)]);
+        _set(VAR_SLEEP_INTERVAL, sync_interval());
+        _set(VAR_SYNC_SKIP, sync_interval() >= 12*60*60 ? 1 : 0);
         note_sync_result(true);
         maybe_auto_update();
       } else {
@@ -1044,8 +1173,8 @@ static bool in_quiet_hours(int hour) {
 bool retro_chimes_off();
 
 void handle_chime(bool force_quarter, int forced) {
-  if (retro_chimes_off()) { debug("handle_chime(): switch at OFF"); return; }
   if (cparams.chime_out == CHIME_OUT_OFF) return;
+  if (!force_quarter && retro_chimes_off()) { debug("handle_chime(): switch at OFF"); return; }   // a test from the page always plays
   int quarter, strikes;
   if (force_quarter) {
     quarter = forced;
@@ -1071,7 +1200,8 @@ void handle_chime(bool force_quarter, int forced) {
 // Release builds only (debug builds have no published asset).
 void maybe_auto_update() {
   if (!cparams.auto_update || !valid_repo(param_repo)) return;
-  if (strcmp(FIRMWARE_VARIANT, "std") != 0 && strcmp(FIRMWARE_VARIANT, "nodiv") != 0 && strcmp(FIRMWARE_VARIANT, "xtal") != 0) return;
+  if (strcmp(FIRMWARE_VARIANT, "std") != 0 && strcmp(FIRMWARE_VARIANT, "nodiv") != 0 && strcmp(FIRMWARE_VARIANT, "xtal") != 0 &&
+      strcmp(FIRMWARE_VARIANT, "tbeam") != 0) return;
   if (_get(VAR_PARK) || !WiFi.isConnected()) return;
   time_t now = time(NULL);
   if (now < 1600000000L) return;                                  // clock not set yet
@@ -1167,6 +1297,15 @@ void setup() {
   // This function is called either due to initial powerup or ULP wakeup
   wake_cause = esp_sleep_get_wakeup_cause();
   debug("setup(): reset_reason=%d, wake_cause=%d", esp_reset_reason(), wake_cause);
+#ifdef DEBUG
+  if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) {   // ULP self-check: branches in range, program fits
+    size_t size = sizeof(ulp_code) / sizeof(ulp_insn_t);
+    int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, ulp_code, &size);
+    debug("setup(): ULP program check: %s (%u words at %d, %d free)", rc == 0 ? "ok" : "FAILED", (unsigned)size,
+      ULP_PROG_START, 2048 - ULP_PROG_START - (int)size);
+    if (rc) debug("setup(): ULP load error %d (0x%x)", rc, rc);
+  }
+#endif
 #ifdef BOARD_TBEAM
   // Power-on: radio supply on before anything drives its pins, then the radio to sleep and the GPS off.
   // Every other boot: the radio's control lines back to their idle levels.

@@ -78,6 +78,8 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #define LORA_DIO1               33
 #define LORA_DIO2               32
 #define HAS_GPS                                                   // NEO-6M: time from GPS when WiFi fails (gps.h)
+#define PEK_IRQ_GPIO            GPIO_NUM_35                       // AXP192 IRQ (open drain, low while an enabled
+#define PEK_IRQ_PIN             RTCIO_GPIO35_CHANNEL              //   IRQ is pending): only the power button's are enabled
 #define GPS_RX_PIN              34                                // ESP32 receives on 34 (GPS TX)
 #define GPS_TX_PIN              12                                // ESP32 sends on 12 (GPS RX)
 #else
@@ -145,7 +147,7 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 enum {
   LBL_STRESS_TEST, LBL_CHECK_VDD, LBL_CHECK_RESETBTN, LBL_CHECK_PAUSE_CLOCK, LBL_DO_TICK_ACTION, LBL_COMPUTE_TICK_ACTION, LBL_CHECK_TUNE_ULP_TIMER, 
   LBL_FN_NORM_TICK, LBL_FN_FWD_TICK, LBL_FN_REV_TICKA, LBL_FN_REV_TICKB, LBL_FN_INC_CLOCK, LBL_FN_DEC_CLOCK, LBL_FN_CALC_TIME_DIFF, LBL_FN_IS_DIFF_LESS_THAN,
-  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT, LBL_CFGBTN, LBL_SETSW, LBL_XLOCK,
+  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT, LBL_CFGBTN, LBL_SETSW, LBL_XLOCK, LBL_TRIM, LBL_PEK,
   LBL_NEXT = 100, LBL_MARKER = 2000, LBL_MARKER_NEXT = 1000,
 };
 
@@ -200,10 +202,39 @@ enum {
   VAR_XLOCK_SECS,         // Seconds counted by the lock (16-bit, wraps): for checking it against the RTC counter
   VAR_XLOCK_RESEL,        // Deep-sleep wakes where the crystal had to be selected again (each adds an RC spell)
   VAR_PARK_WAKE,          // VDD_PMU: ULP runs since the last battery check while parked
+  VAR_BRUN,               // T-Beam: 1 = running on the battery, charge counter counting since VAR_BRUN_T0
+  VAR_BRUN_T0H,           // Start of that battery run, seconds of RTC time (high and low 16 bits)
+  VAR_BRUN_T0L,
+  VAR_BRUN_MIN,           // Result of the current or last battery run: minutes measured (low, high 16 bits),
+  VAR_BRUN_MINH,
+  VAR_BRUN_UAH_H,         //   and charge drawn in units of 10 uAh (high and low 16 bits)
+  VAR_BRUN_UAH_L,
+  VAR_BRUN_C0H,           //   charge counter (discharged - charged, signed 32 bits) when the run started
+  VAR_BRUN_C0L,
+  VAR_PEK_EN,             // T-Beam: 1 = the ULP watches the AXP192 IRQ line (power button)
+  VAR_PEK_LATCH,          // ULP: 1 = power button reported, wait for the CPU to clear the AXP192's IRQ
   VAR_TIME_SRC,           // Where the time last came from: TIME_SRC_* (status page)
   VAR_TIME_SRV,           // NTP: which server answered (index into ntp_server_label())
   VAR_TIME_AT_H,          // When (Unix time, high and low 16 bits); the system clock runs on through deep sleep
   VAR_TIME_AT_L,
+  VAR_TRIM_STEP,          // Crystal drift trim (main CPU sets these from the measured drift; 0 = off):
+  VAR_TRIM_DIVN,          //   every TRIM_DIVN seconds add TRIM_STEP to TRIM_ACC; each 16-bit overflow is one
+  VAR_TRIM_DIR,           //   second of drift: TRIM_DIR 1 = crystal slow, add a second; 0 = fast, drop one
+  VAR_TRIM_DIV,           // ULP: seconds since the last TRIM_ACC step
+  VAR_TRIM_ACC,           // ULP: drift accumulator
+  VAR_TRIM_PEND,          // ULP: corrections waiting for a safe moment (net seconds 5-50, clear of the chimes)
+  VAR_TRIM_DONE,          // ULP: corrections applied (16-bit, wraps; diagnostics)
+  VAR_RETRO_EN,           // Main CPU: 1 = the SET switch and digit buttons are fitted (ULP watches the SET pin)
+  VAR_SYNC_SKIP,          // Main CPU: 1 = the next scheduled sync is skipped (crystal trimmed: one sync a day)
+  VAR_XA_RTC0,            // Main CPU, drift trim: anchor = RTC counter (48 bits, low word first)
+  VAR_XA_RTC1,
+  VAR_XA_RTC2,
+  VAR_XA_SECH,            //   and UTC (seconds, high and low 16 bits, + ms) of the NTP reply it was taken at
+  VAR_XA_SECL,
+  VAR_XA_MS,
+  VAR_XT_PPMH,            //   measured crystal error, ppm x 100 (signed 32 bits; + = fast)
+  VAR_XT_PPML,
+  VAR_XT_N,               //   number of measurements (0 = not trimmed yet)
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
 };
@@ -218,9 +249,10 @@ enum {
   WAKE_PARKED,            // Hands parked at 12:00:00 on low battery; main CPU saves state
   WAKE_CHIME,             // Quarter hour reached (net time): main CPU plays the chime
   WAKE_CONFIG_BUTTON,     // Config button pressed and released: main CPU opens the settings page (clock keeps running)
-  WAKE_BATTERY_CHANGE,
+  WAKE_BATTERY_CHANGE,    // Config button held ~3 s: pause the hands and save their position, safe to remove the battery
   WAKE_PARK_CHECK,        // VDD_PMU: parked; wake briefly so the CPU reads the battery (charged yet?)
-  WAKE_SET_SWITCH,        // Slide switch moved into or out of SET    // Config button held ~3 s: pause the hands and save their position, safe to remove the battery
+  WAKE_SET_SWITCH,        // Slide switch moved into or out of SET
+  WAKE_POWER_KEY,         // T-Beam: the AXP192 power button (PWR) was pressed; the CPU reads which press
 };
 
 // Time sources (VAR_TIME_SRC)

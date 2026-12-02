@@ -155,9 +155,13 @@ static String status_json() {
   j += "\"fw_latest\":" + json_str(ota_latest) + ",\"fw_state\":" + json_str(ota_state) + ",";
   j += String("\"fw_available\":") + (ota_asset_url[0] ? "true" : "false") + ",";
   j += "\"timebase\":" + json_str(slowclk_describe().c_str()) + ",";
+#ifdef RETRO_CONTROLS
+  j += String("\"retro\":") + (cparams.retro ? "true" : "false") + ",";
+#endif
 #ifdef BOARD_TBEAM
   j += "\"board\":" + json_str(tbeam_describe().c_str()) + ",";
   j += tbeam_power_json();
+  j += tbeam_run_json(cparams.batt_mah);
   j += "\"gps\":" + json_str(gps_status) + ",";
 #else
   j += "\"power\":null,\"charging\":false,\"battery_ma\":null,\"gps\":\"none fitted\",";
@@ -174,6 +178,10 @@ static String status_json() {
     // Lock check: RTC counter seconds minus seconds the ULP counted. Constant while no second is lost.
     j += String("\"xlock_off\":") + (int)(uint16_t)((rtc_time_get() >> XLOCK_BIT) - _get(VAR_XLOCK_SECS)) + ",";
     j += "\"drift\":" + json_str(xlock_drift) + ",";
+    char trim[80];
+    if (_get(VAR_XT_N)) snprintf(trim, sizeof(trim), "%+.1f ppm (%d measurements, %u seconds corrected)", xtal_trim_ppm_get(), _get(VAR_XT_N), W16(VAR_TRIM_DONE));
+    else strlcpy(trim, "measuring (needs two syncs an hour apart)", sizeof(trim));
+    j += "\"xtal_trim\":" + json_str(trim) + ",";
   }
 #ifdef CLOCK_25CM
   j += "\"profile\":\"25 cm movement\",";
@@ -200,6 +208,7 @@ static String config_json() {
        ",\"chime_vol\":" + c.chime_vol + ",\"chime_quarters\":" + (c.chime_quarters ? 1 : 0) +
        ",\"chime_strike\":" + (c.chime_strike ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
        ",\"fault_hours\":" + c.fault_hours + ",\"sweep\":" + (c.sweep ? 1 : 0) + ",\"wiggle\":" + (c.wiggle ? 1 : 0) +
+       ",\"gps_mode\":" + c.gps_mode + ",\"batt_mah\":" + c.batt_mah + ",\"retro\":" + (c.retro ? 1 : 0) +
        ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host);
   return j + "}";
 }
@@ -271,8 +280,8 @@ details details.card{box-shadow:none;margin:12px 0}
 .legend{display:grid;gap:10px;font-size:15px}.legend div{display:flex;gap:10px;align-items:center}
 .led{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);background:#d9caa8;position:relative;flex:none;overflow:hidden}
 .led:after{content:"";position:absolute;inset:0;background:var(--mustard);opacity:0}
-.led.s:after{animation:ls 1s infinite}.led.l:after{animation:ll 1s infinite}.led.f:after{animation:ll .25s infinite}.led.on:after{opacity:1}.led.d:after{animation:ld 1s infinite}
-@keyframes ls{0%,12%{opacity:1}13%,100%{opacity:0}}@keyframes ld{0%,12%{opacity:1}13%,24%{opacity:0}25%,37%{opacity:1}38%,100%{opacity:0}}@keyframes ll{0%,49%{opacity:1}50%,100%{opacity:0}}
+.led.s:after{animation:ls 4s infinite}.led.l:after{animation:ll 1s infinite}.led.f:after{animation:ll .25s infinite}.led.on:after{opacity:1}.led.d:after{animation:ld 1s infinite}
+@keyframes ls{0%,3%{opacity:1}4%,100%{opacity:0}}@keyframes ld{0%,12%{opacity:1}13%,24%{opacity:0}25%,37%{opacity:1}38%,100%{opacity:0}}@keyframes ll{0%,49%{opacity:1}50%,100%{opacity:0}}
 .note{border:2px dashed var(--ink);border-radius:12px;padding:10px 12px;font-size:15px;background:#f7edd2;margin-top:14px}
 #toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,160px);background:var(--ink);color:var(--paper);
 padding:14px 18px;border-radius:12px;border:2px solid var(--paper);font-weight:700;transition:transform .25s;max-width:calc(100% - 24px);z-index:9;text-align:center}
@@ -344,6 +353,8 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="stat"><span>Time from</span><b id="tsrc">-</b></div>
  <div class="stat"><span>GPS</span><b id="gps">-</b></div>
  <div class="stat" id="pwrst"><span>Power</span><b id="pwr">-</b></div>
+ <div class="stat" id="brunst" hidden><span>On battery</span><b id="brun">-</b></div>
+ <div class="stat" id="xtst" hidden><span>Crystal</span><b id="xt">-</b></div>
 </div>
  <form id="fname" data-cfg><label for="host">This clock&rsquo;s name</label>
  <input id="host" name="host" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -354,7 +365,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <h2 style="margin-top:18px;font-size:18px">What the light on the board means</h2><div class="legend">
  <div><span class="led"></span>Off: all fine</div>
  <div><span class="led d"></span>Two blinks a second: this page is open</div>
- <div><span class="led s"></span>Short blink each second: can&rsquo;t get the time, trying again</div>
+ <div><span class="led s"></span>Short blink every 4 seconds: can&rsquo;t get the time, trying again</div>
  <div><span class="led l"></span>Long blink each second: clock is ahead, waiting</div>
  <div><span class="led f"></span>Fast blinking: connecting to WiFi, or button held 3 s (let go to prepare for a battery change)</div>
  <div><span class="led l"></span>Three long flashes after letting go: safe to change the battery</div>
@@ -396,7 +407,17 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <select id="fault_hours" name="fault_hours"><option value="0">Never</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option></select>
   <div class="hint">Hands stop at <b>:55</b> with no WiFi, or <b>:50</b> with no time server, and catch up when it&rsquo;s back.</div>
   <div class="sw"><div><b>Start-up self-test</b><span>Step the second hand 5 times at power-on</span></div><label class="tog"><input type="checkbox" name="sweep"><i></i></label></div>
+  <div class="sw" id="rretro" hidden><div><b>Hand-set controls fitted</b><span>SET switch and digit buttons. Leave off if they aren&rsquo;t wired: loose pins read as SET or OFF</span></div><label class="tog"><input type="checkbox" name="retro"><i></i></label></div>
   <div class="sw"><div><b>Confirm a time check</b><span>Two quick ticks after &ldquo;Get the time&rdquo;</span></div><label class="tog"><input type="checkbox" name="wiggle"><i></i></label></div>
+  <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
+
+ <details class="card" id="cpwr" hidden><summary>Power &amp; GPS</summary><div class="in"><form id="fpwr" data-cfg>
+  <label for="gps_mode">Time from GPS</label>
+  <select id="gps_mode" name="gps_mode"><option value="1">When WiFi or the time server fails</option><option value="2">Always (no WiFi needed)</option><option value="0">Never (GPS off)</option></select>
+  <div class="hint">GPS needs a view of the sky: up to 3 minutes for a first fix, seconds after that. With <b>Always</b> the clock never joins WiFi on its own, so it can&rsquo;t update its firmware; this page still uses WiFi.</div>
+  <label for="batt_mah">Battery capacity (mAh)</label><input type="number" id="batt_mah" name="batt_mah" min="100" max="20000" inputmode="numeric">
+  <div class="hint">For the days-left estimate. An 18650 cell holds about 2500&ndash;3500 mAh; the figure is printed on it.</div>
+  <div class="hint"><b>PWR button</b>: a short press opens this page. Hold it 2 seconds and the hands stop and their place is saved; keep holding to 6 seconds and the board switches off. Press it again to switch on: the hands carry on from where they stopped.</div>
   <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
 
  <details class="card"><summary>Firmware</summary><div class="in">
@@ -479,12 +500,16 @@ async function refresh(){
   $('hands').textContent=j.hands;$('net').textContent=j.net;
   $('sync').textContent=ago(j.last_sync_s)+(j.last_sync_s>=0&&!j.last_sync_ok?' (failed)':'');
   $('nsync').textContent=(j.sync_fails?'retry in ':'in ')+dur(j.next_sync_s);
-  $('batt').textContent=(j.battery_mv==null?'not measured':(j.battery_mv/1000).toFixed(2)+' V')+(j.boost?', boosted':'');
+  $('batt').textContent=(j.battery_mv==null?'not measured':(j.battery_mv/1000).toFixed(2)+' V')+(j.battery_pct>=0?', about '+j.battery_pct+'%':'')+
+   (j.battery_days>0?', '+j.battery_days+' days left':'')+(j.boost?', boosted':'');
   $('tsrc').textContent=j.time_source+(j.time_source_age_s>=0?', '+ago(j.time_source_age_s):'');
   $('gps').textContent=j.gps||'-';
-  $('pwrst').hidden=j.power==null;
+  $('pwrst').hidden=j.power==null;$('rretro').hidden=j.retro==null;$('cpwr').hidden=j.power==null;
   if(j.power!=null)$('pwr').textContent=(j.power=='usb'?'USB':'Battery')+(j.charging?', charging '+Math.abs(j.battery_ma)+' mA':
    j.battery_ma==null?', no battery':j.battery_ma<0?', using '+(-j.battery_ma)+' mA from the battery':j.power=='usb'?', battery full':', '+j.battery_ma+' mA');
+  $('xtst').hidden=!j.xtal_trim;if(j.xtal_trim)$('xt').textContent=j.xtal_trim;
+  $('brunst').hidden=!j.battery_run;
+  if(j.battery_run){const r=j.battery_run;$('brun').textContent=r.hours==null?'measuring since the last wake':(r.running?'':'last run: ')+r.hours.toFixed(1)+' h, '+r.mah.toFixed(1)+' mAh, average '+r.avg_ma.toFixed(2)+' mA'+(r.est_days>0?' → about '+r.est_days+' days on '+r.capacity_mah+' mAh':'')}
   $('hosturl').textContent='http://'+j.host+'.local';if(!cfg.host)$('host').placeholder=j.host;
   $('wifi').textContent=j.ssid?(j.ssid+(j.rssi>-67?' (good)':j.rssi>-80?' (fair)':' (weak)')):'-';
   $('win').innerHTML=j.window_s<0?'This page is always on (test build).':
@@ -591,6 +616,9 @@ static void handle_config(AsyncWebServerRequest* req) {
   c.quiet_from = int_param(req, "quiet_from", c.quiet_from);
   c.quiet_to = int_param(req, "quiet_to", c.quiet_to);
   c.fault_hours = int_param(req, "fault_hours", c.fault_hours);
+  c.gps_mode = int_param(req, "gps_mode", c.gps_mode);
+  c.batt_mah = int_param(req, "batt_mah", c.batt_mah);
+  c.retro = int_param(req, "retro", c.retro);
   c.sweep = int_param(req, "sweep", c.sweep);
   c.wiggle = int_param(req, "wiggle", c.wiggle);
   c.auto_update = int_param(req, "auto_update", c.auto_update);

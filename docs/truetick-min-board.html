@@ -952,7 +952,7 @@ a{color:var(--accent)}
 <li><b>Battery.</b> Read from the AXP192 at each wake instead of from an ADC divider, because the ULP can't reach the I2C bus. The build parks the hands below 3.45 V. While parked, the clock wakes every 10 minutes to read the battery and starts again once it's charged above 3.5 V. On USB with no cell fitted, the supply counts as full. <code>status.json</code> shows a <code>board</code> line with the radio, power chip and battery state.</li>
 <li><b>No crystal lock</b> on this board: GPIO32/33 belong to the radio, so it runs on the internal oscillator with network tuning. Only the I2S amp works, because GPIO26, the DAC pin, is LoRa DIO0.</li>
 <li><b>Sleep current isn't known yet.</b> The AXP192 and the board's USB chip may draw more than the board described above. Measure it before working out battery life.</li>
-<li><b>LEDs.</b> Blue (GPIO4) is TrueTick's status LED, with the same codes as the LED here. While the CPU is awake: double blink every second = settings page open, fast blink = joining WiFi, steady = setup portal. While asleep: a long flash every second = hands stopped waiting for the time, a short flash = sync failing, off = all well. Red is the AXP192's charge LED: lit while charging, off when full. TrueTick hands it back to the charger at power-on, because firmware such as SoftRF takes it over and the AXP192 keeps that setting while a cell is fitted.</li>
+<li><b>LEDs.</b> Red (GPIO4) is TrueTick's status LED, with the same codes as the LED here. While the CPU is awake: double blink every second = settings page open, fast blink = joining WiFi, steady = setup portal. While asleep: a long flash every second = hands stopped waiting for the time, a short flash every 4 seconds = time checks failing, off = all well. Blue is the AXP192's charge LED. TrueTick hands it back to the charger at power-on, because firmware such as SoftRF takes it over and the AXP192 keeps that setting while a cell is fitted.</li>
 <li><b>Builds.</b> <code>espclock4-tbeam</code> for use; <code>espclock4-tbeamtest</code> deep-sleeps with debug output and a 60 s settings window; <code>espclock4-tbeamdebug</code> stays awake for lab work, with debug output, the <code>/debug</code> endpoints, the power chip's registers in the boot log, and the battery reading refreshed every 10 s. The settings page's <b>Clock details</b> show where the time came from (NTP server, set by hand, or GPS, and how long ago), the GPS state, and power: USB or battery, charging current, or the current drawn from the battery (the AXP192 measures in 0.5 mA steps). <code>status.json</code> has the same as <code>time_source</code>, <code>gps</code>, <code>power</code>, <code>charging</code> and <code>battery_ma</code>.</li>
 <li><b>Status:</b> tested on a T-Beam: power chip, radio sleep, battery reading, WiFi and NTP, catching up, deep sleep with the ULP ticking, middle button. The coil, switch, ladder and amp aren't wired yet. The pins come from LilyGO's pinout card, LilyGO's own example code and Meshtastic's T-Beam definition. The power chip's rails (LDO2 radio, LDO3 GPS) are from common T-Beam code.</li>
 </ul>
@@ -1020,11 +1020,14 @@ a{color:var(--accent)}
 <li>The framework asks for the RC slow clock on every wake; TrueTick keeps the crystal selected instead, so the RTC counter only ever counts crystal cycles.</li>
 <li>The ULP takes each second from that counter (bit 15 flips every 32,768 cycles), not from counting its own runs. Network syncs then only correct the time and log the crystal's drift; there is no timer to tune.</li>
 <li>Timer tuning saved on one clock source is discarded when the source changes.</li>
+<li>Drift trim: each NTP reply records the RTC count and UTC to the millisecond; two replies an hour or more apart give the crystal's error in ppm, and the ULP adds or drops a second at that rate (only between seconds 5 and 50).</li>
+<li>Once the drift is measured the clock checks the time once a day: it wakes every 12 hours and skips every other check.</li>
+<li>A failing time check flashes the LED once every 4 seconds instead of every second.</li>
 </ul></div>
 <div class="card"><h3>Still to do</h3>
 <ul>
 <li>Test on a board with the crystal fitted (only the no-crystal fallback has run so far).</li>
-<li>Sync once a day instead of every 2 hours, and trim the crystal's measured drift.</li>
+<li>Run the daily check for a few days and confirm the trim holds the hands within a second (tested so far only on the RC test build, <code>espclock4-xlocktest</code>).</li>
 </ul></div>
 </div>
 
@@ -1034,7 +1037,7 @@ a{color:var(--accent)}
 <thead><tr><th>Where the charge goes</th><th>Estimate</th><th>How to cut it</th></tr></thead>
 <tbody>
 <tr><td>Coil pulses (1/s, 31 ms)</td><td class="num">0.1–0.25 mA</td><td>Shortest reliable pulse; series resistor R6. The Silicon Chip clock spends 0.12 mA here at 1.5 V.</td></tr>
-<tr><td>WiFi syncs</td><td class="num">≈0.13 mAh each</td><td>12 a day today (≈1.6 mAh/day). Once a day with the crystal lock (≈0.13 mAh/day). Faster reconnects help too.</td></tr>
+<tr><td>WiFi syncs</td><td class="num">≈0.13 mAh each</td><td>12 a day until the crystal is measured (≈1.6 mAh/day), then once a day (≈0.13 mAh/day). Faster reconnects help too.</td></tr>
 <tr><td>Deep sleep + ULP</td><td class="num">measure</td><td>The ULP busy-waits ~60 ms of every 125 ms run; shortening that is the main lever.</td></tr>
 <tr><td>Divider, LED</td><td class="num">≈2 µA + blinks</td><td>Use 5–10 ms LED flashes instead of 125 ms steps.</td></tr>
 <tr><td>Chime amplifier between chimes</td><td class="num">under 1 µA</td><td>Shut down through GPIO15. Left on, a MAX98357A idles at about 2.5 mA and a PAM8302 at about 4 mA: more than everything else together.</td></tr>

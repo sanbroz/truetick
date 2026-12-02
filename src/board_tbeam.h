@@ -8,7 +8,7 @@
  *   - NEO-6M GPS: UART on GPIO34 (from GPS TX) and GPIO12 (to GPS RX)
  *   - AXP192 power chip: I2C on GPIO21/22, IRQ on GPIO35. DCDC3 powers the ESP32, LDO2 the LoRa radio,
  *     LDO3 the GPS. DCDC1 feeds the header's 3.3 V pin on some boards: it's kept on.
- *   - Board LED on GPIO4 (lit when low), middle button on GPIO38
+ *   - Board LED on GPIO4 (red, lit when low); the blue LED is the AXP192's charge LED; middle button on GPIO38
  *
  * At power-on TrueTick keeps the radio powered but puts it to sleep (about 1 uA) and switches the GPS off.
  * The radio's chip select is held high and its clock and data lines low on every boot and through deep
@@ -36,6 +36,11 @@
 #include <Wire.h>
 #include <SPI.h>
 #include <driver/gpio.h>
+#include "esp_private/esp_clk.h"
+
+#ifndef BATT_CAPACITY_MAH
+#define BATT_CAPACITY_MAH 2600      // for the battery-life estimate (a typical 18650)
+#endif
 
 #define AXP192_ADDR       0x34
 #define AXP_REG_STATUS    0x01      // bit 5: battery connected
@@ -114,12 +119,87 @@ static int pmu_batt_ma() {
   return (chg - dis) / 2;
 }
 
+// Battery run: from the first wake from deep sleep with USB unplugged, the AXP192's charge counter measures what the
+// clock takes from the cell. Read at the start of each wake, before WiFi, so reading the result on the
+// status page doesn't count the page's own awake time until the next wake.
+// The result is kept in RTC memory (VAR_BRUN_MIN, VAR_BRUN_UAH_*): it survives deep sleep and stays on the
+// status page after USB is plugged back in, until the next run starts.
+
+static uint32_t rtc_secs() { return (uint32_t)(esp_clk_rtc_time() / 1000000ULL); }
+
+// The AXP192's charge counter (coulomb counter) runs from power-on and is never cleared: a battery run keeps
+// its own starting value. Net count = discharged - charged; mAh = count x 65536 x 0.5 mA / 3600 / 25 Hz.
+static bool pmu_read32(uint8_t reg, uint32_t& v) {
+  v = 0;
+  for (int i = 0; i < 4; i++) { int b = pmu_read(reg + i); if (b < 0) return false; v = (v << 8) | b; }
+  return true;
+}
+static bool pmu_coulomb(int32_t& net) {
+  uint32_t dis, chg;
+  if (!pmu_read32(0xb4, dis) || !pmu_read32(0xb0, chg)) return false;
+  net = (int32_t)(dis - chg);
+  return true;
+}
+static float coulomb_mah(int32_t count) { return count * 65536.0f * 0.5f / 3600.0f / 25.0f; }
+
+static uint32_t brun_minutes() { return ((uint32_t)(_get(VAR_BRUN_MINH) & 0xffff) << 16) | (_get(VAR_BRUN_MIN) & 0xffff); }
+
+static void pmu_battery_run(bool usb) {
+  uint32_t now = rtc_secs();
+  int32_t net;
+  if (!pmu_coulomb(net)) return;                 // I2C error: leave the run as it is
+  // Start only on a wake from deep sleep: the power-on settings window and first sync aren't typical
+  if (!usb && !_get(VAR_BRUN) && esp_reset_reason() == ESP_RST_DEEPSLEEP) {
+    _set(VAR_BRUN, 1);
+    _set(VAR_BRUN_MIN, 0); _set(VAR_BRUN_MINH, 0); _set(VAR_BRUN_UAH_H, 0); _set(VAR_BRUN_UAH_L, 0);
+    _set(VAR_BRUN_C0H, ((uint32_t)net >> 16) & 0xffff);
+    _set(VAR_BRUN_C0L, (uint32_t)net & 0xffff);
+    _set(VAR_BRUN_T0H, now >> 16);
+    _set(VAR_BRUN_T0L, now & 0xffff);
+    debug("pmu: on battery, measuring consumption from now");
+    return;
+  } else if (usb && _get(VAR_BRUN)) {
+    _set(VAR_BRUN, 0);                           // USB back: the last result stays on the page until the next run
+    debug("pmu: USB connected, battery run ended after %u min", brun_minutes());
+    return;
+  }
+  if (!_get(VAR_BRUN)) return;
+  uint32_t t0 = ((uint32_t)(_get(VAR_BRUN_T0H) & 0xffff) << 16) | (_get(VAR_BRUN_T0L) & 0xffff);
+  int32_t c0 = (int32_t)(((uint32_t)(_get(VAR_BRUN_C0H) & 0xffff) << 16) | (_get(VAR_BRUN_C0L) & 0xffff));
+  float mah = coulomb_mah(net - c0);
+  if (mah < 0) mah = 0;
+  uint32_t mah100 = (uint32_t)(mah * 100.0f);    // units of 10 uAh
+  uint32_t mins = now > t0 ? (now - t0) / 60 : 0;
+  _set(VAR_BRUN_MIN, mins & 0xffff); _set(VAR_BRUN_MINH, mins >> 16);
+  _set(VAR_BRUN_UAH_H, mah100 >> 16);
+  _set(VAR_BRUN_UAH_L, mah100 & 0xffff);
+  debug("pmu: battery run %u min, %.2f mAh", mins, mah);
+}
+
+// State of charge from the resting voltage of a Li-ion 18650 (read at the start of a wake, before WiFi
+// loads the cell). Rough: about +/-10 %. The clock parks below park_mv (3.45 V, about 5 %).
+static int liion_pct(int mv) {
+  static const int16_t t[][2] = { {3300, 0}, {3450, 5}, {3600, 15}, {3700, 35}, {3750, 50}, {3800, 60},
+                                  {3900, 75}, {4000, 85}, {4100, 94}, {4180, 100} };
+  const int n = sizeof(t) / sizeof(t[0]);
+  if (mv <= t[0][0]) return 0;
+  for (int i = 1; i < n; i++)
+    if (mv < t[i][0]) return t[i-1][1] + (mv - t[i-1][0]) * (t[i][1] - t[i-1][1]) / (t[i][0] - t[i-1][0]);
+  return 100;
+}
+static int pmu_rest_mv = -1;              // first battery reading of this wake on battery power (-1 = none)
+
 void pmu_update_vdd() {
   pmu_last_ok = pmu_read(AXP_REG_IC_TYPE) >= 0;
   int mv = pmu_batt_mv();
   pmu_last_mv = mv;
   pmu_last_st = pmu_read(AXP_REG_STATUS);
   pmu_last_in = pmu_read(0x00);
+  if (pmu_last_in >= 0 && mv > 0) {
+    bool usb = pmu_last_in & 0x20;
+    if (!usb && pmu_rest_mv < 0) pmu_rest_mv = mv;
+    pmu_battery_run(usb);
+  }
   pmu_last_ma = pmu_batt_ma();
   _set(VAR_ADC_VDD, mv > 0 ? supply_mv_to_adc(mv) : 4095);
 }
@@ -188,7 +268,15 @@ void tbeam_power_on() {
     if (out >= 0) pmu_write(AXP_REG_OUTPUTS, (out | AXP_OUT_DCDC1 | AXP_OUT_DCDC3 | AXP_OUT_LDO2) & ~AXP_OUT_LDO3);
     int adc = pmu_read(AXP_REG_ADC_EN);
     if (adc >= 0) pmu_write(AXP_REG_ADC_EN, adc | 0xc0);         // battery voltage and current ADCs
-    // Red LED (CHGLED) back to the charger: lit while charging, off when full. Firmware such as SoftRF
+    pmu_write(0xb8, 0x80);                                     // charge counter on (never cleared: see pmu_coulomb())
+    // IRQ line (GPIO35) for the power button only: short press (0x42 bit 1) and long press (bit 0)
+    pmu_write(0x40, 0); pmu_write(0x41, 0); pmu_write(0x42, 0x03); pmu_write(0x43, 0); pmu_write(0x4a, 0);
+    for (uint8_t r = 0x44; r <= 0x47; r++) pmu_write(r, 0xff);   // clear everything pending
+    pmu_write(0x4d, 0xff);
+    // Power button timing (0x36): on after 512 ms, long press at 2 s, power off when held 6 s
+    int pek = pmu_read(0x36);
+    if (pek >= 0) pmu_write(0x36, (1 << 6) | (2 << 4) | 0x08 | (pek & 0x04) | 1);
+    // Charge LED (CHGLED) back to the charger. Firmware such as SoftRF
     // takes it over (register control, bit 3) and the AXP192 keeps that setting while a cell is fitted.
     int led = pmu_read(0x32);
     if (led >= 0) pmu_write(0x32, led & ~0x08);
@@ -208,10 +296,63 @@ void tbeam_power_on() {
 // Every boot, before anything else: keep the radio's lines at their idle levels
 void tbeam_boot() { tbeam_lora_pins(); }
 
+// Power button (PWR, the AXP192's PEK). Returns 1 = short press, 2 = long press (the AXP192 cuts the power if
+// it's held on to its shutdown time, 6 s by default), 0 = none. Clears the AXP192's status and re-arms the
+// ULP. If the IRQ line is still low afterwards, it isn't pulled up on this board: the ULP stops watching it.
+int pmu_power_key() {
+  int st = pmu_read(0x46);
+  if (st < 0) return 0;
+  int press = (st & 0x01) ? 2 : (st & 0x02) ? 1 : 0;
+  pmu_write(0x46, 0x03);
+  delayMicroseconds(200);
+  bool high = rtc_gpio_get_level(PEK_IRQ_GPIO);
+  if (!high) {
+    for (uint8_t r = 0x44; r <= 0x47; r++) pmu_write(r, 0xff);
+    pmu_write(0x4d, 0xff);
+    delayMicroseconds(200);
+    high = rtc_gpio_get_level(PEK_IRQ_GPIO);
+  }
+  _set(VAR_PEK_EN, high ? 1 : 0);
+  _set(VAR_PEK_LATCH, 0);
+  if (!high) debug("pmu_power_key(): IRQ line (GPIO35) stays low: power button not watched");
+  return press;
+}
+
+// Every boot: watch the power button if the IRQ line reads high (released) with nothing pending
+void tbeam_power_key_arm() {   // after init_gpio() (GPIO35 an RTC input)
+  if (_get(VAR_WAKE_REASON) != WAKE_POWER_KEY) pmu_power_key();
+}
+
 // Just before deep sleep: digital pads keep their held levels through sleep only with this set
 void tbeam_sleep() { gpio_deep_sleep_hold_en(); }
 
 // Power state for status.json (cached values): "power":"usb|battery", "charging", "battery_ma"
+// Battery-run result for status.json: "battery_run":{hours, mah, avg_ma, est_days, running} or null.
+// Battery gauge: "battery_pct" (resting voltage, on battery only) and "battery_days" (from the run's average).
+String tbeam_run_json(int capacity_mah) {
+  bool running = _get(VAR_BRUN);
+  uint32_t mins = brun_minutes();
+  String j;
+  float avg = -1;
+  if (mins < 1) j = running ? "\"battery_run\":{\"running\":true}," : "\"battery_run\":null,";
+  else {
+    float hours = mins / 60.0f;
+    float mah = ((((uint32_t)_get(VAR_BRUN_UAH_H) & 0xffff) << 16) | (_get(VAR_BRUN_UAH_L) & 0xffff)) / 100.0f;
+    avg = mah / hours;
+    char buf[200];
+    snprintf(buf, sizeof(buf), "\"battery_run\":{\"hours\":%.2f,\"mah\":%.2f,\"avg_ma\":%.3f,\"est_days\":%.0f,\"capacity_mah\":%d,\"running\":%s},",
+      hours, mah, avg, avg > 0.001f ? capacity_mah / avg / 24.0f : -1.0f, capacity_mah, running ? "true" : "false");
+    j = buf;
+  }
+  bool usb = pmu_last_in >= 0 && (pmu_last_in & 0x20);
+  int pct = (!usb && pmu_rest_mv > 0) ? liion_pct(pmu_rest_mv) : -1;
+  j += "\"battery_pct\":" + String(pct) + ",";
+  // Days left: usable charge above the park voltage (~5 %) at the measured average current (needs a run of 6 h+)
+  float days = (pct > 5 && avg > 0.001f && mins >= 360) ? capacity_mah * (pct - 5) / 100.0f / avg / 24.0f : -1;
+  j += "\"battery_days\":" + String(days, 0) + ",";
+  return j;
+}
+
 String tbeam_power_json() {
   if (pmu_last_mv < 0 || pmu_last_st < 0 || pmu_last_in < 0) return "\"power\":null,\"charging\":false,\"battery_ma\":null,";
   bool usb = pmu_last_in & 0x20;

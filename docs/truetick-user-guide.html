@@ -1,0 +1,171 @@
+<title>TrueTick User Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap">
+<style>
+/* VOICE everyday: a guide for the person who owns the clock, not the builder
+   IDEA the printed instruction leaflet that comes in a clock's box, same paper and inks as the board's datasheet
+   PICTURE the setup route: four stations from power-on to hands on time, then the light codes drawn as live lamps
+   COLOUR warm paper, near-black ink, one rust accent; the status lamp in red, the charge lamp in blue
+   TYPE IBM Plex Sans Condensed for headings + IBM Plex Sans for text (same family as the board datasheet)
+   LAYOUT laptop: title and short answer above a full-width route; phone: the route turns vertical under the title */
+:root{--bg:#f5f4ef;--panel:#fff;--fg:#1d2321;--mute:#5c6661;--line:#d5d6cf;--accent:#b4582a;--soft:#f3e4da;--code:#eef0ea;--red:#e0342b;--blue:#2f6fe0;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141816;--panel:#1b201e;--fg:#e4e6e0;--mute:#9aa39d;--line:#323935;--accent:#e08a5a;--soft:#3a2a20;--code:#222825;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141816;--panel:#1b201e;--fg:#e4e6e0;--mute:#9aa39d;--line:#323935;--accent:#e08a5a;--soft:#3a2a20;--code:#222825;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);overflow-x:clip;margin:0}
+.wrap{max-width:960px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));padding-block:40px 64px}
+header{border-bottom:2px solid var(--fg);padding-bottom:18px;margin-bottom:8px}
+h1{font:700 clamp(32px,5vw,48px)/1.05 var(--display);margin:0 0 10px;letter-spacing:-.02em}
+h2{font:700 26px/1.15 var(--display);margin:48px 0 12px;letter-spacing:-.01em}
+h3{font:600 17px/1.3 var(--body);margin:20px 0 6px}
+p,li{max-width:68ch}
+.lede{font-size:18px;color:var(--mute);margin:0}
+code{font-family:var(--mono);font-size:.92em;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+a{color:var(--accent)}
+.route{list-style:none;margin:26px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;position:relative}
+.route li{position:relative;padding:62px 14px 0 0;max-width:none}
+.route li::before{content:"";position:absolute;left:0;right:0;top:21px;height:4px;background:var(--accent)}
+.route li:last-child::before{right:auto;width:22px}
+.route .dot{position:absolute;left:0;top:0;width:46px;height:46px;border-radius:50%;background:var(--panel);border:4px solid var(--accent);display:grid;place-items:center;font:700 20px/1 var(--display);color:var(--accent)}
+.route li:last-child .dot{background:var(--accent);color:var(--panel)}
+.route b{display:block;font:700 19px/1.2 var(--display);margin-bottom:4px}
+.route span{display:block;color:var(--mute);font-size:15px}
+.lampbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:16px 0}
+.lamp{display:flex;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.led{flex:none;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--c,var(--red)) 18%,var(--line));position:relative}
+.led::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--c,var(--red));box-shadow:0 0 10px var(--c,var(--red));opacity:0}
+.led.on::after{opacity:1}
+.led.s::after{animation:ls 4s infinite}.led.l::after{animation:ll 1s infinite}.led.f::after{animation:ll .25s infinite}.led.d::after{animation:ld 1s infinite}.led.t::after{animation:lt 3.3s 1}
+.led.b{--c:var(--blue)}
+@keyframes ls{0%,3%{opacity:1}4%,100%{opacity:0}}
+@keyframes ld{0%,12%{opacity:1}13%,24%{opacity:0}25%,37%{opacity:1}38%,100%{opacity:0}}
+@keyframes ll{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes lt{0%,21%{opacity:1}22%,33%{opacity:0}34%,55%{opacity:1}56%,67%{opacity:0}68%,89%{opacity:1}90%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.led::after{animation:none!important;opacity:.7}}
+.lamp p{margin:0;font-size:15px}.lamp b{display:block;font-size:15.5px}
+.tbl{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font:600 13px/1.3 var(--body);color:var(--mute);background:var(--code)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.card h3{margin-top:2px}
+.card ul{padding-left:20px;margin:6px 0}
+.note{border-left:4px solid var(--accent);background:var(--panel);padding:10px 16px;margin:16px 0}
+.note p{margin:4px 0}
+.k{white-space:nowrap}
+footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media (max-width:700px){
+  .route{grid-template-columns:minmax(0,1fr);gap:18px}
+  .route li{padding:4px 0 0 62px;min-height:52px}
+  .route li::before{left:21px;right:auto;top:46px;bottom:-22px;width:4px;height:auto}
+  .route li:last-child::before{display:none}
+}
+@media (max-width:600px){table{font-size:14px}th,td{padding:8px 8px}
+  .stack thead{display:none}.stack tr{display:grid;padding:10px 4px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 8px}
+  .stack td::before{content:attr(data-l);display:block;font:600 12px/1.4 var(--body);color:var(--mute)}}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>TrueTick user guide</h1>
+  <p class="lede">TrueTick sets a battery wall clock from the internet, and on the T-Beam from GPS too. Set it up once and it keeps the right time, changes for summer time and corrects its own hands.</p>
+</header>
+
+<ol class="route" aria-label="Setting up, in four steps">
+  <li><div class="dot">1</div><b>Power on</b><span>The second hand steps five times. The red light stays on: the clock is waiting to be set up.</span></li>
+  <li><div class="dot">2</div><b>Join its WiFi</b><span>On your phone, join the network <code>TrueTick-…</code>. A setup page opens; if it doesn't, go to <code>192.168.4.1</code>.</span></li>
+  <li><div class="dot">3</div><b>Pick your WiFi</b><span>Choose your home network, type its password and your time zone, and save. The clock joins and gets the time.</span></li>
+  <li><div class="dot">4</div><b>Tell it the hands</b><span>Open the clock's page and tap <b>Set the hands</b>. It asks where the hands are, then moves them to the right time.</span></li>
+</ol>
+
+<h2>After setup it looks after itself</h2>
+<div class="two">
+  <div class="card"><h3>Keeping time</h3><ul>
+    <li>Checks the time over WiFi: every 2 hours on a board without a crystal, once a day on a board with one once it has measured the crystal.</li>
+    <li>Summer time changes by itself, from the time zone you chose.</li>
+    <li>If the hands are behind it runs them fast to catch up; if they're ahead it stops them and waits.</li>
+    <li>A T-Beam with GPS can take the time from satellites when the WiFi is down.</li>
+  </ul></div>
+  <div class="card"><h3>Looking after the battery</h3><ul>
+    <li>Asleep almost all the time; it wakes only to tick, check the time and chime.</li>
+    <li>On a weak battery it lengthens the tick so the hands keep moving.</li>
+    <li>On a nearly flat battery it runs the hands to 12:00 and stops there, so it knows where they are when the new battery goes in.</li>
+    <li>It can also update its own firmware once a day, if that's switched on.</li>
+  </ul></div>
+</div>
+
+<h2>The light tells you what it's doing</h2>
+<p>The red light is the clock's own. Most of the time it is off, which means all is well.</p>
+<div class="lampbar">
+  <div class="lamp"><span class="led"></span><p><b>Off</b>All fine.</p></div>
+  <div class="lamp"><span class="led d"></span><p><b>Two blinks a second</b>The clock's page is open (for about a minute after a button press).</p></div>
+  <div class="lamp"><span class="led f"></span><p><b>Fast blinking</b>Joining WiFi, or the button has been held for 3 seconds.</p></div>
+  <div class="lamp"><span class="led on"></span><p><b>Steady</b>Waiting to be set up: join its <code>TrueTick-…</code> network.</p></div>
+  <div class="lamp"><span class="led s"></span><p><b>Short blink every 4 seconds</b>Couldn't get the time; it tries again every 5 minutes, then twice a day.</p></div>
+  <div class="lamp"><span class="led l"></span><p><b>Long blink each second</b>The hands are ahead; they're stopped, waiting for the time to catch up.</p></div>
+  <div class="lamp"><span class="led t"></span><p><b>Three long flashes</b>Hands stopped and saved: safe to take the battery out.</p></div>
+  <div class="lamp"><span class="led b on"></span><p><b>Blue (T-Beam only)</b>Charging from USB. Off when the battery is full or the board runs on battery.</p></div>
+</div>
+
+<h2>One button does almost everything</h2>
+<p>On the minimum board it's the <b>CONFIG</b> button; on the LilyGO T-Beam it's the <b>middle button</b>. The T-Beam's <b>PWR</b> button does the same and can also switch the board off.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Do this</th><th>CONFIG or middle button</th><th>PWR button (T-Beam)</th></tr></thead>
+<tbody>
+<tr><td data-l="Do this">Short press</td><td data-l="CONFIG or middle button">Opens the clock's page for about a minute; the clock keeps running. If the hands were stopped for a battery change, starts them again.</td><td data-l="PWR button (T-Beam)">The same.</td></tr>
+<tr><td data-l="Do this">Hold</td><td data-l="CONFIG or middle button">Hold 3 seconds until the light blinks fast, then let go: the hands stop, their place is saved, three long flashes.</td><td data-l="PWR button (T-Beam)">Hold 2 seconds: the hands stop and their place is saved.</td></tr>
+<tr><td data-l="Do this">Keep holding</td><td data-l="CONFIG or middle button">Nothing more happens.</td><td data-l="PWR button (T-Beam)">At 6 seconds the board switches off. Press PWR again to switch on; the hands carry on from where they stopped.</td></tr>
+<tr><td data-l="Do this">Hold while powering on</td><td data-l="CONFIG or middle button">T-Beam: factory reset (forgets WiFi and settings). Minimum board: ask the person who built it.</td><td data-l="PWR button (T-Beam)">Not used.</td></tr>
+</tbody></table></div>
+<p>Avoid the T-Beam's <b>RST</b> button: it restarts the board without saving where the hands are.</p>
+
+<h2>The clock's page</h2>
+<p>Open <code>http://truetick-xxxx.local/</code> in a browser on the same WiFi (the address is on the page itself and in your router's list). Give the clock a name under <b>Clock details</b>, for example <b>kitchen</b>, and it answers at <code>http://kitchen.local/</code>. Each clock in the house has its own.</p>
+<div class="two">
+  <div class="card"><h3>Everyday</h3><ul>
+    <li><b>Set the hands</b>: four short steps when the hands and the clock disagree.</li>
+    <li><b>Get the time</b>: check the time now.</li>
+    <li><b>Hands a second out?</b> Nudge the second hand one step either way.</li>
+    <li><b>Chimes</b>: Westminster or Whittington, every quarter or on the hour, the hours struck, volume, and quiet hours at night.</li>
+    <li><b>Time zone</b>, and <b>Clock details</b>: battery, WiFi, where the time came from, the next check.</li>
+  </ul></div>
+  <div class="card"><h3>For the installer</h3><ul>
+    <li><b>Movement</b>: tick length and strength, fast-forward speed, whether it may run backwards.</li>
+    <li><b>Battery &amp; warning hands</b>: low-battery boost and parking, how long before the hands show a lost signal.</li>
+    <li><b>Power &amp; GPS</b> (T-Beam): when to use GPS, battery size.</li>
+    <li><b>Time server</b> and <b>Firmware</b>: updates from GitHub or a file.</li>
+  </ul><p style="margin:6px 0 0;font-size:15px;color:var(--mute)">These are folded away; the defaults suit most clocks.</p></div>
+</div>
+
+<h2>Batteries</h2>
+<div class="two">
+  <div class="card"><h3>Minimum board (LiFePO4 cell)</h3>
+    <p>A 14500 cell lasts months; an 18650 longer. To change it, hold CONFIG for 3 seconds and let go. After three long flashes, take the old cell out and put the new one in. The clock carries on from where the hands stopped and catches up. Changed your mind? Press CONFIG once.</p>
+    <p>If you forget, the clock parks the hands at 12:00 when the cell runs low and starts again from there.</p></div>
+  <div class="card"><h3>T-Beam (18650 Li-ion)</h3>
+    <p>Charges from USB while the clock runs; the blue light is on while it charges. <b>Clock details</b> shows the battery as a voltage and roughly how full it is. After the clock has run 6 hours on battery, it also shows about how many days are left; set your cell's capacity under <b>Power &amp; GPS</b>.</p>
+    <p>Switching off with PWR saves the hands first, so you can store it and switch it on later.</p></div>
+</div>
+
+<h2>When something looks wrong</h2>
+<div class="tbl"><table class="stack">
+<thead><tr><th>You see</th><th>It means</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td data-l="You see">Hands stopped at <span class="k">:55</span></td><td data-l="It means">No WiFi for a day (you can change how long).</td><td data-l="What to do">Check the router. The hands catch up by themselves once WiFi is back.</td></tr>
+<tr><td data-l="You see">Hands stopped at <span class="k">:50</span></td><td data-l="It means">WiFi works, but no time server answers.</td><td data-l="What to do">Usually clears by itself. If it lasts, change the time server under For the installer.</td></tr>
+<tr><td data-l="You see">Hands stopped at <span class="k">12:00</span></td><td data-l="It means">The battery is nearly flat.</td><td data-l="What to do">Fit a new cell or charge the T-Beam. It starts again by itself.</td></tr>
+<tr><td data-l="You see">A short red blink every 4 seconds</td><td data-l="It means">The last time check failed.</td><td data-l="What to do">Nothing, unless it carries on for a day.</td></tr>
+<tr><td data-l="You see">Second hand lands just before or after 12</td><td data-l="It means">The hand is a step out.</td><td data-l="What to do"><b>Hands a second out?</b> on the clock's page.</td></tr>
+<tr><td data-l="You see">Hands wrong after the battery was pulled without the button</td><td data-l="It means">The clock didn't know where the hands stopped.</td><td data-l="What to do"><b>Set the hands</b> on the clock's page.</td></tr>
+<tr><td data-l="You see">No GPS time (T-Beam)</td><td data-l="It means">The GPS can't see enough sky. A first fix takes up to 3 minutes.</td><td data-l="What to do">Move the clock nearer a window, or rely on WiFi.</td></tr>
+<tr><td data-l="You see">Can't find the clock's page</td><td data-l="It means">It's asleep; the page is only open while it's awake.</td><td data-l="What to do">Press the button once, then open the page within a minute.</td></tr>
+</tbody></table></div>
+
+<div class="note"><p><b>Building or changing the hardware?</b> The builder's reference has both schematics, the pin maps, every setting and how the clock keeps time: <code>docs/truetick-builder-reference.html</code>.</p></div>
+
+<footer>TrueTick, an ESP32 clock driver based on ESPCLOCK4 · <a href="https://github.com/sanbroz/truetick">github.com/sanbroz/truetick</a></footer>
+</div>

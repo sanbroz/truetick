@@ -20,10 +20,18 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
   - hands park at **12:00:00** on a flat battery
   - five-tick self-test at power-on
   - two quick ticks to confirm a manual sync
-- **LED codes:** short flash = sync failing; long flash = waiting for the time to catch up; fast blink = connecting; steady = setup portal; double flash = settings page open.
+- **LED codes:** short flash every 4 s = time checks failing; long flash = waiting for the time to catch up; fast blink = connecting; steady = setup portal; double flash = settings page open.
 - **Low-battery pulse boost:** longer pulses when the supply drops.
 - **Firmware updates:** upload a `.bin` on the settings page, or install the latest GitHub release. Optionally the clock checks once a day by itself.
 - **Battery friendly:** the ULP co-processor drives the hands while the main CPU sleeps.
+- **Crystal lock (minimum board):** with a 32.768 kHz crystal the ULP counts crystal seconds, the firmware measures and trims the crystal's drift, and the clock then checks the time once a day.
+- **LilyGO T-Beam:** rechargeable 18650 with charge %, measured current and days left; GPS time when WiFi or NTP fails (or GPS only); the PWR button saves the hands. The red LED gives the status codes, the blue LED shows charging.
+
+## Documentation
+
+- [User guide](docs/truetick-user-guide.html): setup, lights, buttons, the settings page, batteries and troubleshooting.
+- [Builder's reference](docs/truetick-builder-reference.html): schematics for the minimum board and the T-Beam, pin maps, builds, every setting, timekeeping internals and test status.
+- [Minimum board](docs/truetick-min-board.html): parts list, layout and battery-life budget for the crystal board.
 
 ## Wiring (ESP32-DevKitC V4, WeMos D1 Mini32 or DevKit V1)
 
@@ -55,6 +63,8 @@ The clock sleeps most of the time with WiFi off. The settings page at `http://tr
 |---|---|---|
 | `espclock4` | Battery build with the GPIO33 voltage divider fitted | `truetick-std.bin` |
 | `espclock4-nodiv` | Battery build for boards without the divider | `truetick-nodiv.bin` |
+| `espclock4-xtal` | Minimum board with the 32.768 kHz crystal | `truetick-xtal.bin` |
+| `espclock4-tbeam` | LilyGO T-Beam T22 v1.1 | `truetick-tbeam.bin` |
 | `espclock4-debug` | Always awake, serial debug, settings page always on | none |
 | `espclock4-sleeptest` | Sleeps like a release build, with debug output | none |
 
@@ -66,10 +76,10 @@ Set your repository in `platformio.ini` (`GITHUB_REPO`) or on the settings page 
 .\release.ps1 4.2.0
 ```
 
-This builds `release\truetick-std.bin` and `release\truetick-nodiv.bin` stamped with version 4.2.0.
+This builds `truetick-std.bin`, `truetick-nodiv.bin`, `truetick-xtal.bin` and `truetick-tbeam.bin` in `release\`, stamped with version 4.2.0. Each clock installs only the file for its own build.
 
 1. Create a GitHub release tagged `v4.2.0`.
-2. Attach both files.
+2. Attach all four files.
 
 Clocks with **Update automatically** on install it within a day, after their next successful sync. Others can use **Firmware → Check for updates**. Before restarting into new firmware, the clock records the hand position.
 

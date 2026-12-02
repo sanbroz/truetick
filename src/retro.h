@@ -76,11 +76,13 @@ static void retro_init_pins() {
 
 static bool retro_set_switch() {
   if (retro_dbg_set >= 0) return retro_dbg_set == 1;
+  if (!cparams.retro) return false;                     // not fitted: the pin may float
   return rtc_gpio_get_level(RETRO_SET_GPIO) == 0;
 }
 
 // OFF position of the slide switch: chimes silent
 bool retro_chimes_off() {
+  if (!cparams.retro) return false;
 #ifdef RETRO_LADDER_CH
   retro_ladder_enable(true);
   return retro_ladder_decode(retro_ladder_mv()) < 0;
@@ -92,6 +94,7 @@ bool retro_chimes_off() {
 }
 
 static int retro_buttons() {
+  if (!cparams.retro) return 0;
 #ifdef RETRO_LADDER_CH
   retro_ladder_enable(true);
   return max(0, retro_ladder_decode(retro_ladder_mv()));
