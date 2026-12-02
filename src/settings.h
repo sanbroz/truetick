@@ -158,7 +158,7 @@ static String status_json() {
 #ifdef BOARD_TBEAM
   j += "\"board\":" + json_str(tbeam_describe().c_str()) + ",";
   j += tbeam_power_json();
-  j += "\"gps\":\"NEO-6M fitted, switched off (GPS time comes in a later firmware)\",";
+  j += "\"gps\":" + json_str(gps_status) + ",";
 #else
   j += "\"power\":null,\"charging\":false,\"battery_ma\":null,\"gps\":\"none fitted\",";
 #endif
@@ -707,6 +707,15 @@ void settings_begin() {
   server.on("/debug/retro", HTTP_POST, [](AsyncWebServerRequest* req) {
     retro_debug(req->hasParam("set", true) ? int_param(req, "set", -1) : -2, req->hasParam("btn", true) ? req->getParam("btn", true)->value() : String());
     send_ok(req, "ok");
+  });
+#endif
+#ifdef HAS_GPS
+  // GPS test: mode=sync sets the clock from GPS; mode=compare only measures GPS against the clock; t=seconds
+  server.on("/debug/gps", HTTP_POST, [](AsyncWebServerRequest* req) {
+    String m = req->hasParam("mode", true) ? req->getParam("mode", true)->value() : String("compare");
+    gps_test_timeout = constrain(int_param(req, "t", GPS_TIMEOUT_S), 10, 1800);   // seconds to wait for a fix
+    gps_test_pending = m == "sync" ? 1 : 2;
+    send_ok(req, "GPS on: watch the GPS line on the status page");
   });
 #endif
   // Bench testing: record one failed sync (backoff, LED code, fault hands) without taking the network down

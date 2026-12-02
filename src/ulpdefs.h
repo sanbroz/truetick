@@ -77,6 +77,7 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #define LORA_DIO0               26
 #define LORA_DIO1               33
 #define LORA_DIO2               32
+#define HAS_GPS                                                   // NEO-6M: time from GPS when WiFi fails (gps.h)
 #define GPS_RX_PIN              34                                // ESP32 receives on 34 (GPS TX)
 #define GPS_TX_PIN              12                                // ESP32 sends on 12 (GPS RX)
 #else

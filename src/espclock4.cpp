@@ -657,6 +657,7 @@ bool ntp_query(const char* host, uint32_t timeout_ms, time_t& utc) {
 }
 
 bool get_nettime_ntp();
+void apply_utc(time_t utc);
 
 // Record where the time came from, for the status page
 void note_time_source(int src, int server = 0) {
@@ -713,21 +714,42 @@ bool get_nettime_ntp() {
     return false;
   }
 
-  // Set system clock and convert to local time using the POSIX rule
+  apply_utc(utc);
+  debug("get_nettime(): server=%s, tz=%s (%s)", used, param_tz, posix_tz);
+  note_time_source(TIME_SRC_NTP, used_i);
+  return true;
+}
+
+// Set the system clock to a UTC time (from NTP or GPS) and make the local time the network time (12-hr)
+void apply_utc(time_t utc) {
+  char posix_tz[64];
+  if (!lookup_posix_tz(param_tz, posix_tz, sizeof(posix_tz))) strlcpy(posix_tz, "UTC0", sizeof(posix_tz));
   struct timeval tv = { utc, 0 };
   settimeofday(&tv, NULL);
   setenv("TZ", posix_tz, 1);
   tzset();
   struct tm now;
   localtime_r(&utc, &now);
-  debug("get_nettime(): server=%s, tz=%s (%s), local=%02d:%02d:%02d",
-    used, param_tz, posix_tz, now.tm_hour, now.tm_min, now.tm_sec);
+  debug("apply_utc(): local=%02d:%02d:%02d", now.tm_hour, now.tm_min, now.tm_sec);
   _set(VAR_DEBUG, 0);
   _set(VAR_NET_HH, now.tm_hour % 12);
   _set(VAR_NET_MM, now.tm_min);
   _set(VAR_NET_SS, now.tm_sec);
-  note_time_source(TIME_SRC_NTP, used_i);
-  return true;
+}
+
+#include "gps.h"
+
+// Get the time: WiFi and NTP first, GPS (where fitted) when that fails
+bool sync_time() {
+  bool ok = init_wifi() && get_nettime();
+#ifdef HAS_GPS
+  if (!ok) {
+    debug("sync_time(): no network time, trying GPS");
+    last_sync_ok = ok = gps_get_time();
+    last_sync_ms = millis();
+  }
+#endif
+  return ok;
 }
 
 // Get network time and match against internal network time to adjust ULP interval so that we get as close as possible to 1sec
@@ -762,7 +784,7 @@ static char xlock_drift[48] = "";   // last crystal-lock drift measurement (stat
 
 void tune_ulp_timer() {
   int nethh = _get(VAR_NET_HH), netmm = _get(VAR_NET_MM), netss = _get(VAR_NET_SS), old_sleep_count = _get(VAR_SLEEP_COUNT);
-  if (!init_wifi() || !get_nettime()) {
+  if (!sync_time()) {
     debug("tune_ulp_timer() failed: ct=%02d:%02d:%02d, nt=%02d:%02d:%02d, tune_level=%d, ulp_sleep=%d, vlow=%d, vhigh=%d, vdd=%d", 
       _get(VAR_CLK_HH), _get(VAR_CLK_MM), _get(VAR_CLK_SS), _get(VAR_NET_HH), _get(VAR_NET_MM), _get(VAR_NET_SS), _get(VAR_TUNE_LEVEL), VAR_ULP_TIMER(), 
       adc_to_voltage(_get(VAR_ADC_VDDL))*2, adc_to_voltage(_get(VAR_ADC_VDDH))*2, adc_to_voltage(_get(VAR_ADC_VDD))*2);
@@ -924,10 +946,9 @@ void wakeup_ulp() {
     }
     case WAKE_UPDATE_NETTIME: {
       int oldhh = _get(VAR_NET_HH), oldmm = _get(VAR_NET_MM), oldss = _get(VAR_NET_SS);
-      bool rc = false;
-      if (init_wifi()) {
-        rc = get_nettime();
-        char prefix[64]; 
+      bool rc = sync_time();
+      {
+        char prefix[64];
         sprintf(prefix, "Update nettime (rc=%d; old_nt=%02d:%02d:%02d)", rc, oldhh, oldmm, oldss);
         debug_vars(prefix);
       }
@@ -939,7 +960,7 @@ void wakeup_ulp() {
     case WAKE_TUNE_ULP_TIMER: {
       last_sync_ok = false;
       tune_ulp_timer();
-      if (WiFi.isConnected() && last_sync_ok) {
+      if (last_sync_ok) {                  // from NTP, or from GPS without WiFi
         _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[_get(VAR_TUNE_LEVEL)]);
         note_sync_result(true);
         maybe_auto_update();
@@ -1108,6 +1129,13 @@ void awake_window(uint32_t duration_ms) {
     }
     bool activity = settings_poll();
     activity |= retro_poll();
+#ifdef HAS_GPS
+    if (gps_test_pending) {                // /debug/gps (runs here: GPS power goes through the main task's I2C)
+      int mode = gps_test_pending;
+      gps_test_pending = 0;
+      gps_get_time(mode == 1, gps_test_timeout);
+    }
+#endif
     if (activity && duration_ms) awake_until_ms = millis() + duration_ms;
     if (duration_ms && led_cpu_mode == 0) led_cpu(3);   // double blink: settings page open (WiFi code may have taken the LED)
     if (millis() - last_report >= 10000) {
