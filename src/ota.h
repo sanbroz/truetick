@@ -61,10 +61,12 @@ bool ota_check(const char* repo) {
   String url = String("https://api.github.com/repos/") + repo + "/releases/latest";
   if (!http.begin(client, url)) { strlcpy(ota_state, "Can't reach GitHub", sizeof(ota_state)); return false; }
   http.setUserAgent("TrueTick-clock");
+  http.useHTTP10(true);   // HTTP/1.1 replies arrive chunked, and the JSON parser reads the raw stream
   http.addHeader("Accept", "application/vnd.github+json");
   http.setTimeout(10000);
   int rc = http.GET();
   if (rc != 200) {
+    debug("ota_check(): GET %s -> %d (%s)", url.c_str(), rc, http.errorToString(rc).c_str());
     if (rc == 404) snprintf(ota_state, sizeof(ota_state), "No releases found in %s", repo);
     else snprintf(ota_state, sizeof(ota_state), "GitHub error %d", rc);
     http.end();
@@ -120,6 +122,7 @@ bool ota_install() {
   http.setTimeout(15000);
   int rc = http.GET();
   int len = http.getSize();
+  debug("ota_install(): GET -> %d, %d bytes, free heap %u", rc, len, (unsigned)ESP.getFreeHeap());
   if (rc != 200 || len <= 0) {
     snprintf(ota_state, sizeof(ota_state), "Download failed (HTTP %d)", rc);
     http.end();
@@ -132,10 +135,45 @@ bool ota_install() {
     http.end();
     return false;
   }
-  size_t written = Update.writeStream(*http.getStreamPtr());
+  // Copy by hand rather than Update.writeStream(): progress on the page, and a stalled download gives up
+  // after 20 s without data instead of hanging the clock
+  // WiFi modem sleep holds the download to about 2 KB/s (10 minutes for a release). Leave the CPU clock
+  // alone: changing it while WiFi is connected drops the connection
+  WiFi.setSleep(false);
+  WiFiClient* stream = http.getStreamPtr();
+  static uint8_t buf[2048];
+  size_t written = 0;
+  uint32_t last_data = millis();
+  int last_pct = -1;
+  const char* fail = nullptr;
+  while (written < (size_t)len) {
+    size_t avail = stream->available();
+    if (avail) {
+      size_t n = stream->readBytes(buf, min(avail, sizeof(buf)));
+      if (n == 0) continue;
+      if (Update.write(buf, n) != n) { fail = Update.errorString(); break; }
+      written += n;
+      last_data = millis();
+      int pct = (int)(written * 100 / len);
+      if (pct != last_pct && pct % 5 == 0) {
+        last_pct = pct;
+        snprintf(ota_state, sizeof(ota_state), "Installing %s: %d%%", ota_latest, pct);
+        debug("ota_install(): %u of %d bytes", (unsigned)written, len);
+      }
+    } else if (!stream->connected()) {
+      fail = "connection closed"; break;
+    } else if (millis() - last_data > 20000) {
+      fail = "download stalled"; break;
+    } else {
+      delay(2);
+    }
+  }
   http.end();
-  if (written != (size_t)len || !Update.end(true)) {
-    snprintf(ota_state, sizeof(ota_state), "Update failed: %s", Update.errorString());
+  WiFi.setSleep(true);
+  if (!fail && !Update.end(true)) fail = Update.errorString();
+  if (fail) {
+    debug("ota_install(): failed at %u of %d bytes: %s", (unsigned)written, len, fail);
+    snprintf(ota_state, sizeof(ota_state), "Update failed at %d%%: %s", (int)(written * 100 / len), fail);
     Update.abort();
     return false;
   }

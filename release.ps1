@@ -2,7 +2,7 @@
 #
 #   .\release.ps1 4.2.0
 #
-# Produces release\truetick-std.bin and release\truetick-nodiv.bin stamped with the version.
+# Produces release\truetick-std.bin, -nodiv.bin, -xtal.bin and -tbeam.bin stamped with the version.
 # Then create a GitHub release with tag v4.2.0 and attach the files (web page or `gh release create`).
 # Clocks with "Update automatically" on install it within a day; others via Firmware > Check for updates.
 param([Parameter(Mandatory = $true)][string]$Version)
@@ -28,4 +28,4 @@ Write-Host "Built v$($env:FW_VERSION ?? $Version.TrimStart('v')):" -ForegroundCo
 Get-ChildItem $out -Filter 'truetick-*.bin' | ForEach-Object { Write-Host ("  {0}  {1:N0} bytes" -f $_.FullName, $_.Length) }
 Write-Host ""
 Write-Host "Next: create GitHub release v$($Version.TrimStart('v')) and attach the files, e.g."
-Write-Host "  gh release create v$($Version.TrimStart('v')) release\truetick-std.bin release\truetick-nodiv.bin release\truetick-xtal.bin --title 'TrueTick $($Version.TrimStart('v'))'"
+Write-Host "  gh release create v$($Version.TrimStart('v')) release\truetick-std.bin release\truetick-nodiv.bin release\truetick-xtal.bin release\truetick-tbeam.bin --title 'TrueTick $($Version.TrimStart('v'))'"

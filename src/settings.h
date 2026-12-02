@@ -834,6 +834,7 @@ static void sync_wiggle() {
 // Call regularly from the main loop. Returns true if a change from the page was applied.
 bool settings_poll() {
   bool active = pending_save || pending_sync || pending_params || pending_hand || pending_chime_test || pending_fw_check || pending_fw_install;
+  if (Update.isRunning()) active = true;   // a firmware upload is coming in: don't let the window close under it
   if (pending_restart) { delay(800); restart_keeping_hands(); }
   if (pending_fw_check) { pending_fw_check = false; ota_check(param_repo); set_msg(ota_state); }
   if (pending_fw_install) { pending_fw_install = false; set_msg("Installing update, the clock will restart"); ota_install(); set_msg(ota_state); }
