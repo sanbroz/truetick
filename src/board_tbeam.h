@@ -102,11 +102,23 @@ void pmu_gps(bool on) {
 // I2C is used from the main task only; the settings page (web server task) shows these cached values.
 static int pmu_last_mv = -1;            // last battery reading (0 = no battery), -1 = not read yet
 static bool pmu_last_ok = false;        // AXP192 answered at the last reading
+static int pmu_last_ma = 0;             // battery current, mA: + charging, - discharging (0.5 mA steps)
+static int pmu_last_st = -1;            // status register 0x01: bit 6 charging, bit 5 battery, bit 7 over-temperature
+
+// Battery current in mA (+ charging, - discharging); the AXP192 measures in 0.5 mA steps
+static int pmu_batt_ma() {
+  int ch = pmu_read(0x7a), cl = pmu_read(0x7b), dh = pmu_read(0x7c), dl = pmu_read(0x7d);
+  if (ch < 0 || cl < 0 || dh < 0 || dl < 0) return 0;
+  int chg = (ch << 5) | (cl & 0x1f), dis = (dh << 5) | (dl & 0x1f);   // 13 bits each
+  return (chg - dis) / 2;
+}
 
 void pmu_update_vdd() {
   pmu_last_ok = pmu_read(AXP_REG_IC_TYPE) >= 0;
   int mv = pmu_batt_mv();
   pmu_last_mv = mv;
+  pmu_last_st = pmu_read(AXP_REG_STATUS);
+  pmu_last_ma = pmu_batt_ma();
   _set(VAR_ADC_VDD, mv > 0 ? supply_mv_to_adc(mv) : 4095);
 }
 
@@ -173,7 +185,16 @@ void tbeam_power_on() {
     int out = pmu_read(AXP_REG_OUTPUTS);
     if (out >= 0) pmu_write(AXP_REG_OUTPUTS, (out | AXP_OUT_DCDC1 | AXP_OUT_DCDC3 | AXP_OUT_LDO2) & ~AXP_OUT_LDO3);
     int adc = pmu_read(AXP_REG_ADC_EN);
-    if (adc >= 0) pmu_write(AXP_REG_ADC_EN, adc | 0x80);
+    if (adc >= 0) pmu_write(AXP_REG_ADC_EN, adc | 0xc0);         // battery voltage and current ADCs
+    // Red LED (CHGLED) back to the charger: lit while charging, off when full. Firmware such as SoftRF
+    // takes it over (register control, bit 3) and the AXP192 keeps that setting while a cell is fitted.
+    int led = pmu_read(0x32);
+    if (led >= 0) pmu_write(0x32, led & ~0x08);
+    debug("tbeam_power_on(): AXP192 IRQ status 44=%02x 45=%02x 46=%02x 47=%02x",
+      pmu_read(0x44) & 0xff, pmu_read(0x45) & 0xff, pmu_read(0x46) & 0xff, pmu_read(0x47) & 0xff);
+    debug("tbeam_power_on(): AXP192 regs 00=%02x 01=%02x 12=%02x 30=%02x 32=%02x 33=%02x 82=%02x 84=%02x",
+      pmu_read(0x00) & 0xff, pmu_read(0x01) & 0xff, pmu_read(0x12) & 0xff, pmu_read(0x30) & 0xff, pmu_read(0x32) & 0xff,
+      pmu_read(0x33) & 0xff, pmu_read(0x82) & 0xff, pmu_read(0x84) & 0xff);
     delay(20);                                                 // radio supply settles; first battery sample
   }
   tbeam_lora_ver = lora_sleep();
@@ -190,12 +211,16 @@ void tbeam_sleep() { gpio_deep_sleep_hold_en(); }
 
 // Uses only cached values: safe to call from the web server task
 String tbeam_describe() {
-  char buf[96];
+  char buf[160];
   int mv = pmu_last_mv;
-  snprintf(buf, sizeof(buf), "T-Beam: AXP192 %s, LoRa %s, GPS off, battery %s",
+  char cur[48] = "";
+  if (mv > 0 && pmu_last_st >= 0)
+    snprintf(cur, sizeof(cur), ", %s %d mA%s", pmu_last_ma > 0 ? "charging" : "drawing", abs(pmu_last_ma),
+      (pmu_last_st & 0x80) ? ", CHIP HOT" : "");
+  snprintf(buf, sizeof(buf), "T-Beam: AXP192 %s, LoRa %s, GPS off, battery %s%s",
     pmu_last_mv < 0 ? "not read yet" : pmu_last_ok ? "ok" : "missing",
     tbeam_lora_ver == 0x12 ? "SX127x asleep" : tbeam_lora_ver < 0 ? "not checked since wake" : "not found",
-    mv > 0 ? (String(mv) + " mV").c_str() : mv == 0 ? "none (USB)" : "?");
+    mv > 0 ? (String(mv) + " mV").c_str() : mv == 0 ? "none (USB)" : "?", cur);
   return String(buf);
 }
 

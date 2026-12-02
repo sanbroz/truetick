@@ -664,7 +664,7 @@ void settings_begin() {
     pending_chime_test = q;
     send_ok(req, "Chiming...");
   });
-#ifdef NO_VDD_CHECK
+#if defined(NO_VDD_CHECK) || defined(DEBUG_ENDPOINTS)
   // Bench testing without the voltage divider: pretend the supply reads this ADC value
   server.on("/debug/vdd", HTTP_POST, [](AsyncWebServerRequest* req) {
     int adc = int_param(req, "adc", -1);

@@ -1089,6 +1089,9 @@ void awake_window(uint32_t duration_ms) {
     if (duration_ms && led_cpu_mode == 0) led_cpu(3);   // double blink: settings page open (WiFi code may have taken the LED)
     if (millis() - last_report >= 10000) {
       last_report = millis();
+#ifdef VDD_PMU
+      pmu_update_vdd();      // staying awake (lab build, settings window): keep the battery reading live
+#endif
       debug_vars("awake_window()");
     }
     delay(10);
