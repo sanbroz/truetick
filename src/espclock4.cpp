@@ -323,6 +323,10 @@ void load_and_run_ulp() {
   _set(VAR_ADC_VBOOST, supply_mv_to_adc(cparams.boost_mv));
   _set(VAR_ADC_VPARK, supply_mv_to_adc(cparams.park_mv));
   _set(VAR_CHIME_EN, cparams.chime_out != 0);
+  // Seconds from the crystal: a fresh lock notes the phase first; a running lock (ULP reload) carries on,
+  // so a second that passes during the reload is still counted
+  if (!slowclk_lock_wanted()) _set(VAR_XLOCK, 0);
+  else if (_get(VAR_XLOCK) == 0) _set(VAR_XLOCK, 1);
   ulp_set_wakeup_period(0, VAR_ULP_TIMER());
   size_t size = sizeof(ulp_code) / sizeof(ulp_insn_t);
   int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, ulp_code, &size);
@@ -718,6 +722,8 @@ void note_sync_result(bool ok, int kind = SYNC_FAIL_TIME) {
   }
 }
 
+static char xlock_drift[48] = "";   // last crystal-lock drift measurement (status.json)
+
 void tune_ulp_timer() {
   int nethh = _get(VAR_NET_HH), netmm = _get(VAR_NET_MM), netss = _get(VAR_NET_SS), old_sleep_count = _get(VAR_SLEEP_COUNT);
   if (!init_wifi() || !get_nettime()) {
@@ -734,6 +740,16 @@ void tune_ulp_timer() {
       WiFi.macAddress().c_str(), nethh, netmm, netss, offset, diff);
     debug_vars(prefix);
     return; // Do not adjust timer if net time is off by > 60secs
+  }
+  if (_get(VAR_XLOCK)) {
+    // Seconds come from the crystal: the ULP timer only paces the runs, nothing to tune. Log the drift.
+    debug("tune_ulp_timer(): crystal lock, %d s off after %d s (%.1f ppm, +/-0.5 s rounding)",
+      (int)diff, _get(VAR_SLEEP_INTERVAL), diff * 1e6 / _get(VAR_SLEEP_INTERVAL));
+    snprintf(xlock_drift, sizeof(xlock_drift), "%d s in %d s", (int)diff, _get(VAR_SLEEP_INTERVAL));
+    int level = _get(VAR_TUNE_LEVEL);
+    if (level < (int)(sizeof(TUNE_INTERVALS)/sizeof(int)) - 1) _set(VAR_TUNE_LEVEL, ++level);
+    _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[level]);
+    return;
   }
   float multipler = (float)(_get(VAR_SLEEP_INTERVAL) + diff) / (_get(VAR_SLEEP_INTERVAL));
   int old_timer = VAR_ULP_TIMER();

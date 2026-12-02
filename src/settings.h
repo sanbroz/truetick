@@ -155,6 +155,11 @@ static String status_json() {
   j += "\"fw_latest\":" + json_str(ota_latest) + ",\"fw_state\":" + json_str(ota_state) + ",";
   j += String("\"fw_available\":") + (ota_asset_url[0] ? "true" : "false") + ",";
   j += "\"timebase\":" + json_str(slowclk_describe().c_str()) + ",";
+  if (_get(VAR_XLOCK) == 2) {
+    // Lock check: RTC counter seconds minus seconds the ULP counted. Constant while no second is lost.
+    j += String("\"xlock_off\":") + (int)(uint16_t)((rtc_time_get() >> XLOCK_BIT) - _get(VAR_XLOCK_SECS)) + ",";
+    j += "\"drift\":" + json_str(xlock_drift) + ",";
+  }
 #ifdef CLOCK_25CM
   j += "\"profile\":\"25 cm movement\",";
 #else

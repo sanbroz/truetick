@@ -13,8 +13,12 @@
  *     code (esp_clk_init) switches the slow clock back to RC on every boot. __wrap_esp_clk_init runs
  *     straight after it and selects the crystal again (the oscillator itself keeps running), so the
  *     ULP timer only runs from RC for the few milliseconds in between.
- * Note: the ULP's in-run delays (tick pulses, ~60 ms of every 125 ms) are timed by the 8 MHz RC, not
- * the slow clock, so the network tuning of the ULP timer is still needed; the crystal makes the rest stable.
+ *     The RC is never selected at all: __wrap_rtc_clk_slow_freq_set (linker: --wrap=rtc_clk_slow_freq_set)
+ *     turns the framework's request for the RC into the crystal, so the RTC counter keeps counting
+ *     crystal cycles through every wake.
+ * Crystal lock: with the crystal selected, the ULP takes each second from the RTC counter (bit 15 flips
+ * every 32768 cycles) instead of counting its own runs, whose length depends on the 8 MHz RC. No ULP timer
+ * tuning is needed then; network syncs only correct the time and log the crystal's drift.
  * GPIO33 is then taken by the crystal: the battery divider moves to GPIO34 (see ulpdefs.h).
  *
  * Included from espclock4.cpp.
@@ -36,11 +40,26 @@ static uint32_t slowclk_cal_to_hz(uint32_t cal) {
 
 static bool slowclk_is_xtal() { return rtc_clk_slow_freq_get() == RTC_SLOW_FREQ_32K_XTAL; }
 
+// Should the ULP take its seconds from the RTC counter? (set when the ULP is loaded)
+static bool slowclk_lock_wanted() {
+#if defined(XLOCK_TEST_BIT)
+  return true;
+#elif defined(RTC_XTAL32K)
+  return slowclk_is_xtal();
+#else
+  return false;
+#endif
+}
+
 // Human readable source + measured frequency, for the log and status.json
 static String slowclk_describe() {
   uint32_t hz = slowclk_cal_to_hz(esp_clk_slowclk_cal_get());
   char buf[48];
-  snprintf(buf, sizeof(buf), "%s %u Hz", slowclk_is_xtal() ? "32 kHz crystal" : "internal RC", hz);
+  int lock = RTC_SLOW_MEM[VAR_XLOCK] & 0xffff;
+  snprintf(buf, sizeof(buf), "%s %u Hz%s", slowclk_is_xtal() ? "32 kHz crystal" : "internal RC", hz,
+    lock == 2 ? ", seconds locked" : lock == 1 ? ", locking" : "");
+  int resel = RTC_SLOW_MEM[VAR_XLOCK_RESEL] & 0xffff;
+  if (resel) snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), ", %d RC wakes", resel);
   return String(buf);
 }
 
@@ -71,13 +90,36 @@ static bool slowclk_start_xtal() {
   return false;
 }
 
+// The framework (configured for the internal RC) selects the RC slow clock in esp_clk_init on every boot.
+// After a deep-sleep wake with the crystal running, select the crystal instead, so the RTC counter never
+// counts RC cycles (each RC spell would add tens of ms to the crystal-locked time). If the crystal has
+// died, the framework's calibration fails and asks again: then the RC is allowed.
+// (linker: --wrap=rtc_clk_slow_freq_set)
+extern "C" void __real_rtc_clk_slow_freq_set(rtc_slow_freq_t slow_freq);
+extern "C" void __wrap_rtc_clk_slow_freq_set(rtc_slow_freq_t slow_freq) {
+  static bool tried = false;
+  if (slow_freq == RTC_SLOW_FREQ_RTC && !tried && rtc_get_reset_reason(0) == DEEPSLEEP_RESET &&
+      rtc_clk_32k_enabled() && rtc_clk_slow_freq_get() == RTC_SLOW_FREQ_32K_XTAL) {
+    tried = true;
+    slow_freq = RTC_SLOW_FREQ_32K_XTAL;
+  }
+  __real_rtc_clk_slow_freq_set(slow_freq);
+}
+
 // Called by the framework's start-up code on every boot (linker: --wrap=esp_clk_init)
 extern "C" void __real_esp_clk_init(void);
 extern "C" void __wrap_esp_clk_init(void) {
-  __real_esp_clk_init();                   // selects the internal RC (framework default)
+  __real_esp_clk_init();                   // normally keeps the crystal (see above)
   if (rtc_get_reset_reason(0) != DEEPSLEEP_RESET) return;   // cold boot: setup() probes the crystal
-  if (rtc_clk_32k_enabled() && slowclk_select_xtal_running()) return;
-  // Crystal stopped: stay on RC, and convert the ULP timer period to RC cycles so the clock keeps time
+  if (slowclk_is_xtal()) return;
+  if (rtc_clk_32k_enabled() && slowclk_select_xtal_running()) {
+    // Crystal had been deselected before this point (not expected): it ran on RC for a moment. Count it.
+    RTC_SLOW_MEM[VAR_XLOCK_RESEL] = (RTC_SLOW_MEM[VAR_XLOCK_RESEL] + 1) & 0xffff;
+    return;
+  }
+  // Crystal stopped: stay on RC, count seconds from ULP runs again, and convert the ULP timer period
+  // to RC cycles so the clock keeps time
+  RTC_SLOW_MEM[VAR_XLOCK] = 0;
   ulp_set_wakeup_period(0, MAKE_INT(RTC_SLOW_MEM[VAR_ULP_TIMERH] & 0xffff, RTC_SLOW_MEM[VAR_ULP_TIMERL] & 0xffff));
 }
 #endif

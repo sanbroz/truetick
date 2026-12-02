@@ -72,6 +72,38 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_PAUSE_CLOCK, 1),
     X_WAKE(),
 #else // !STRESS_TEST
+#if defined(RTC_XTAL32K) || defined(XLOCK_TEST_BIT)
+  /////////////////////////////////////////////////////////////////////////////////
+  // Crystal lock. The run that starts a new second (VAR_ULP_CALL_COUNT == 0: tick, net time + 1 s) is
+  // chosen by the RTC counter, which counts the 32.768 kHz crystal: bit 15 flips every 32768 cycles = 1 s.
+  // The ULP's own run length (pulse timing from the 8 MHz RC) then no longer affects timekeeping.
+  /////////////////////////////////////////////////////////////////////////////////
+  M_LABEL(LBL_XLOCK),
+    X_RTC_BEQI(LBL_XLOCK+LBL_NEXT*9, VAR_XLOCK, 0),               // Off: one second = ULP_CALL_PER_SEC runs
+    I_WR_REG_BIT(RTC_CNTL_TIME_UPDATE_REG, RTC_CNTL_TIME_UPDATE_S, 1),   // Latch the RTC counter
+    I_DELAY(400),                                                 // > 1 slow clock cycle
+  M_LABEL(LBL_XLOCK+LBL_NEXT),
+    I_RD_REG(RTC_CNTL_TIME_UPDATE_REG, RTC_CNTL_TIME_VALID_S, RTC_CNTL_TIME_VALID_S),
+    M_BL(LBL_XLOCK+LBL_NEXT, 1),
+    I_RD_REG(RTC_CNTL_TIME0_REG, XLOCK_BIT, XLOCK_BIT),           // R0 = second parity
+    I_MOVR(R1, R0),
+    X_RTC_BEQI(LBL_XLOCK+LBL_NEXT*3, VAR_XLOCK, 1),               // Just started: note the phase only
+    X_RTC_GETR(VAR_XLOCK_PH, R0),
+    I_SUBR(R0, R0, R1),
+    M_BXZ(LBL_XLOCK+LBL_NEXT*2),
+    X_RTC_SETR(VAR_XLOCK_PH, R1),                                 // New second: this is the once-a-second run
+    X_RTC_SETI(VAR_ULP_CALL_COUNT, 0),
+    X_RTC_INC(VAR_XLOCK_SECS),
+    M_BX(LBL_XLOCK+LBL_NEXT*9),
+  M_LABEL(LBL_XLOCK+LBL_NEXT*2),                                  // Same second: never the once-a-second run
+    X_RTC_BNEI(LBL_XLOCK+LBL_NEXT*9, VAR_ULP_CALL_COUNT, 0),
+    X_RTC_SETI(VAR_ULP_CALL_COUNT, 1),
+    M_BX(LBL_XLOCK+LBL_NEXT*9),
+  M_LABEL(LBL_XLOCK+LBL_NEXT*3),
+    X_RTC_SETR(VAR_XLOCK_PH, R1),
+    X_RTC_SETI(VAR_XLOCK, 2),
+  M_LABEL(LBL_XLOCK+LBL_NEXT*9),
+#endif
   /////////////////////////////////////////////////////////////////////////////////
   // Status LED: on for the first N ULP calls of each second (1 call = 125ms)
   //   N = 4 (long flash) while hands are stopped waiting for time, else VAR_LED_FAIL (1 = short flash, 0 = off)

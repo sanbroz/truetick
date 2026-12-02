@@ -78,6 +78,13 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #ifndef CHIME_AMP_EN
 #define CHIME_AMP_EN            15                                //   Must be an RTC GPIO so it stays low in deep sleep
 #endif
+// Crystal lock: the RTC counter runs from the 32.768 kHz crystal, so its bit 15 flips exactly once a second.
+// XLOCK_TEST_BIT (bench only) forces the lock on the internal RC with another bit, to exercise the ULP code.
+#ifdef XLOCK_TEST_BIT
+#define XLOCK_BIT               XLOCK_TEST_BIT
+#else
+#define XLOCK_BIT               15
+#endif
 #define CFG_LONG_RUNS           21                                // Config button held this many ULP runs (~3 s at 7 counted runs/s) = battery change
 #define MAX_PULSE_MS            60                                // Each pulse should take exactly this long to execute (msecs)
 #define NORM_TICK_FILLER_MS     (MAX_PULSE_MS-NORM_TICK_MS)       // Length to filler in msecs for rest of forward tick cycle
@@ -89,7 +96,7 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 enum {
   LBL_STRESS_TEST, LBL_CHECK_VDD, LBL_CHECK_RESETBTN, LBL_CHECK_PAUSE_CLOCK, LBL_DO_TICK_ACTION, LBL_COMPUTE_TICK_ACTION, LBL_CHECK_TUNE_ULP_TIMER, 
   LBL_FN_NORM_TICK, LBL_FN_FWD_TICK, LBL_FN_REV_TICKA, LBL_FN_REV_TICKB, LBL_FN_INC_CLOCK, LBL_FN_DEC_CLOCK, LBL_FN_CALC_TIME_DIFF, LBL_FN_IS_DIFF_LESS_THAN,
-  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT, LBL_CFGBTN, LBL_SETSW,
+  LBL_COMMON_RESTART_CLOCK, LBL_COMMON_HALT, LBL_COMMON_WAKE, LBL_MAILBOX, LBL_JOG, LBL_LED, LBL_PARK, LBL_CHECK_PARKED, LBL_CHIME, LBL_FAULT, LBL_CFGBTN, LBL_SETSW, LBL_XLOCK,
   LBL_NEXT = 100, LBL_MARKER = 2000, LBL_MARKER_NEXT = 1000,
 };
 
@@ -139,6 +146,10 @@ enum {
   VAR_RETRO_H,            // entered hour (0-23)
   VAR_RETRO_M,            // entered minute (0-59)
   VAR_BATT_CHANGE,        // 1 = hands paused and saved for a battery change (cleared on resume)
+  VAR_XLOCK,              // Seconds from the RTC counter (32 kHz crystal): 0 = off (count ULP runs), 1 = start, 2 = locked
+  VAR_XLOCK_PH,           // Last seen value of RTC counter bit XLOCK_BIT (flips once a second)
+  VAR_XLOCK_SECS,         // Seconds counted by the lock (16-bit, wraps): for checking it against the RTC counter
+  VAR_XLOCK_RESEL,        // Deep-sleep wakes where the crystal had to be selected again (each adds an RC spell)
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
 };

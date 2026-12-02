@@ -921,7 +921,7 @@ a{color:var(--accent)}
 <tr><td>32.768 kHz crystal</td><td class="num">±20 ppm, plus temperature</td><td class="num">about 1–2 s</td><td>crystal + 2 caps</td></tr>
 <tr><td>32.768 kHz TCXO (e.g. SiT1552)</td><td class="num">±5 ppm over temperature</td><td class="num">under 0.5 s</td><td>oscillator into GPIO32; small firmware change</td></tr>
 </tbody></table></div>
-<p>Once the clock syncs at least daily, a crystal is already good to about a second, which is the hand's own resolution. Today the bigger error is the ULP's in-run timing on the 8 MHz RC; locking the ULP's second to the crystal-driven counter matters more than a better oscillator.</p>
+<p>Once the clock syncs at least daily, a crystal is already good to about a second, which is the hand's own resolution. With the crystal running, the ULP takes each second from the crystal-driven RTC counter, so its own run timing on the 8 MHz RC no longer matters: the crystal alone sets the accuracy between syncs.</p>
 
 <h2>GPS later</h2>
 <p>For walls where WiFi is unreliable, the board reserves a GPS module the way the Silicon Chip and Geoff Graham clocks use one: switched on for under a minute per sync, then off. A low-power module such as an ATGM336H or u-blox NEO-M8 runs from the 3V3 rail through Q3. Its 1PPS output marks the exact start of each second, so the hands can be set to well under a second. Wire J3 now; the firmware support (UART read, PPS alignment, choosing WiFi or GPS) is a later step.</p>
@@ -986,14 +986,14 @@ a{color:var(--accent)}
 <ul>
 <li>Build <code>espclock4-xtal</code> starts the crystal at power-on and checks it runs within 1% of 32,768 Hz.</li>
 <li>If no crystal answers, the clock carries on with the internal RC and the settings page footer says so.</li>
-<li>The framework resets the slow clock to RC on every wake; TrueTick switches back to the crystal straight after.</li>
+<li>The framework asks for the RC slow clock on every wake; TrueTick keeps the crystal selected instead, so the RTC counter only ever counts crystal cycles.</li>
+<li>The ULP takes each second from that counter (bit 15 flips every 32,768 cycles), not from counting its own runs. Network syncs then only correct the time and log the crystal's drift; there is no timer to tune.</li>
 <li>Timer tuning saved on one clock source is discarded when the source changes.</li>
 </ul></div>
 <div class="card"><h3>Still to do</h3>
 <ul>
 <li>Test on a board with the crystal fitted (only the no-crystal fallback has run so far).</li>
-<li>About half of each ULP run (the 31 ms pulse and its padding) is timed by the 8 MHz RC, so network tuning stays on. Locking the ULP second to the crystal-driven RTC counter would remove that.</li>
-<li>Then sync once a day instead of every 2 hours.</li>
+<li>Sync once a day instead of every 2 hours, and trim the crystal's measured drift.</li>
 </ul></div>
 </div>
 
