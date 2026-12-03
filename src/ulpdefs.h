@@ -465,6 +465,16 @@ enum {
     I_WR_REG_BIT(RTC_GPIO_OUT_REG, RTC_GPIO_IN_NEXT_S+pin, level)
 
 /**
+ * Set the status LED and latch it with the pad hold. With the ULP as wake source the RTC peripherals are
+ * powered only while the ULP runs, so an unheld output floats between runs: the LED glowed dimly and
+ * flickered 8 times a second. Write the level, drop the hold, hold again.
+ */
+#define X_LED_SET(level) \
+    X_GPIO_SET(U_LED, level), \
+    I_WR_REG_BIT(RTC_CNTL_HOLD_FORCE_REG, U_LED_HOLD, 0), \
+    I_WR_REG_BIT(RTC_CNTL_HOLD_FORCE_REG, U_LED_HOLD, 1)
+
+/**
  * Wait for MCU to become ready for wakeup
  */
 #define __X_WAKE_WAIT(marker) \

@@ -80,7 +80,7 @@ struct ClockParams {
   int gps_mode = 1;                    // 0 = off, 1 = when WiFi or the time server fails, 2 = GPS only (no WiFi syncs)
   int batt_mah = 2600;                 // battery capacity for the days-left estimate (mAh)
   // SET switch and digit buttons. Off on the T-Beam until they're wired (board_defaults()): its ladder pin
-  // (39) has no pull-up, and floating it reads as OFF. SET (32) has the internal pull-up.
+  // (39) has no pull-up, and floating it reads as OFF. SET (36) needs its 100k pull-up.
   bool retro = true;
 };
 static char param_repo[64] = GITHUB_REPO_DEFAULT;   // GitHub "owner/repo" with the releases
@@ -210,6 +210,7 @@ void init_vars() {
 }
 
 void init_gpio_pin(gpio_num_t pin, rtc_gpio_mode_t state, int level) {
+  rtc_gpio_hold_dis(pin);                  // the LED and amp pins are held through deep sleep
   rtc_gpio_init(pin);
   rtc_gpio_set_direction(pin, state);
   rtc_gpio_set_drive_capability(pin, GPIO_DRIVE_CAP_3);
@@ -217,7 +218,8 @@ void init_gpio_pin(gpio_num_t pin, rtc_gpio_mode_t state, int level) {
 }
 
 // Status LED, driven as an RTC GPIO so the ULP can flash status codes during deep sleep
-void led_set(bool on) { rtc_gpio_set_level(bd.led, on ? LED_ON_LVL : LED_OFF_LVL); }
+// The ULP latches it with the pad hold (see X_LED_SET), so drop the hold before writing.
+void led_set(bool on) { rtc_gpio_hold_dis(bd.led); rtc_gpio_set_level(bd.led, on ? LED_ON_LVL : LED_OFF_LVL); }
 
 // Button input with a pull-up. GPIO34-39 are input-only with no internal pulls: those need an external one.
 static void rtc_input_pullup(gpio_num_t pin) {
@@ -1432,7 +1434,8 @@ void setup() {
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
   while (awake_jumper()) awake_window(SETTINGS_WINDOW_MS);   // bench: jumper fitted, never sleep (pull it out to sleep again)
 #endif
-  chime_amp(false);                        // never sleep with the amp on (e.g. left in SET)
+  chime_amp(false);                        // never sleep with the amp on (e.g. left in SET); held low
+  if (!_get(VAR_LED_CPU)) { led_set(false); rtc_gpio_hold_en(bd.led); }   // the ULP re-latches it as it flashes
   power_log_write();
   if (bd.pmu) tbeam_sleep();
   esp_sleep_enable_ulp_wakeup();

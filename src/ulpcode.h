@@ -130,10 +130,10 @@ const ulp_insn_t ULP_CODE_NAME[] = {
     I_SUBR(R0, R0, R1),                                           // call_count < N => LED on
     M_BXF(LBL_LED+LBL_NEXT*3),
   M_LABEL(LBL_LED+LBL_NEXT*4),
-    X_GPIO_SET(U_LED, U_LED_OFF),
+    X_LED_SET(U_LED_OFF),
     M_BX(LBL_LED+LBL_NEXT*9),
   M_LABEL(LBL_LED+LBL_NEXT*3),
-    X_GPIO_SET(U_LED, U_LED_ON),
+    X_LED_SET(U_LED_ON),
   M_LABEL(LBL_LED+LBL_NEXT*9),
 #if U_HAS_DIVIDER // otherwise the CPU reads the battery from a power chip
   /////////////////////////////////////////////////////////////////////////////////
@@ -239,10 +239,10 @@ const ulp_insn_t ULP_CODE_NAME[] = {
     X_RTC_BGEI(LBL_CFGBTN+LBL_NEXT*2, VAR_CFG_ARMED, 200),        // Held: count runs (saturating)
     X_RTC_INC(VAR_CFG_ARMED),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*2),
-    X_GPIO_SET(U_LED, U_LED_ON),
+    X_LED_SET(U_LED_ON),
     X_RTC_BLI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, CFG_LONG_RUNS),
     X_MASK_BNE(LBL_CFGBTN+LBL_NEXT*9, 2),                         // Long press: blink
-    X_GPIO_SET(U_LED, U_LED_OFF),
+    X_LED_SET(U_LED_OFF),
     M_BX(LBL_CFGBTN+LBL_NEXT*9),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*3),                                 // Released
     X_RTC_BEQI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, 0),

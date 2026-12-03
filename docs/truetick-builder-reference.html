@@ -85,7 +85,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <thead><tr><th></th><th>ESP32 dev board</th><th>Minimum board</th><th>LilyGO T-Beam T22 v1.1</th></tr></thead>
 <tbody>
 <tr><td data-l="">Best for</td><td data-l="ESP32 board">Bench clock, first build, trying things out; parts from any shop</td><td data-l="Minimum board">A wall clock that runs a year or more on one cell</td><td data-l="T-Beam">Ready-made hardware; USB charging; places with poor WiFi</td></tr>
-<tr><td data-l="">Timekeeping between syncs</td><td data-l="ESP32 board">Internal RC oscillator, tuned against NTP</td><td data-l="Minimum board">32.768 kHz crystal: the ULP counts crystal seconds, and the firmware trims the crystal's own error (about 1 ppm)</td><td data-l="T-Beam">Internal RC oscillator, tuned against NTP (no crystal: GPIO32/33 carry the SET switch and stay-awake jumper)</td></tr>
+<tr><td data-l="">Timekeeping between syncs</td><td data-l="ESP32 board">Internal RC oscillator, tuned against NTP</td><td data-l="Minimum board">32.768 kHz crystal: the ULP counts crystal seconds, and the firmware trims the crystal's own error (about 1 ppm)</td><td data-l="T-Beam">Internal RC oscillator, tuned against NTP (no crystal: GPIO32/33 carry the LoRa radio's DIO2/DIO1)</td></tr>
 <tr><td data-l="">Time checks</td><td data-l="ESP32 board">Every 5 min at first, rising to 2 h</td><td data-l="Minimum board">Every 5 min at first, rising to 2 h; once a day after the crystal is measured</td><td data-l="T-Beam">Every 5 min at first, rising to 2 h</td></tr>
 <tr><td data-l="">Time sources</td><td data-l="ESP32 board">NTP over WiFi; SET switch and digit buttons by hand</td><td data-l="Minimum board">NTP over WiFi; SET switch and digit buttons by hand</td><td data-l="T-Beam">NTP; GPS (fallback, or GPS only); SET switch and buttons</td></tr>
 <tr><td data-l="">Battery</td><td data-l="ESP32 board">USB, or a cell; optional 1:2 divider on GPIO33, found automatically</td><td data-l="Minimum board">LiFePO4 14500 or 18650 straight on 3V3 (or Li-ion with an LDO); divider on GPIO34</td><td data-l="T-Beam">18650 Li-ion, charged from USB by the AXP192; read over I2C</td></tr>
@@ -1325,7 +1325,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 
 <h2 id="tbeam">T-Beam: what to add</h2>
 <p>The T-Beam's own parts keep their pins: the radio stays usable and the GPS, power chip, middle button and LEDs work as they are. Everything below goes on the header pins that are left.</p>
-<figure><div class="scroll"><svg class="sch" viewBox="0 0 1240 1020" role="img" aria-label="T-Beam added wiring: the clock coil through J1 on IO25 and IO13 with optional series resistor R6; a three-position slide switch whose SET contact pulls IO32 low (internal pull-up, no resistor) and whose OFF contact grounds the IO39 ladder; four digit buttons H10, H1, M10 and M1 pulling IO39 down through 220k, 47k, 680k and 1.5M against a 470k pull-up R8 with 10 nF C10; an optional MAX98357A amplifier on IO14, IO0 and IO2 with its shutdown pin on IO15, powered from 3V3; and a stay-awake jumper JP1 from IO33 to GND (internal pull-up).">
+<figure><div class="scroll"><svg class="sch" viewBox="0 0 1240 1020" role="img" aria-label="T-Beam added wiring: the clock coil through J1 on IO25 and IO13 with optional series resistor R6; a three-position slide switch whose SET contact pulls IO36 low (100 kilohm pull-up R7 to 3V3, 100 nF C9 to GND) and whose OFF contact grounds the IO39 ladder; four digit buttons H10, H1, M10 and M1 pulling IO39 down through 220k, 47k, 680k and 1.5M against a 470k pull-up R8 with 10 nF C10; and an optional MAX98357A amplifier on IO14, IO0 and IO2 with its shutdown pin on IO15, powered from 3V3. IO32 and IO33 carry LoRa DIO2 and DIO1 and stay unconnected.">
 <rect x="60" y="80" width="210" height="470" class="u"/>
 <text x="165.0" y="66" text-anchor="middle" class="h">U1  LilyGO T-Beam T22 v1.1</text>
 <line x1="270" y1="115" x2="310" y2="115"/>
@@ -1337,7 +1337,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <polygon class="nl" points="310,155 316,147 368,147 368,163 316,163"/>
 <text x="320" y="159" text-anchor="start" class="n">COIL_B</text>
 <line x1="270" y1="195" x2="310" y2="195"/>
-<text x="262" y="199" text-anchor="end" class="p">IO32</text>
+<text x="262" y="199" text-anchor="end" class="p">IO36 (VP)</text>
 <polygon class="nl" points="310,195 316,187 368,187 368,203 316,203"/>
 <text x="320" y="199" text-anchor="start" class="n">SW_SET</text>
 <line x1="270" y1="235" x2="310" y2="235"/>
@@ -1368,34 +1368,13 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <text x="262" y="479" text-anchor="end" class="p">GND</text>
 <polygon class="nl" points="310,475 316,467 347,467 347,483 316,483"/>
 <text x="320" y="479" text-anchor="start" class="n">GND</text>
-<line x1="270" y1="515" x2="310" y2="515"/>
-<text x="262" y="519" text-anchor="end" class="p">IO33</text>
-<polygon class="nl" points="310,515 316,507 361,507 361,523 316,523"/>
-<text x="320" y="519" text-anchor="start" class="n">AWAKE</text>
 <text x="60" y="576" text-anchor="start" class="m">Already used on the board:</text>
 <text x="60" y="594" text-anchor="start" class="m">GPS 34, 12 · power chip 21, 22, 35</text>
-<text x="60" y="611" text-anchor="start" class="m">LoRa 5, 18, 19, 23, 26, 27</text>
+<text x="60" y="611" text-anchor="start" class="m">LoRa 5, 18, 19, 23, 26, 27, 32, 33</text>
 <text x="60" y="628" text-anchor="start" class="m">red LED 4 · middle button 38</text>
-<text x="60" y="690" text-anchor="start" class="h">Stay-awake jumper (bench)</text>
-<polygon class="nl" points="120,740 114,732 69,732 69,748 114,748"/>
-<text x="109" y="744" text-anchor="end" class="n">AWAKE</text>
-<line x1="120" y1="740" x2="160" y2="740"/>
-<line x1="160" y1="740" x2="160" y2="752.5"/>
-<rect x="152" y="746" width="16" height="38" rx="3"/>
-<circle cx="160" cy="755" r="2.5"/>
-<circle cx="160" cy="775" r="2.5"/>
-<line x1="160" y1="777.5" x2="160" y2="792"/>
-<line x1="160" y1="792" x2="160" y2="800"/>
-<line x1="150" y1="800" x2="170" y2="800"/>
-<line x1="154" y1="804" x2="166" y2="804"/>
-<line x1="158" y1="808" x2="162" y2="808"/>
-<text x="178" y="764" text-anchor="start" class="r">JP1</text>
-<text x="178" y="778" text-anchor="start" class="v">2-pin header</text>
-<text x="60" y="840" text-anchor="start" class="v">Fitted: never sleeps, page</text>
-<text x="60" y="858" text-anchor="start" class="v">always on. Internal pull-up.</text>
-<text x="60" y="882" text-anchor="start" class="v">LoRa DIO1/DIO2 go to the</text>
-<text x="60" y="900" text-anchor="start" class="v">LoRa_IO1/IO2 pads, not to</text>
-<text x="60" y="918" text-anchor="start" class="v">32/33: don't bridge them.</text>
+<text x="60" y="664" text-anchor="start" class="v">32 and 33 carry LoRa DIO2 and DIO1:</text>
+<text x="60" y="682" text-anchor="start" class="v">leave them unconnected. No</text>
+<text x="60" y="700" text-anchor="start" class="v">stay-awake jumper on this board.</text>
 <text x="470" y="60" text-anchor="start" class="h">Clock coil</text>
 <polygon class="nl" points="560,110 554,102 502,102 502,118 554,118"/>
 <text x="550" y="114" text-anchor="end" class="n">COIL_A</text>
@@ -1421,7 +1400,24 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <polygon class="nl" points="540,330 534,322 482,322 482,338 534,338"/>
 <text x="530" y="334" text-anchor="end" class="n">SW_SET</text>
 <line x1="540" y1="330" x2="660" y2="330"/>
-<text x="545" y="320" text-anchor="start" class="v">internal pull-up</text>
+<circle cx="580" cy="330" r="3" class="f"/>
+<line x1="570" y1="262" x2="590" y2="262"/>
+<text x="580" y="256" text-anchor="middle" class="n">+3V3</text>
+<line x1="580" y1="262" x2="580" y2="280"/>
+<rect x="574" y="280" width="12" height="40"/>
+<line x1="580" y1="320" x2="580" y2="330"/>
+<text x="566" y="297" text-anchor="end" class="r">R7</text>
+<text x="566" y="312" text-anchor="end" class="v">100 kΩ</text>
+<line x1="580" y1="330" x2="580" y2="361"/>
+<line x1="568" y1="361" x2="592" y2="361"/>
+<line x1="568" y1="369" x2="592" y2="369"/>
+<line x1="580" y1="369" x2="580" y2="400"/>
+<line x1="580" y1="400" x2="580" y2="408"/>
+<line x1="570" y1="408" x2="590" y2="408"/>
+<line x1="574" y1="412" x2="586" y2="412"/>
+<line x1="578" y1="416" x2="582" y2="416"/>
+<text x="562" y="362" text-anchor="end" class="r">C9</text>
+<text x="562" y="377" text-anchor="end" class="v">100 nF</text>
 <circle cx="660" cy="330" r="2.5"/>
 <circle cx="660" cy="360" r="2.5"/>
 <circle cx="660" cy="390" r="2.5"/>
@@ -1598,19 +1594,18 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <line x1="838" y1="931" x2="842" y2="931"/>
 <text x="470" y="990" text-anchor="start" class="v">AMP_EN high = playing; held low in deep sleep (under 1 µA). Speaker floats: never tie OUT− to GND.</text>
 </svg></div>
-<figcaption>Added wiring on a LilyGO T-Beam T22 v1.1. Only J1, R6 and the coil are needed for a clock; the SET switch, digit buttons, amplifier and stay-awake jumper are optional. The SET switch is on GPIO32 with the chip's own pull-up, so it needs no resistor. Firmware before 4.3 used GPIO36 with a 100k pull-up: move the wire to 32.</figcaption></figure>
+<figcaption>Added wiring on a LilyGO T-Beam T22 v1.1. Only J1, R6 and the coil are needed for a clock; the SET switch, digit buttons and amplifier are optional. The SET switch is on GPIO36, which has no internal pull-up: fit R7 before flashing, or a floating pin reads as SET and stops the hands. This is the same wiring as before 4.3. There's no stay-awake jumper on the T-Beam.</figcaption></figure>
 <div class="two">
   <div class="card"><h3>Notes</h3><ul>
-    <li>GPIO39 dips low for a moment whenever an ADC powers up: C10 holds the ladder.</li>
-    <li>Stay-awake jumper: GPIO33 to GND keeps the clock awake with the settings page always on, for bench work; it works in the release build and the page says it's fitted. Pull it out and the clock sleeps again.</li>
-    <li>On the T22 v1.1, LoRa DIO1/DIO2 go to the LoRa_IO1/IO2 pads, not to GPIO33/32, so 32 and 33 are free for the SET switch and the jumper. Don't bridge LoRa_IO1 to 33.</li>
+    <li>GPIO36 and 39 dip low for a moment whenever an ADC powers up: C9 holds the SET line and C10 the ladder.</li>
+    <li>On the T22 v1.1 the radio's DIO1 is wired to GPIO33 and DIO2 to GPIO32 (measured: 33 reads low with its pull-up on and nothing connected). Leave 32 and 33 unconnected. That leaves no pin for a stay-awake jumper, so the T-Beam has none.</li>
     <li>Ladder voltages are about 0, 0.30, 1.05, 1.95 and 2.51 V; H10 with M10 together (step the second hand) reads 0.86 V. With the switch at OFF, 7 µA flows through R8.</li>
     <li>The ladder floats until it's wired, and a floating ladder reads as OFF, so <b>Hand-set controls fitted</b> is off by default on the T-Beam: turn it on under <b>For the installer</b> once the switch and buttons are in.</li>
     <li>GPIO0 carries the I2S LRC: driven only while chiming and floating high at boot, as a strapping pin must.</li>
-    <li>Upgrading from firmware before 4.3: the SET switch moved from GPIO36 (with R7 100k and C9) to GPIO32. Move the wire; R7 and C9 can come off.</li>
+    <li>Upgrading from firmware before 4.3: no rewiring. The SET switch stays on GPIO36 with R7 and C9.</li>
   </ul></div>
   <div class="card"><h3>Left to the board</h3><ul>
-    <li>LoRa SX1276: kept powered (LDO2) and asleep, about 1 µA. CS (18) held high, SCK (5) and MOSI (27) low through deep sleep; RST is 23, DIO0 26. LoRa code calls <code>lora_release()</code> first.</li>
+    <li>LoRa SX1276: kept powered (LDO2) and asleep, about 1 µA. CS (18) held high, SCK (5) and MOSI (27) low through deep sleep; RST is 23, DIO0 26, DIO1 33, DIO2 32. LoRa code calls <code>lora_release()</code> first.</li>
     <li>NEO-6M GPS: RX 34, TX 12, powered (LDO3) only while it's needed.</li>
     <li>AXP192: I2C on 21/22, IRQ on 35 (the PWR button). Blue LED = charging.</li>
     <li>Serial: TX 1 / RX 3 through the on-board CP2104 USB chip.</li>
@@ -1622,19 +1617,19 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <div class="tbl"><table class="stack">
 <thead><tr><th>Left header</th><th>TrueTick use</th><th>Right header</th><th>TrueTick use</th></tr></thead>
 <tbody>
-<tr><td class="num" data-l="Left">VP (36)</td><td data-l="Use">free (was the SET switch before 4.3)</td><td class="num" data-l="Right">TX (1)</td><td data-l="Use">serial / USB</td></tr>
+<tr><td class="num" data-l="Left"><b>VP (36)</b></td><td data-l="Use">SET switch (R7 100k to 3V3, C9 100 nF to GND)</td><td class="num" data-l="Right">TX (1)</td><td data-l="Use">serial / USB</td></tr>
 <tr><td class="num" data-l="Left"><b>VN (39)</b></td><td data-l="Use">OFF + digit-button ladder</td><td class="num" data-l="Right">RX (3)</td><td data-l="Use">serial / USB</td></tr>
 <tr><td class="num" data-l="Left">RST</td><td data-l="Use">reset (restarts without saving the hands)</td><td class="num" data-l="Right">23</td><td data-l="Use">LoRa RST: leave</td></tr>
 <tr><td class="num" data-l="Left"><b>15</b></td><td data-l="Use">amp enable (SD_MODE)</td><td class="num" data-l="Right">4</td><td data-l="Use">red status LED (on board)</td></tr>
 <tr><td class="num" data-l="Left">35</td><td data-l="Use">AXP192 IRQ (PWR button): leave</td><td class="num" data-l="Right"><b>0</b></td><td data-l="Use">I2S LRC</td></tr>
-<tr><td class="num" data-l="Left"><b>32</b></td><td data-l="Use">SET switch (internal pull-up)</td><td class="num" data-l="Right"><b>GND</b></td><td data-l="Use">ground</td></tr>
-<tr><td class="num" data-l="Left"><b>33</b></td><td data-l="Use">stay-awake jumper</td><td class="num" data-l="Right">DCDC1</td><td data-l="Use">AXP192 DCDC1 output</td></tr>
+<tr><td class="num" data-l="Left">32</td><td data-l="Use">LoRa DIO2 (on the board): leave unconnected</td><td class="num" data-l="Right"><b>GND</b></td><td data-l="Use">ground</td></tr>
+<tr><td class="num" data-l="Left">33</td><td data-l="Use">LoRa DIO1 (on the board): leave unconnected</td><td class="num" data-l="Right">DCDC1</td><td data-l="Use">AXP192 DCDC1 output</td></tr>
 <tr><td class="num" data-l="Left"><b>25</b></td><td data-l="Use">coil A</td><td class="num" data-l="Right">GND</td><td data-l="Use">ground</td></tr>
 <tr><td class="num" data-l="Left"><b>14</b></td><td data-l="Use">I2S BCLK</td><td class="num" data-l="Right">21</td><td data-l="Use">I2C SDA (AXP192): leave</td></tr>
 <tr><td class="num" data-l="Left"><b>13</b></td><td data-l="Use">coil B</td><td class="num" data-l="Right">22</td><td data-l="Use">I2C SCL (AXP192): leave</td></tr>
-<tr><td class="num" data-l="Left"><b>2</b></td><td data-l="Use">I2S DIN</td><td class="num" data-l="Right"><b>3V3</b></td><td data-l="Use">amp, ladder pull-up</td></tr>
-<tr><td class="num" data-l="Left">GND</td><td data-l="Use">ground</td><td class="num" data-l="Right">LoRa_IO1</td><td data-l="Use">LoRa DIO1 pad: don't bridge to 33</td></tr>
-<tr><td class="num" data-l="Left">5V</td><td data-l="Use">USB 5 V</td><td class="num" data-l="Right">LoRa_IO2</td><td data-l="Use">LoRa DIO2 pad</td></tr>
+<tr><td class="num" data-l="Left"><b>2</b></td><td data-l="Use">I2S DIN</td><td class="num" data-l="Right"><b>3V3</b></td><td data-l="Use">amp, SET and ladder pull-ups</td></tr>
+<tr><td class="num" data-l="Left">GND</td><td data-l="Use">ground</td><td class="num" data-l="Right">LoRa_IO1</td><td data-l="Use">LoRa DIO1 pad (also on 33): leave</td></tr>
+<tr><td class="num" data-l="Left">5V</td><td data-l="Use">USB 5 V</td><td class="num" data-l="Right">LoRa_IO2</td><td data-l="Use">LoRa DIO2 pad (also on 32): leave</td></tr>
 </tbody></table></div>
 <p>Buttons on the board: PWR (AXP192: short = config press, 2 s = save the hands, 6 s = power off), the middle button on GPIO38 (config button; held at power-on = factory reset), and RST (restarts without saving the hands: avoid).</p>
 
@@ -1650,16 +1645,16 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <tr><td data-l="Function">Power button</td><td class="num" data-l="ESP32 board">none</td><td class="num" data-l="Minimum board">none</td><td class="num" data-l="T-Beam">PWR via AXP192, IRQ on 35</td></tr>
 <tr><td data-l="Function">Battery measurement</td><td class="num" data-l="ESP32 board">33, 1:2 divider (optional, found at power-on)</td><td class="num" data-l="Minimum board">34, 1:2 divider</td><td class="num" data-l="T-Beam">AXP192 over I2C (voltage, current, coulomb counter)</td></tr>
 <tr><td data-l="Function">32.768 kHz crystal</td><td class="num" data-l="ESP32 board">none</td><td class="num" data-l="Minimum board">32, 33</td><td class="num" data-l="T-Beam">none</td></tr>
-<tr><td data-l="Function">SET switch (to GND)</td><td class="num" data-l="ESP32 board">14</td><td class="num" data-l="Minimum board">14</td><td class="num" data-l="T-Beam">32 (internal pull-up)</td></tr>
+<tr><td data-l="Function">SET switch (to GND)</td><td class="num" data-l="ESP32 board">14</td><td class="num" data-l="Minimum board">14</td><td class="num" data-l="T-Beam">36 (input-only: R7 100k to 3V3, C9 100 nF to GND)</td></tr>
 <tr><td data-l="Function">OFF position; digit buttons H10, H1, M10, M1</td><td class="num" data-l="ESP32 board">23; 18, 19, 21, 22 (one pin each, to GND)</td><td class="num" data-l="Minimum board">23; 18, 19, 21, 22</td><td class="num" data-l="T-Beam">one ladder on 39 (ADC1 ch 3): R8 470k to 3V3, C10 10 nF; OFF = GND; H10 220k, H1 47k, M10 680k, M1 1.5M to GND</td></tr>
 <tr><td data-l="Function">MAX98357A I2S: BCLK, LRC, DIN</td><td class="num" data-l="ESP32 board">26, 5, 12</td><td class="num" data-l="Minimum board">26, 5, 12</td><td class="num" data-l="T-Beam">14, 0, 2</td></tr>
 <tr><td data-l="Function">PAM8302 input (DAC), instead of the MAX98357A</td><td class="num" data-l="ESP32 board">26, through 1 µF</td><td class="num" data-l="Minimum board">26, through 1 µF</td><td class="num" data-l="T-Beam">not available (26 is LoRa DIO0)</td></tr>
 <tr><td data-l="Function">Amp enable (MAX98357A SD_MODE / PAM8302 SD; high = on, held low in sleep)</td><td class="num" data-l="ESP32 board">15</td><td class="num" data-l="Minimum board">15</td><td class="num" data-l="T-Beam">15</td></tr>
 <tr><td data-l="Function">GPS</td><td class="num" data-l="ESP32 board">none</td><td class="num" data-l="Minimum board">none</td><td class="num" data-l="T-Beam">NEO-6M on board: RX 34, TX 12; power from AXP192 LDO3</td></tr>
-<tr><td data-l="Function">Stay-awake jumper (to GND)</td><td class="num" data-l="ESP32 board">13</td><td class="num" data-l="Minimum board">13</td><td class="num" data-l="T-Beam">33</td></tr>
+<tr><td data-l="Function">Stay-awake jumper (to GND)</td><td class="num" data-l="ESP32 board">13</td><td class="num" data-l="Minimum board">13</td><td class="num" data-l="T-Beam">—</td></tr>
 <tr><td data-l="Function">Serial (flashing; debug log in test builds)</td><td class="num" data-l="ESP32 board">TX0 1, RX0 3 (board's USB chip)</td><td class="num" data-l="Minimum board">1, 3 (programming header)</td><td class="num" data-l="T-Beam">1, 3 (USB, CP2104)</td></tr>
 <tr><td data-l="Function">I2C</td><td class="num" data-l="ESP32 board">21, 22 probed at power-on only (for an AXP192), then M10 / M1</td><td class="num" data-l="Minimum board">same</td><td class="num" data-l="T-Beam">SDA 21, SCL 22: AXP192</td></tr>
-<tr><td data-l="Function">LoRa SX1276 (held asleep)</td><td class="num" data-l="ESP32 board">none</td><td class="num" data-l="Minimum board">none</td><td class="num" data-l="T-Beam">CS 18, SCK 5, MOSI 27, MISO 19, RST 23, DIO0 26</td></tr>
+<tr><td data-l="Function">LoRa SX1276 (held asleep)</td><td class="num" data-l="ESP32 board">none</td><td class="num" data-l="Minimum board">none</td><td class="num" data-l="T-Beam">CS 18, SCK 5, MOSI 27, MISO 19, RST 23, DIO0 26, DIO1 33, DIO2 32</td></tr>
 </tbody></table></div>
 <p>Strapping pins in use: 0 (config / BOOT), 2 (LED), 5 (I2S LRC), 12 (I2S DIN: must be low at reset; the MAX98357A's DIN input is high-impedance, which is fine) and 15 (amp enable). Amplifier and coil can share 3V3; the MAX98357A runs from 3V3, or from 5V for more volume when the clock runs on USB.</p>
 
@@ -1717,7 +1712,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
     <li>DCDC3 feeds the ESP32, LDO2 the radio, LDO3 the GPS; DCDC1 stays on for the header's 3V3.</li>
     <li>The AXP192 reports battery voltage, charge and discharge current and a coulomb counter. The counter runs from power-on and is never cleared. A battery run starts at the first wake from sleep on battery, keeps its own starting count, and gives mAh used, average mA and days on the set capacity (default 2600 mAh). The result stays on the page after USB comes back.</li>
     <li>Charge % comes from the resting voltage at the start of a wake, before WiFi (about ±10%). Days left needs 6 hours of measured running.</li>
-    <li>Measured T-Beam battery life: <span class="todo">to be filled from the benchmark</span> (a run started on 2026-12-03).</li>
+    <li>Measured T-Beam battery life (firmware 4.2.1, 2900 mAh 18650, 7.8 h on battery, read from the AXP192 coulomb counter): 3.5 mA average, including two long settings-page sessions (about 7 and 6 minutes at 55–75 mA). In normal running the sleeping clock with the hands ticking drew about 1.5 mA; quarter chimes added about 0.27 mA (each chime wake about 15 s at about 15 mA); syncs about 0.02 mA. Steady state is about 1.8 mA: roughly two months on 2900 mAh, or about 2.5 months with chimes off. The T-Beam's own parts (AXP192, sleeping radio, GPS backup) set most of that sleep floor.</li>
     <li>PWR: the IRQ line is narrowed to the button. The ULP reports a press once and latches until the CPU clears the power chip. Short press = config button; a long press (2 s) saves the hands; at 6 s the power chip cuts the power. If GPIO35 still reads low after clearing (no pull-up), the button isn't watched.</li>
     <li>While parked on a flat cell, the clock wakes every 10 minutes to read the battery and restarts above 3.5 V.</li>
   </ul></div>
@@ -1763,7 +1758,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <p>The card a setting sits on is a guide: Movement, Battery &amp; warning hands, Power &amp; GPS and Firmware are all under <b>For the installer</b>; Power &amp; GPS appears only on the T-Beam.</p>
 
 <h2 id="voice">Spoken help</h2>
-<p>Eleven short English clips, played through the chime speaker when someone is at the clock. They use the Windows "Zira" voice, stored as 11025 Hz 4-bit IMA ADPCM in <code>src/voice_clips.h</code> (about 345 KB, 63 s in all) and played at the chime rate of 22050 Hz.</p>
+<p>Twelve short English clips, played through the chime speaker when someone is at the clock. They use the Windows "Zira" voice, stored as 11025 Hz 4-bit IMA ADPCM in <code>src/voice_clips.h</code> (about 368 KB, 68 s in all) and played at the chime rate of 22050 Hz.</p>
 <div class="tbl"><table class="stack">
 <thead><tr><th>Clip</th><th>When it plays</th></tr></thead>
 <tbody>
@@ -1772,7 +1767,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <tr><td class="num" data-l="Clip">NOWIFI_BTN</td><td data-l="When">WiFi failed after a button press</td></tr>
 <tr><td class="num" data-l="Clip">SYNCED, NOWIFI, NOTIME</td><td data-l="When">Result of the power-on sync: synced, no WiFi, no time server</td></tr>
 <tr><td class="num" data-l="Clip">BATT_CHANGE, BATT_RESUME</td><td data-l="When">Battery change saved (config button held 3 s); battery change cancelled</td></tr>
-<tr><td class="num" data-l="Clip">SET, SET_DONE, SET_BAD</td><td data-l="When">SET mode entered; time keyed in and done; not a valid time</td></tr>
+<tr><td class="num" data-l="Clip">SET, SET_DONE, SET_BAD, SET_CANCEL</td><td data-l="When">SET mode entered; time keyed in and done; not a valid time; flipped back with nothing keyed (hands unchanged)</td></tr>
 </tbody></table></div>
 <ul>
   <li>Needs <b>Spoken help</b> on (default) and a speaker chosen under Chimes; silent in quiet hours, on a parked (flat) battery and on every background wake (syncs, chimes), so it costs no battery while the clock runs by itself.</li>
@@ -1786,13 +1781,13 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <p>The home card draws the clock face with the hands where the clock thinks they are, its state, local time and date, and three tiles: <b>Battery</b> (% and days on the T-Beam, voltage with a divider, "USB" or "Charging"), <b>Last sync</b>, and <b>Chimes</b> (Quarters, Half hours, Hours, Quiet now or Off). <b>Clock details</b> holds the full status tiles and the power log link; it also says when the stay-awake jumper is fitted.</p>
 <p>Status LED: off = fine; double blink = page open; fast blink = connecting, or config button held 3 s; steady = setup portal; short blink every 4 s = time checks failing; short blink every 2 s = hands ahead, waiting; three long flashes = safe to remove the battery. On the T-Beam the blue LED (AXP192) shows charging. The hands show faults too: :55 = no WiFi for the lost-signal time, :50 = WiFi but no time server, 12:00:00 = flat battery (parked).</p>
 <h3>Stay-awake jumper</h3>
-<p>GPIO13 to GND (GPIO33 on the T-Beam), read with the internal pull-up: the clock never sleeps and the settings page stays on, in the release build too. <code>/status.json</code> reports <code>"jumper":true</code> and the page says it's fitted. Pull it out and the clock sleeps again. For bench work only: it keeps the CPU and WiFi running.</p>
+<p>GPIO13 to GND on the ESP32 and minimum boards (the T-Beam has none), read with the internal pull-up: the clock never sleeps and the settings page stays on, in the release build too. <code>/status.json</code> reports <code>"jumper":true</code> and the page says it's fitted. Pull it out and the clock sleeps again. For bench work only: it keeps the CPU and WiFi running.</p>
 <h3>/status.json</h3>
 <p><code>/status.json</code> carries everything on the Clock details card: hands and network time, last and next check, <code>last_sync_ok</code>, <code>sync_fails</code>, battery (<code>battery_mv</code>, null on an ESP32 board without a divider), <code>time_source</code> and its age, the slow clock, <code>board</code> and <code>board_name</code> (every board), <code>chime_mode</code>, <code>retro</code>, <code>jumper</code>, and with a crystal <code>xlock_off</code> (should stay constant), <code>drift</code> and <code>xtal_trim</code>. On a T-Beam add <code>power</code>, <code>charging</code>, <code>battery_ma</code>, <code>battery_pct</code>, <code>battery_days</code>, <code>battery_run</code> and <code>gps</code>.</p>
 <p>Debug builds also take <code>POST /debug/vdd</code> (pretend a battery reading), <code>/debug/set</code> (hands, pause, a held button), <code>/debug/retro</code> (SET switch and digit buttons), <code>/debug/gps</code> (<code>mode=compare|sync</code>) and <code>/debug/syncfail</code>. At power-on they check that the ULP program loads and log how much room is left. The test build logs board detection (<code>board_detect()</code>, <code>divider_present()</code>) on the serial port.</p>
 
 <h2 id="tested">What has been tested</h2>
-<p>As of 2026-12-03. Firmware 4.3 is new: the universal board detection has so far run on a DevKitC only.</p>
+<p>As of 2026-12-03. Firmware 4.3 is new: the universal board detection has so far run on a DevKitC and a T-Beam.</p>
 <div class="tbl"><table class="stack">
 <thead><tr><th>Area</th><th>State</th><th>Notes</th></tr></thead>
 <tbody>
@@ -1808,8 +1803,10 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <tr><td data-l="Area">Daily time check</td><td data-l="State" class="todo">not yet run</td><td data-l="Notes">Needs a crystal board and two days</td></tr>
 <tr><td data-l="Area">T-Beam: everything up to 4.2.1: power chip, radio sleep, battery reading, LED, WiFi, deep sleep, middle button, chimes, setup wizard, sync fallback, GitHub update, uploads, PWR short and long press, battery-change cancel, power log</td><td data-l="State" class="ok">tested</td><td data-l="Notes"></td></tr>
 <tr><td data-l="Area">T-Beam: GPS time</td><td data-l="State" class="ok">tested</td><td data-l="Notes">First fix in 78 s with sky view, 0.37 s from NTP; repeat fix in 5 s</td></tr>
-<tr><td data-l="Area">T-Beam: 4.3 universal-firmware detection, SET switch on GPIO32, spoken clips</td><td data-l="State" class="todo">not yet</td><td data-l="Notes"></td></tr>
-<tr><td data-l="Area">T-Beam: battery life, % and days left</td><td data-l="State" class="todo">running</td><td data-l="Notes">Benchmark started 2026-12-03; figures to be filled from it</td></tr>
+<tr><td data-l="Area">T-Beam: 4.3 universal-firmware detection; WiFi update from 4.2.1 to the universal binary</td><td data-l="State" class="ok">tested</td><td data-l="Notes"></td></tr>
+<tr><td data-l="Area">T-Beam: SET switch on GPIO36 with 100k + 100 nF</td><td data-l="State" class="todo">not yet in 4.3</td><td data-l="Notes">Same wiring tested in 4.2.x</td></tr>
+<tr><td data-l="Area">T-Beam: spoken clips</td><td data-l="State" class="todo">not yet</td><td data-l="Notes"></td></tr>
+<tr><td data-l="Area">T-Beam: battery life, % and days left</td><td data-l="State" class="ok">tested</td><td data-l="Notes">4.2.1, 7.8 h on a 2900 mAh cell: about 1.8 mA steady, roughly two months</td></tr>
 <tr><td data-l="Area">T-Beam: coil, digit-button ladder; sleep current with a meter</td><td data-l="State" class="todo">not yet</td><td data-l="Notes"></td></tr>
 </tbody></table></div>
 

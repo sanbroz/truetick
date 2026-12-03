@@ -111,7 +111,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <li>Optional Westminster or Whittington chimes every quarter, every half hour or on the hour, with hour strikes and quiet hours</li>
 <li>Spoken help through the chime speaker: short tips when you press the buttons, set the clock or change the battery</li>
 <li>Optional Seiko-style controls: an OFF / ON / SET switch and four digit buttons to set it without a phone</li>
-<li>Stay-awake jumper for bench work: fitted, the clock never sleeps and its page stays up</li>
+<li>Stay-awake jumper for bench work (ESP32 and minimum boards): fitted, the clock never sleeps and its page stays up</li>
 <li>Flash from Windows with one command (<code>flash.ps1</code> finds the board's USB port itself); after that, updates from a GitHub release, automatic or on request</li>
 <li>Optional 32.768 kHz crystal (minimum board), trimmed to about 1 ppm against internet time</li>
 </ul>
@@ -152,7 +152,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <h3>Keeping time between syncs</h3>
 <p>The ULP's wake-up timer runs from the chip's internal 150 kHz RC oscillator, which can be several percent out. TrueTick deals with this the way the GPS driver deals with its crystal: it measures the error. After each internet time check it compares how many seconds the ULP counted with how many really passed, and trims the timer. The first checks come every five minutes. As the timer settles they stretch out to 15 and 30 minutes, then hourly, and finally every two hours.</p>
 <p>Fitting a 32.768 kHz watch crystal to GPIO32 and GPIO33, as on the minimum board, improves this. The ESP32 can use it as its slow clock, accurate to about 20 parts per million out of the box. The firmware finds the crystal at power-on and switches over. The ULP then stops counting its own runs and takes each second straight from the chip's RTC counter, which the crystal drives: one bit of it flips every 32,768 cycles, once a second. The firmware still measures the crystal against internet time and trims out its error, to about 1 ppm, after which one check a day is enough. If no crystal is fitted or it doesn't start, the clock uses the internal oscillator and the tuning described above.</p>
-<p>The T-Beam has no crystal (its GPIO32 and GPIO33 carry the SET switch and the stay-awake jumper) but it does have a GPS receiver. When WiFi or the time server fails, or if you tell it to use GPS only, it powers the GPS up just long enough to get the time, then switches it off again.</p>
+<p>The T-Beam has no crystal (its GPIO32 and GPIO33 carry the LoRa radio's DIO2 and DIO1 lines) but it does have a GPS receiver. When WiFi or the time server fails, or if you tell it to use GPS only, it powers the GPS up just long enough to get the time, then switches it off again.</p>
 
 <h3>Getting the time</h3>
 <p>Time comes from NTP, the protocol your computer uses. TrueTick asks the server you choose and falls back to <code>time.google.com</code>, <code>time.cloudflare.com</code> and <code>pool.ntp.org</code>. Time zones are stored by name, such as <code>Europe/London</code> or <code>Australia/Sydney</code>, and converted to the daylight-saving rules for that zone. When the clocks change, the hands fast-forward an hour in spring and wait an hour in autumn.</p>
@@ -192,19 +192,19 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <tr><td>Power button</td><td>–</td><td>–</td><td>PWR, through the AXP192 (IRQ on 35)</td></tr>
 <tr><td>Battery measurement</td><td class="n">1:2 divider on 33 (optional)</td><td class="n">1:2 divider on 34</td><td>AXP192 over I2C</td></tr>
 <tr><td>32.768 kHz crystal</td><td>–</td><td class="n">32, 33</td><td>–</td></tr>
-<tr><td>SET switch, to GND</td><td class="n">14</td><td class="n">14</td><td class="n">32</td></tr>
+<tr><td>SET switch, to GND</td><td class="n">14</td><td class="n">14</td><td>36, with 100 kΩ pull-up (Fig.4)</td></tr>
 <tr><td>OFF + digit buttons H10 H1 M10 M1</td><td class="n">23 + 18 19 21 22</td><td class="n">23 + 18 19 21 22</td><td>ladder on 39 (Fig.4)</td></tr>
 <tr><td>MAX98357A BCLK / LRC / DIN</td><td class="n">26 / 5 / 12</td><td class="n">26 / 5 / 12</td><td class="n">14 / 0 / 2</td></tr>
 <tr><td>PAM8302 input (DAC)</td><td class="n">26 via 1 µF</td><td class="n">26 via 1 µF</td><td>not available</td></tr>
 <tr><td>Amp enable (SD_MODE / SD)</td><td class="n">15</td><td class="n">15</td><td class="n">15</td></tr>
 <tr><td>GPS</td><td>–</td><td>–</td><td>on board: RX 34, TX 12</td></tr>
-<tr><td>Stay-awake jumper, to GND</td><td class="n">13</td><td class="n">13</td><td class="n">33</td></tr>
+<tr><td>Stay-awake jumper, to GND</td><td class="n">13</td><td class="n">13</td><td>—</td></tr>
 <tr><td>Serial (flashing)</td><td>USB</td><td>programming header, 1 / 3</td><td>USB (CP2104)</td></tr>
 </tbody></table></div>
 <p class="note">Numbers are GPIO numbers, as printed on most dev boards. Fig.2 also shows the module pin numbers.</p>
 
 <h3>No resistors on the inputs</h3>
-<p>Every switch and button goes from its pin to ground, and the firmware turns on the chip's own pull-up resistors, so the SET switch, OFF contact, digit buttons, pause button and stay-awake jumper need no resistors. The pull-ups on the RTC pins stay on through deep sleep, so the ULP can watch the config button and SET switch while the main processor sleeps. GPIO34 to GPIO39 are the exception: they have no internal pulls. That's why the T-Beam's SET switch is on GPIO32, and why its resistor ladder on GPIO39 carries its own 470 kΩ pull-up. The minimum board keeps R4 on GPIO0 all the same: it's the boot-mode pin, and the resistor holds it firmly high through reset.</p>
+<p>Every switch and button goes from its pin to ground, and the firmware turns on the chip's own pull-up resistors, so on the dev board and minimum board the SET switch, OFF contact, digit buttons, pause button and stay-awake jumper need no resistors. The pull-ups on the RTC pins stay on through deep sleep, so the ULP can watch the config button and SET switch while the main processor sleeps. GPIO34 to GPIO39 are the exception: they have no internal pulls. On the T-Beam every pin the ULP can watch that has a pull-up is already taken, so its SET switch goes on GPIO36 with its own 100 kΩ pull-up, and the resistor ladder on GPIO39 carries its own 470 kΩ pull-up. The minimum board keeps R4 on GPIO0 all the same: it's the boot-mode pin, and the resistor holds it firmly high through reset.</p>
 
 <h3>The minimum board</h3>
 <p>The minimum board is shown in Fig.2. It's deliberately minimal: an ESP32-WROOM-32E module and a handful of passives. Blocks are joined by net labels: every label with the same name is the same wire.</p>
@@ -881,7 +881,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <p>The status LED on GPIO2 is driven by the ULP too. Off means all is well; a double blink means the settings page is open; a short blink every 4 seconds means time checks are failing; a short blink every 2 seconds means the hands are ahead and waiting; fast blinking means it's connecting, or the button has been held for 3 s; three long flashes mean it's safe to take the battery out; and steady on means the WiFi setup hotspot is running.</p>
 
 <h3>Stay-awake jumper</h3>
-<p>A jumper from GPIO13 to ground (GPIO33 on the T-Beam) stops the clock going to sleep. The hands keep running as normal, but the main processor stays awake and the settings page stays up, which is handy on the bench while you tune the pulse or watch the serial log. It works in the release firmware, and the settings page says when it's fitted. Pull it off and the clock goes back to sleeping. Don't leave it on a battery-powered clock: an ESP32 that never sleeps flattens a cell in days, not months.</p>
+<p>A jumper from GPIO13 to ground stops the clock going to sleep (the T-Beam has no pin to spare for it, so it has no jumper). The hands keep running as normal, but the main processor stays awake and the settings page stays up, which is handy on the bench while you tune the pulse or watch the serial log. It works in the release firmware, and the settings page says when it's fitted. Pull it off and the clock goes back to sleeping. Don't leave it on a battery-powered clock: an ESP32 that never sleeps flattens a cell in days, not months.</p>
 
 <h3>Battery monitor</h3>
 <p>R2 and R3 halve the cell voltage for the ADC on GPIO34, with C7 to steady the reading. With 1 MΩ resistors this costs under 2 µA. The ULP reads it once a second. Below a set voltage it lengthens the drive pulses by 24% so a tired battery still moves the hands, and a little lower it runs the hands on to 12:00:00 and stops there, so a fresh battery starts from a known position. Both levels are settings.</p>
@@ -1300,12 +1300,12 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <h3>LilyGO T-Beam</h3>
 <p>The T-Beam T22 v1.1 already carries most of a battery clock: an ESP32, an 18650 cell holder, an AXP192 power chip that charges the cell from USB and measures its voltage, current and charge, a NEO-6M GPS receiver, an SX1276 LoRa radio, a red LED on GPIO4 and a middle button on GPIO38. Its own parts keep their pins, and the clock parts go on the header pins that are left (Fig.4). The firmware holds the LoRa radio in sleep (CS on GPIO18 high, SCK on GPIO5 and MOSI on GPIO27 low, held through deep sleep), and powers the GPS from the AXP192's LDO3 only while it's getting the time.</p>
 <p>The coil goes on GPIO25 and GPIO13. The middle button is the config button; held down at power-on it resets the settings. The PWR button works through the AXP192 (its interrupt is on GPIO35): a short press opens the settings page like the config button, holding it 2 seconds stops the hands and saves their place, and 6 seconds switches the board off. Avoid the RST button: it restarts the chip without saving where the hands are. The blue LED is the AXP192's charge light.</p>
-<p>The SET switch is on GPIO32 with the internal pull-up. There aren't enough free pins for one pin per button, so the OFF contact and the four digit buttons share GPIO39 through a resistor ladder: R8 (470 kΩ) pulls the pin up and C10 (10 nF) steadies it. OFF grounds the pin outright; H10, H1, M10 and M1 pull it down through 220 kΩ, 47 kΩ, 680 kΩ and 1.5 MΩ, and the firmware tells them apart by voltage. The controls are off by default on the T-Beam: turn on <b>Hand-set controls fitted</b> under For the installer once they're wired. The stay-awake jumper goes from GPIO33 to ground.</p>
-<p>The MAX98357A takes BCLK from GPIO14, LRC from GPIO0 and DIN from GPIO2, with SD_MODE on GPIO15, and runs from the 3.3 V pin. On the T22 v1.1 the LoRa DIO1 and DIO2 lines go to the LoRa_IO1 and LoRa_IO2 pads, not to GPIO33 and GPIO32: leave those pads unbridged, or they'll fight the SET switch and jumper. The left header carries VP36, VN39, RST, 15, 35, 32, 33, 25, 14, 13, 2, GND and 5V; the right one TX1, RX3, 23, 4, 0, GND, DCDC1, GND, 21, 22, 3V3, LoRa_IO1 and LoRa_IO2.</p>
+<p>The SET switch is on GPIO36 (VP). That pin is input-only with no internal pull-up, so R7 (100 kΩ) pulls it up to 3.3 V, and C9 (100 nF) holds it steady: GPIO36 and GPIO39 dip low for a moment whenever an ADC powers up. Fit R7 before running the firmware, or a floating pin reads as SET and stops the hands. This is the same wiring as firmware before 4.3, so an older T-Beam build needs no rewiring. There aren't enough free pins for one pin per button, so the OFF contact and the four digit buttons share GPIO39 through a resistor ladder: R8 (470 kΩ) pulls the pin up and C10 (10 nF) steadies it. OFF grounds the pin outright; H10, H1, M10 and M1 pull it down through 220 kΩ, 47 kΩ, 680 kΩ and 1.5 MΩ, and the firmware tells them apart by voltage. The controls are off by default on the T-Beam: turn on <b>Hand-set controls fitted</b> under For the installer once they're wired. There's no stay-awake jumper on the T-Beam.</p>
+<p>The MAX98357A takes BCLK from GPIO14, LRC from GPIO0 and DIN from GPIO2, with SD_MODE on GPIO15, and runs from the 3.3 V pin. On the T22 v1.1 the radio's DIO1 and DIO2 lines are wired to GPIO33 and GPIO32 on the board (GPIO33 reads low with its pull-up on and nothing connected), so leave those two pins unconnected. The left header carries VP36, VN39, RST, 15, 35, 32, 33, 25, 14, 13, 2, GND and 5V; the right one TX1, RX3, 23, 4, 0, GND, DCDC1, GND, 21, 22, 3V3, LoRa_IO1 and LoRa_IO2.</p>
 
 <figure>
 <div class="fig">
-<svg class="sch" viewBox="0 0 1240 1010" role="img" aria-label="LilyGO T-Beam T22 v1.1 added wiring: the clock coil on IO25 and IO13 with optional series resistor R6; a three-position slide switch whose SET contact pulls IO32 low using the internal pull-up and whose OFF contact grounds the IO39 ladder; four digit buttons H10, H1, M10 and M1 pulling IO39 down through 220k, 47k, 680k and 1.5M against a 470k pull-up R8 with 10 nF C10; a stay-awake jumper from IO33 to ground; and an optional MAX98357A amplifier on IO14, IO0 and IO2 with its shutdown pin on IO15, powered from 3V3.">
+<svg class="sch" viewBox="0 0 1240 1010" role="img" aria-label="LilyGO T-Beam T22 v1.1 added wiring: the clock coil on IO25 and IO13 with optional series resistor R6; a three-position slide switch whose SET contact pulls IO36 low against a 100k pull-up R7 to 3V3 with 100 nF C9 to ground, and whose OFF contact grounds the IO39 ladder; four digit buttons H10, H1, M10 and M1 pulling IO39 down through 220k, 47k, 680k and 1.5M against a 470k pull-up R8 with 10 nF C10; and an optional MAX98357A amplifier on IO14, IO0 and IO2 with its shutdown pin on IO15, powered from 3V3.">
 <rect x="60" y="80" width="210" height="470" class="u"/>
 <text x="165.0" y="66" text-anchor="middle" class="h">U1  LilyGO T-Beam T22 v1.1</text>
 <line x1="270" y1="115" x2="310" y2="115"/>
@@ -1317,7 +1317,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <polygon class="nl" points="310,155 316,147 368,147 368,163 316,163"/>
 <text x="321" y="159" text-anchor="start" class="n">COIL_B</text>
 <line x1="270" y1="195" x2="310" y2="195"/>
-<text x="262" y="199" text-anchor="end" class="p">IO32</text>
+<text x="262" y="199" text-anchor="end" class="p">IO36 (VP)</text>
 <polygon class="nl" points="310,195 316,187 368,187 368,203 316,203"/>
 <text x="321" y="199" text-anchor="start" class="n">SW_SET</text>
 <line x1="270" y1="235" x2="310" y2="235"/>
@@ -1341,39 +1341,19 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <polygon class="nl" points="310,395 316,387 368,387 368,403 316,403"/>
 <text x="321" y="399" text-anchor="start" class="n">AMP_EN</text>
 <line x1="270" y1="435" x2="310" y2="435"/>
-<text x="262" y="439" text-anchor="end" class="p">IO33</text>
-<polygon class="nl" points="310,435 316,427 361,427 361,443 316,443"/>
-<text x="321" y="439" text-anchor="start" class="n">AWAKE</text>
+<text x="262" y="439" text-anchor="end" class="p">3V3</text>
+<polygon class="nl" points="310,435 316,427 354,427 354,443 316,443"/>
+<text x="321" y="439" text-anchor="start" class="n">+3V3</text>
 <line x1="270" y1="475" x2="310" y2="475"/>
-<text x="262" y="479" text-anchor="end" class="p">3V3</text>
-<polygon class="nl" points="310,475 316,467 354,467 354,483 316,483"/>
-<text x="321" y="479" text-anchor="start" class="n">+3V3</text>
-<line x1="270" y1="515" x2="310" y2="515"/>
-<text x="262" y="519" text-anchor="end" class="p">GND</text>
-<polygon class="nl" points="310,515 316,507 347,507 347,523 316,523"/>
-<text x="321" y="519" text-anchor="start" class="n">GND</text>
+<text x="262" y="479" text-anchor="end" class="p">GND</text>
+<polygon class="nl" points="310,475 316,467 347,467 347,483 316,483"/>
+<text x="321" y="479" text-anchor="start" class="n">GND</text>
 <text x="60" y="578" text-anchor="start" class="m">Already used on the board:</text>
 <text x="60" y="596" text-anchor="start" class="m">GPS 34, 12 · AXP192 21, 22, 35</text>
-<text x="60" y="614" text-anchor="start" class="m">LoRa 5, 18, 19, 23, 26, 27</text>
+<text x="60" y="614" text-anchor="start" class="m">LoRa 5, 18, 19, 23, 26, 27, 32, 33</text>
 <text x="60" y="632" text-anchor="start" class="m">red LED 4 · middle button 38</text>
-<text x="60" y="700" text-anchor="start" class="h">Optional: stay-awake jumper</text>
-<polygon class="nl" points="100,740 106,732 151,732 151,748 106,748"/>
-<text x="111" y="744" text-anchor="start" class="n">AWAKE</text>
-<line x1="100" y1="740" x2="100" y2="756"/>
-<line x1="100" y1="756" x2="100" y2="771"/>
-<circle cx="100" cy="774" r="3" class="f"/>
-<circle cx="100" cy="794" r="3" class="f"/>
-<rect x="92" y="764" width="16" height="40" rx="3"/>
-<line x1="100" y1="797" x2="100" y2="812"/>
-<text x="116" y="782" text-anchor="start" class="r">JP1</text>
-<text x="116" y="796" text-anchor="start" class="v">to GND</text>
-<line x1="100" y1="812" x2="100" y2="820"/>
-<line x1="90" y1="820" x2="110" y2="820"/>
-<line x1="94" y1="824" x2="106" y2="824"/>
-<line x1="98" y1="828" x2="102" y2="828"/>
-<text x="60" y="860" text-anchor="start" class="v">Bench work only: never sleeps,</text>
-<text x="60" y="878" text-anchor="start" class="v">page always on. Remove it and</text>
-<text x="60" y="896" text-anchor="start" class="v">the clock sleeps again.</text>
+<text x="60" y="668" text-anchor="start" class="v">32 and 33 carry LoRa DIO2 and DIO1:</text>
+<text x="60" y="686" text-anchor="start" class="v">leave them unconnected.</text>
 <text x="470" y="60" text-anchor="start" class="h">Clock coil</text>
 <polygon class="nl" points="560,110 554,102 502,102 502,118 554,118"/>
 <text x="549" y="114" text-anchor="end" class="n">COIL_A</text>
@@ -1397,7 +1377,24 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <polygon class="nl" points="540,330 534,322 482,322 482,338 534,338"/>
 <text x="529" y="334" text-anchor="end" class="n">SW_SET</text>
 <line x1="540" y1="330" x2="656" y2="330"/>
-<text x="546" y="318" text-anchor="start" class="v">internal pull-up</text>
+<circle cx="580" cy="330" r="3" class="f"/>
+<line x1="571" y1="262" x2="589" y2="262"/>
+<text x="580" y="256" text-anchor="middle" class="n">+3V3</text>
+<line x1="580" y1="262" x2="580" y2="280"/>
+<rect x="574" y="280" width="12" height="40"/>
+<line x1="580" y1="320" x2="580" y2="330"/>
+<text x="566" y="297" text-anchor="end" class="r">R7</text>
+<text x="566" y="312" text-anchor="end" class="v">100 kΩ</text>
+<line x1="580" y1="330" x2="580" y2="361"/>
+<line x1="568" y1="361" x2="592" y2="361"/>
+<line x1="568" y1="369" x2="592" y2="369"/>
+<line x1="580" y1="369" x2="580" y2="400"/>
+<line x1="580" y1="400" x2="580" y2="408"/>
+<line x1="570" y1="408" x2="590" y2="408"/>
+<line x1="574" y1="412" x2="586" y2="412"/>
+<line x1="578" y1="416" x2="582" y2="416"/>
+<text x="562" y="362" text-anchor="end" class="r">C9</text>
+<text x="562" y="377" text-anchor="end" class="v">100 nF</text>
 <circle cx="660" cy="330" r="2.5"/>
 <circle cx="660" cy="360" r="2.5"/>
 <circle cx="660" cy="390" r="2.5"/>
@@ -1570,7 +1567,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <text x="470" y="990" text-anchor="start" class="v">AMP_EN high = playing; held low in deep sleep (under 1 µA). Speaker floats: never tie OUT− to GND.</text>
 </svg>
 </div>
-<figcaption><b>Fig.4:</b> the parts added to a LilyGO T-Beam T22 v1.1. Only J1 and the coil (and R6 if you use it) are needed for a clock; the SET switch, digit buttons, amplifier and jumper are optional. GPIO39 has no internal pull-up, so the ladder has its own (R8). The SET switch on GPIO32 and the jumper on GPIO33 use the chip's pull-ups and need no resistors.</figcaption>
+<figcaption><b>Fig.4:</b> the parts added to a LilyGO T-Beam T22 v1.1. Only J1 and the coil (and R6 if you use it) are needed for a clock; the SET switch, digit buttons and amplifier are optional. GPIO36 and GPIO39 have no internal pull-ups, so the SET switch has its own (R7, with C9) and so does the ladder (R8, with C10). GPIO32 and GPIO33 carry the radio's DIO2 and DIO1: leave them unconnected.</figcaption>
 </figure>
 
 <h2>Firmware</h2>
@@ -1590,13 +1587,13 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <p>Choose Westminster or Whittington, and when it chimes: <b>every quarter</b>, <b>every half hour</b> or <b>on the hour</b>. The hour can be followed by a strike for each hour, and quiet hours (22:00 to 07:00 unless you change them) keep it silent at night. The ULP wakes the main processor only for the chimes you chose: with half-hour chimes it wakes at :00 and :30, and the quarters cost nothing. A chime wake lasts from about 9 seconds for a quarter to about 32 seconds for the hour with nine strikes.</p>
 
 <h3>Spoken help</h3>
-<p>The clock can talk you through the moments when you're standing in front of it. Eleven short English clips (63 seconds in all, stored as 11,025 Hz 4-bit ADPCM in about 345 KB of flash) play through the chime speaker:</p>
+<p>The clock can talk you through the moments when you're standing in front of it. Twelve short English clips (68 seconds in all, stored as 11,025 Hz 4-bit ADPCM in about 368 KB of flash) play through the chime speaker:</p>
 <ul>
 <li>first setup, telling you to join the TrueTick WiFi network (T-Beam only, before the setup hotspot appears, even before a speaker has been chosen)</li>
 <li>the settings page opening after a button press, or WiFi failing after a button press</li>
 <li>the result of the sync at power-on: connected and on time, no WiFi, or no time server</li>
 <li>the hands saved for a battery change, and a battery change cancelled</li>
-<li>SET mode entered, the time accepted, or an impossible time keyed in</li>
+<li>SET mode entered, the time accepted, an impossible time keyed in, or SET left with nothing keyed (hands unchanged)</li>
 </ul>
 <p>Speech stops the moment you press a button or move the SET switch, so it never holds you up. It's never spoken on the background wakes for syncs and chimes, so it costs no battery while the clock runs by itself, and it stays silent in quiet hours and on a flat battery. It needs a speaker chosen under Chimes, and can be turned off there with <b>Spoken help</b>.</p>
 
@@ -1616,7 +1613,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <p>Everything fits on a small board that can sit on the back of the clock. Fit the ESP32 module first, then the passives, the crystal (as close to GPIO32 and GPIO33 as possible, with short tracks), the button, the LED and the cell holder. GPIO12 sets the flash voltage at reset and must be low then: it carries the amplifier&rsquo;s DIN input, which leaves it alone, so never add a pull-up to it. The board has no USB socket: the first flash goes through the six-pin programming header J2 with a 3.3 V USB-serial adaptor (3V3, GND, adaptor TX to RX0, adaptor RX to TX0, EN, IO0). Hold CONFIG (IO0) low while you pulse EN to start the bootloader.</p>
 
 <h3>On a T-Beam</h3>
-<p>Solder the coil lead to GPIO25 and GPIO13 on the header (Fig.4), and the optional parts to the pins shown: SET switch to GPIO32, the ladder to GPIO39 (VN), the MAX98357A to GPIO14, 0, 2 and 15, and the stay-awake header to GPIO33. Fit a protected 18650 cell; it charges whenever USB is plugged in. Once the ladder is wired, turn on <b>Hand-set controls fitted</b>. Firmware before 4.3 put the SET switch on another pin; if you're upgrading an older T-Beam build, move that wire to GPIO32.</p>
+<p>Solder the coil lead to GPIO25 and GPIO13 on the header (Fig.4), and the optional parts to the pins shown: SET switch to GPIO36 (VP) with R7 and C9, the ladder to GPIO39 (VN), and the MAX98357A to GPIO14, 0, 2 and 15. Leave GPIO32 and GPIO33 unconnected. Fit a protected 18650 cell; it charges whenever USB is plugged in. Once the ladder is wired, turn on <b>Hand-set controls fitted</b>. Firmware before 4.3 put the SET switch on another pin; if you're upgrading an older T-Beam build, move that wire to GPIO32.</p>
 
 <h3>Flashing</h3>
 <p>On Windows, run <code>.\flash.ps1</code> from the source folder. It finds the board's USB-serial chip by its USB IDs (Silicon Labs CP210x as on the T-Beam and DevKitC, WCH CH340 and CH9102 as on most low-cost boards, or FTDI), builds the release firmware with PlatformIO and flashes it, so there's no COM port to look up. <code>-List</code> shows the ports it found, <code>-Port COM7</code> picks one when several boards are plugged in, and <code>-Env espclock4-test</code> flashes another build. It refuses boards with the ESP32's native USB port, which belongs to the C3/S2/S3 family. On a bare module or the minimum board, connect the adaptor to the programming header and hold IO0 low while pulsing EN.</p>
@@ -1631,7 +1628,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 </ol>
 
 <h3>Setting it without a phone</h3>
-<p>Flip the slide switch to <b>SET</b> as the second hand reaches 12: the hands stop at once. Turn the knob to put the hour and minute hands anywhere you like, then enter the time they show as four digits in 24-hour format, one button per digit: <b>H10</b> steps the tens of hours (0&ndash;2), <b>H1</b> the hours (0&ndash;9), <b>M10</b> the tens of minutes (0&ndash;5) and <b>M1</b> the minutes (0&ndash;9). The entry starts at 00:00, every press beeps, and a low beep marks a digit going back to 0, so you never count past nine. For 3:37 pm press H10 once, H1 five times, M10 three times and M1 seven times. Flip back to <b>ON</b> (or <b>OFF</b> for no chimes) and the hands run on from there.</p>
+<p>Flip the slide switch to <b>SET</b> as the second hand reaches 12: the hands stop at once. Turn the knob to put the hour and minute hands anywhere you like, then enter the time they show as four digits in 24-hour format, one button per digit: <b>H10</b> steps the tens of hours (0&ndash;2), <b>H1</b> the hours (0&ndash;9), <b>M10</b> the tens of minutes (0&ndash;5) and <b>M1</b> the minutes (0&ndash;9). The entry starts at 00:00, every press beeps, and a low beep marks a digit going back to 0, so you never count past nine. For 3:37 pm press H10 once, H1 five times, M10 three times and M1 seven times. Flip back to <b>ON</b> (or <b>OFF</b> for no chimes) and the hands run on from there. Flip to SET and back without pressing a digit, by accident or because you changed your mind, and the entry is cancelled: the clock never lost track of the hands, so it simply starts them again (taking an empty entry as 00:00 would have sent them hours wrong).</p>
 <p>You can set the hands <i>ahead</i>. At 12:35, set them to 12:55 and enter 12:55: the clock sees they're 20 minutes ahead of the real time and holds them still, silently, until 12:55:00, then starts them. At the default fast-forward speed it waits like this for anything up to about three hours ahead; further ahead it's quicker to fast-forward round the dial. If the second hand stopped just off 12, press H10 and M10 together to step it one tick. An impossible entry such as 27:10 gets three low beeps and the hands stay stopped until you flip to SET, fix it and flip back. Without WiFi, the time you enter becomes the clock's time.</p>
 
 <h3>Tuning the pulse</h3>
@@ -1652,10 +1649,11 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <tr><td>ULP and deep sleep</td><td class="n">to be measured</td><td>The ULP's pulse timing keeps it busy about half of every run.</td></tr>
 <tr><td>Chimes (optional)</td><td class="n">≈1 mAh per hour chime</td><td>Quarters all night can use more than the clock itself. Use quiet hours, or chime only on the half hour or the hour.</td></tr>
 </tbody></table></div>
-<p>The T-Beam measures its own consumption: the AXP192 reports the cell's voltage, its charge and discharge current and a coulomb count, and after six hours on battery the settings page shows the measured average current and the days left, based on the <b>Battery capacity</b> setting (2600 mAh unless you change it; the figure is printed on the cell). The power log records every wake. A battery run-down test on the T-Beam was under way as this was written; its measured current and battery life are <i>to be filled in from that benchmark</i>. A dev board on battery loses most of its charge to its USB chip, regulator and power LED, so it's best powered from USB.</p>
+<p>The T-Beam measures its own consumption: the AXP192 reports the cell's voltage, its charge and discharge current and a coulomb count, and after six hours on battery the settings page shows the measured average current and the days left, based on the <b>Battery capacity</b> setting (2600 mAh unless you change it; the figure is printed on the cell). The power log records every wake. </p>
+<p>A T-Beam run with firmware 4.2.1 on a 2900 mAh 18650 spent 7.8 hours on battery, read from the AXP192's coulomb counter. It averaged 3.5 mA, but that includes two long sessions on the settings page (about 7 and 6 minutes at 55–75 mA). In normal running the sleeping clock, with the hands ticking, drew about 1.5 mA; quarter chimes added about 0.27 mA (each chime wake lasts about 15 s at about 15 mA), and time checks about 0.02 mA. That's about 1.8 mA in all: roughly two months on a 2900 mAh cell, or about two and a half months with the chimes off. Most of that sleep floor is the T-Beam's own parts (the AXP192, the sleeping radio and the GPS backup supply), not the clock. A dev board on battery loses most of its charge to its USB chip, regulator and power LED, so it's best powered from USB.</p>
 
 <h2>Troubleshooting</h2>
-<p>Fit the stay-awake jumper while you track down a fault: the clock stays awake with its settings page up, so you can watch the status tiles (and, with the <code>espclock4-test</code> build, the serial log at the USB port) without pressing buttons to wake it.</p>
+<p>On the ESP32 and minimum boards, fit the stay-awake jumper while you track down a fault: the clock stays awake with its settings page up, so you can watch the status tiles (and, with the <code>espclock4-test</code> build, the serial log at the USB port) without pressing buttons to wake it.</p>
 <h3>Any board</h3>
 <div class="tbl"><table>
 <thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
@@ -1667,7 +1665,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <tr><td>Hands stopped at 12:00</td><td>Flat battery. Fit a fresh one; the clock catches up by itself.</td></tr>
 <tr><td>Hands a second out</td><td>Use the <b>1 second fast</b> / <b>1 second slow</b> buttons at the end of Set the hands.</td></tr>
 <tr><td>Can't open the settings page</td><td>The clock is asleep. Press the config button once: the LED double-blinks while the page is open. Or fit the stay-awake jumper.</td></tr>
-<tr><td>Clock never sleeps; page always up</td><td>The stay-awake jumper is fitted (the page says so), or a wire from GPIO13 (GPIO33 on the T-Beam) is touching ground.</td></tr>
+<tr><td>Clock never sleeps; page always up</td><td>The stay-awake jumper is fitted (the page says so), or a wire from GPIO13 is touching ground. (The T-Beam has no jumper.)</td></tr>
 <tr><td>No chimes or speech</td><td>No speaker chosen under Chimes, quiet hours, or the SET switch at OFF. Check the amplifier's SD/SD_MODE wire to GPIO15.</td></tr>
 <tr><td>Hands stop for no reason, or chimes stay silent, with no hand-set controls wired</td><td>Hand-set controls enabled but not wired: loose pins read as SET or OFF. Turn off <b>Hand-set controls fitted</b>.</td></tr>
 <tr><td><code>flash.ps1</code> finds no port</td><td>Charge-only USB cable, or no driver for the CP210x / CH340 / CH9102 chip. <code>.\flash.ps1 -List</code> shows what it sees. An ESP32-S3 or C3 board is refused: it can't run TrueTick.</td></tr>
@@ -1687,9 +1685,9 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <div class="tbl"><table>
 <thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
 <tbody>
-<tr><td>SET switch does nothing</td><td>Still on the pre-4.3 pin: move it to GPIO32. Turn on <b>Hand-set controls fitted</b>.</td></tr>
+<tr><td>SET switch does nothing</td><td>Turn on <b>Hand-set controls fitted</b>. Check the switch goes to GPIO36.</td></tr>
+<tr><td>Hands stop as soon as hand-set controls are turned on</td><td>R7 missing: GPIO36 floats and reads as SET. Fit the 100 kΩ pull-up to 3V3.</td></tr>
 <tr><td>Digit buttons give the wrong digit</td><td>Ladder resistor values or the 470 kΩ pull-up wrong; check against Fig.4.</td></tr>
-<tr><td>SET or jumper acting strangely</td><td>LoRa_IO1 / LoRa_IO2 pads bridged to GPIO33 / 32. Remove the bridges.</td></tr>
 <tr><td>Hands lost after a restart</td><td>RST pressed: it doesn't save the hands. Use PWR held 2 s, or the middle button held 3 s, before removing power.</td></tr>
 <tr><td>No GPS time</td><td>GPS needs sky: up to 3 minutes for a first fix. Check <b>Time from GPS</b> under Power &amp; GPS.</td></tr>
 <tr><td>Days left blank</td><td>Shown only after 6 hours on battery.</td></tr>
@@ -1701,7 +1699,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <p>1 battery quartz clock with a stepped second hand</p>
 <p>1 2-pin connector or twin lead for the coil (J1)</p>
 <p>1 resistor for R6, optional, value to suit the coil</p>
-<p>1 2-pin header and jumper shunt, stay-awake (JP1)</p>
+<p>1 2-pin header and jumper shunt, stay-awake (JP1), ESP32 and minimum boards</p>
 <h4>ESP32 dev board version (Fig.3)</h4>
 <p>1 ESP32 dev board: DevKitC, DOIT DevKit V1, NodeMCU-32S, D1 Mini32, LOLIN32 Lite or ESP-32S on an adaptor</p>
 <p>1 3 mm LED and 1 330 Ω resistor (D1, R5), if the board has none on GPIO2</p>
@@ -1731,6 +1729,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <p>1 LilyGO T-Beam T22 v1.1 with GPS</p>
 <p>1 protected 18650 Li-ion cell</p>
 <h4>T-Beam hand-set ladder (optional)</h4>
+<p>1 100 kΩ (R7) and 1 100 nF ceramic (C9) for the SET switch</p>
 <p>1 470 kΩ (R8), 1 220 kΩ (R9), 1 47 kΩ (R10), 1 680 kΩ (R11), 1 1.5 MΩ (R12)</p>
 <p>1 10 nF ceramic (C10)</p>
 <h4>Optional chime amplifier (any board)</h4>
@@ -1742,9 +1741,9 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <h4>Optional Seiko-style controls (any board)</h4>
 <p>1 3-position slide switch (SW2)</p>
 <p>4 tactile pushbuttons (SW3&ndash;SW6)</p>
-<p class="note">* C5 = C6 ≈ 2 × (crystal load capacitance − 3 pF). Designators are per figure: C10 is the 18650 regulator's capacitor in Fig.2 and the ladder capacitor in Fig.4.</p>
+<p class="note">* C5 = C6 ≈ 2 × (crystal load capacitance − 3 pF). Designators are per figure: C9 and C10 are the 18650 regulator's capacitors in Fig.2, and the SET switch and ladder capacitors in Fig.4.</p>
 </div>
 
-<p class="end"><b>Status.</b> Firmware 4.3 is one universal firmware. On an ESP32 DevKitC it has been tested for board detection (no divider), half-hour chime wakes (at :00 and :30, none at :15), the status tiles, the chime-mode and spoken-help settings and the points where speech is triggered; the DevKitC had no speaker, so the clips themselves haven't been heard yet. The T-Beam has been tested with everything up to firmware 4.2.1 (LED, WiFi, chimes, setup, GPS fallback, GitHub updates, PWR button, battery change, power log); universal-firmware detection, the SET switch on GPIO32 and spoken help on the T-Beam are still to be tested. The minimum board in Fig.2 has not been built and tested yet, and its battery-life figures are estimates; the T-Beam's measured battery life is to be filled in from the benchmark. Firmware, schematics and build notes: github.com/sanbroz/truetick.</p>
+<p class="end"><b>Status.</b> Firmware 4.3 is one universal firmware. On an ESP32 DevKitC it has been tested for board detection (no divider), half-hour chime wakes (at :00 and :30, none at :15), the status tiles, the chime-mode and spoken-help settings and the points where speech is triggered; the DevKitC had no speaker, so the clips themselves haven't been heard yet. The T-Beam has been tested with everything up to firmware 4.2.1 (LED, WiFi, chimes, setup, GPS fallback, GitHub updates, PWR button, battery change, power log, and the SET switch on GPIO36 with its pull-up), and its battery life has been measured (about 1.8 mA, roughly two months on a 2900 mAh cell). The universal firmware's detection of the T-Beam has been tested, as has updating over WiFi from 4.2.1 to the universal firmware. The SET switch hasn't been tried with firmware 4.3 yet (the wiring is the same as in 4.2.x), and spoken help on the T-Beam is still to be tested. The minimum board in Fig.2 has not been built and tested yet, and its battery-life figures are estimates. Firmware, schematics and build notes: github.com/sanbroz/truetick.</p>
 
 </main></div>

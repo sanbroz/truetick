@@ -63,8 +63,8 @@ static const Board BOARDS[] = {
     26, 5, 12, 15, true, false, -1, -1, 13, 2900, ulp_code_xtal, ULP_WORDS(ulp_code_xtal) },     // LiFePO4 cell on 3V3
   { BOARD_TBEAM, "tbeam", "LilyGO T-Beam",
     GPIO_NUM_25, GPIO_NUM_13, GPIO_NUM_4, true, GPIO_NUM_38, -1, -1, ADC1_CHANNEL_0, true,
-    GPIO_NUM_32, 39, ADC1_CHANNEL_3, -1, -1, -1, -1, -1,     // SET on 32: internal pull-up, no resistor
-    14, 0, 2, 15, false, true, 34, 12, 33, 3300, ulp_code_tbeam, ULP_WORDS(ulp_code_tbeam) },    // 18650 through the AXP192
+    GPIO_NUM_36, 39, ADC1_CHANNEL_3, -1, -1, -1, -1, -1,     // SET on 36: input-only, needs a 100k pull-up
+    14, 0, 2, 15, false, true, 34, 12, -1, 3300, ulp_code_tbeam, ULP_WORDS(ulp_code_tbeam) },    // 18650 through the AXP192
 };
 
 static Board bd = BOARDS[0];

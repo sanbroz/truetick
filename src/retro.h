@@ -27,6 +27,7 @@ enum { RB_HP = 1, RB_HM = 2, RB_MP = 4, RB_MM = 8 };   // H10, H1, M10, M1
 static bool retro_audio = false;              // beep session open
 // retro_session (CPU-side SET handling running, re-armed after deep sleep) is defined in voice.h
 static bool retro_bad = false;                // last entry wasn't a time: wait for SET again before retrying
+RTC_DATA_ATTR static bool retro_keyed = false;  // a digit was pressed in this SET session (kept through deep sleep)
 static int retro_dbg_set = -1;                // /debug/retro: -1 = real switch, 0/1 = simulated position
 static volatile int retro_dbg_press = 0;      // /debug/retro: one simulated press (RB_* mask)
 
@@ -113,6 +114,7 @@ static void retro_enter() {
   _set(VAR_RETRO_ACTIVE, 1);
   _set(VAR_RETRO_H, 0);
   _set(VAR_RETRO_M, 0);
+  retro_keyed = false;
   _set(VAR_JOG, 0);
   _set(VAR_PAUSE_CLOCK, 2);                             // stop where they are: the user flipped at :00
   retro_session_start();
@@ -126,6 +128,21 @@ static void retro_exit() {
   if (!retro_session) retro_session_start();
   for (int i = 0; i < 200 && _get(VAR_JOG) > 0; i++) delay(100);   // second hand still running to 12
   int h = _get(VAR_RETRO_H), m = _get(VAR_RETRO_M);
+  if (!retro_keyed) {
+    // Flipped to SET and back without entering a time (by accident, or changed their mind). Taking that as
+    // 00:00 would send the hands hours wrong: the clock still knows where they are, so just carry on.
+    debug("retro: no time entered, cancelled");
+    _set(VAR_RETRO_ACTIVE, 0);
+    _set(VAR_PAUSE_CLOCK, 0);
+    retro_beep(660, 80);
+    voice_say(VOICE_SET_CANCEL);
+    if (retro_audio) chime_beep_end();
+    retro_audio = false;
+    retro_session = false;
+    led_cpu(0);
+    set_msg("SET cancelled: no time entered, hands unchanged");
+    return;
+  }
   if (h > 23) {                                          // e.g. 27: not a time, stay in SET to correct it
     for (int i = 0; i < 3; i++) { retro_beep(330, 120); delay(100); }
     voice_say(VOICE_SET_BAD);
@@ -176,6 +193,7 @@ static void retro_press(int mask) {
   else if (mask & RB_MP) { mt = (mt + 1) % 6;  digit = mt; }   // M10: 0-5
   else if (mask & RB_MM) { mu = (mu + 1) % 10; digit = mu; }   // M1:  0-9
   else return;
+  retro_keyed = true;
   _set(VAR_RETRO_H, ht * 10 + hu); _set(VAR_RETRO_M, mt * 10 + mu);
   if (digit == 0) retro_beep(440, 150);
   else retro_beep((mask & (RB_HP | RB_HM)) ? 1320 : 1050, 35);

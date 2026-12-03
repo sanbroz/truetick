@@ -10,3 +10,4 @@ BATT_RESUME|Battery change cancelled. The hands will start again.
 SET|Set mode. With the buttons, enter the time the hands show. Then flip the switch back.
 SET_DONE|Thank you. The clock will now catch up to the right time.
 SET_BAD|That is not a time. Please fix it, then flip the switch again.
+SET_CANCEL|No time was entered, so nothing has changed. The clock carries on.

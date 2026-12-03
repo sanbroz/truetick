@@ -27,7 +27,7 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 - **Firmware updates:** upload a `.bin` on the settings page, or install the latest GitHub release. Optionally the clock checks once a day by itself.
 - **Battery friendly:** the ULP co-processor drives the hands while the main CPU sleeps.
 - **Crystal lock (minimum board):** with a 32.768 kHz crystal the ULP counts crystal seconds, the firmware measures and trims the crystal's drift, and the clock then checks the time once a day.
-- **LilyGO T-Beam:** rechargeable 18650 with charge %, measured current and days left; GPS time when WiFi or NTP fails (or GPS only); the PWR button saves the hands. The red LED gives the status codes, the blue LED shows charging.
+- **LilyGO T-Beam:** rechargeable 18650 with charge %, measured current and days left (about two months on a 2900 mAh cell, measured); GPS time when WiFi or NTP fails (or GPS only); the PWR button saves the hands. The red LED gives the status codes, the blue LED shows charging.
 
 ## Documentation
 
@@ -63,7 +63,7 @@ Every input uses the chip's internal pull-up or pull-down, so buttons need no re
 | PAM8302 amp input (DAC), instead of the MAX98357A | 26 |
 | Amp enable: MAX98357A SD_MODE or PAM8302 SD (high = on, low between chimes) | 15 |
 | SET switch, OFF position, H10 H1 M10 M1 buttons (to GND) | 14, 23, 18 19 21 22 |
-| Stay-awake jumper (to GND): never sleeps, settings page always on, for bench work | 13 (T-Beam: 33) |
+| Stay-awake jumper (to GND): never sleeps, settings page always on, for bench work | 13 (none on the T-Beam) |
 
 ## Flashing
 
@@ -82,7 +82,7 @@ The clock sleeps most of the time with WiFi off. The settings page at `http://tr
 - **for 5 minutes after power-on.** If the saved WiFi can't be reached, the **TrueTick-xxxx** setup hotspot opens for 3 minutes instead.
 - **after a press of the config button (BOOT, GPIO0).** The clock keeps running; the LED double-flashes while the page is up (5 minutes, longer while you use it). The LED lights while the button is held; the clock wakes when you let go.
 - **after a short press of the pause button.** The clock pauses and the page stays up for 5 minutes, longer while you use it. Press again, or use Resume on the page, to restart. It then catches up by itself.
-- **without a phone** (boards with the Seiko-style controls): flip the switch to SET as the second hand reaches 12, set the hour and minute hands with the knob, enter the time they show with the four digit buttons (H10 H1 M10 M1, 24-hour, one beep per press) and flip back to ON. Set them ahead and the clock waits for the time to catch up.
+- **without a phone** (boards with the Seiko-style controls): flip the switch to SET as the second hand reaches 12, set the hour and minute hands with the knob, enter the time they show with the four digit buttons (H10 H1 M10 M1, 24-hour, one beep per press) and flip back to ON. Set them ahead and the clock waits for the time to catch up. Flip to SET and back without pressing a digit and nothing changes: the hands carry on from where they were.
 - **to change the battery:** hold the config button for 3 seconds until the LED blinks fast, then let go. Three long flashes: the hands are stopped and their position saved, so the battery can come out. With a new battery the clock carries on from there and catches up. A short press instead starts the hands again.
 - **to start from scratch:** hold the pause button for about 10 seconds for a factory reset. This opens the setup hotspot until WiFi is configured.
 

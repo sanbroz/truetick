@@ -4,8 +4,10 @@
  * LilyGO T-Beam T22 v1.1 support (used when board.h finds the AXP192; pins in ulppins.h and board.h).
  *
  * The board's own parts keep their pins, so the LoRa radio stays usable:
- *   - SX1276 LoRa: SCK 5, MISO 19, MOSI 27, CS 18, RST 23, DIO0 26. On the T22 v1.1 DIO1/DIO2 go to the LoRa_IO1/IO2
- *     pads, not to GPIO33/32, so 32 (SET switch) and 33 (stay-awake jumper) are free. Don't bridge LoRa_IO1 to 33.
+ *   - SX1276 LoRa: SCK 5, MISO 19, MOSI 27, CS 18, RST 23, DIO0 26, DIO1 33, DIO2 32. DIO1/DIO2 are wired to
+ *     GPIO33/32 on the board (measured: 33 reads low with its pull-up on while the radio sleeps), so neither
+ *     pin is free. The SET switch is on GPIO36 with a 100k pull-up to 3V3 (and 100 nF to GND: 36 and 39 dip
+ *     for a moment whenever an ADC powers up); there's no stay-awake jumper on this board.
  *   - NEO-6M GPS: UART on GPIO34 (from GPS TX) and GPIO12 (to GPS RX)
  *   - AXP192 power chip: I2C on GPIO21/22, IRQ on GPIO35. DCDC3 powers the ESP32, LDO2 the LoRa radio,
  *     LDO3 the GPS. DCDC1 feeds the header's 3.3 V pin on some boards: it's kept on.

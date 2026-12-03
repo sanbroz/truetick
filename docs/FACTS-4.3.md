@@ -34,13 +34,13 @@ Not supported: ESP32-C3, -S2, -S3, -C6, -H2 (no ULP-FSM co-processor; the hands 
 | Power button | - | - | PWR, via AXP192; IRQ on GPIO35 |
 | Battery measurement | divider 1:2 on 33 (optional, auto-detected) | divider 1:2 on 34 | AXP192 over I2C (voltage, current, coulomb counter) |
 | 32.768 kHz crystal | - | 32, 33 | - |
-| SET switch (to GND) | 14 | 14 | 32 (internal pull-up; was 36 + 100k before 4.3) |
+| SET switch (to GND) | 14 | 14 | 36 (input-only: external 100k pull-up R7 to 3V3 and 100 nF C9 to GND; same wiring as before 4.3) |
 | OFF position + digit buttons H10 H1 M10 M1 | 23 + 18 19 21 22 (one pin each, to GND) | same | resistor ladder on 39 (ADC1 ch 3): 470k pull-up R8 to 3V3, 10 nF C10; OFF = ground; H10 220k, H1 47k, M10 680k, M1 1.5M to GND |
 | MAX98357A I2S: BCLK / LRC / DIN | 26 / 5 / 12 | 26 / 5 / 12 | 14 / 0 / 2 |
 | PAM8302 analog amp input (DAC), instead of MAX98357A | 26 (through 1 uF) | 26 | not available (26 is LoRa DIO0) |
 | Amp enable (MAX98357A SD_MODE / PAM8302 SD; high = on, held low in sleep) | 15 | 15 | 15 |
 | GPS | - | - | NEO-6M on board: RX 34, TX 12, power from AXP192 LDO3 |
-| Stay-awake jumper (to GND) | 13 | 13 | 33 |
+| Stay-awake jumper (to GND) | 13 | 13 | - (none: 33 carries LoRa DIO1) |
 | Serial (flashing, debug log in test builds) | TX0 1 / RX0 3 | 1 / 3 (programming header) | 1 / 3 (USB CP2104) |
 
 Board notes:
@@ -48,7 +48,10 @@ Board notes:
 - LOLIN32 Lite: its LED is on GPIO22 (shared with M1: the LED lights while M1 is pressed); GPIO21 is not broken out, so no M10 button.
 - Strapping pins used: 0 (config, BOOT), 2 (LED), 5 (I2S LRC), 12 (I2S DIN; must be low at reset: the MAX98357A DIN input is high-impedance, fine), 15 (amp enable).
 - Bare ESP-32S/WROOM adapter boards: use only the exposed GPIOs; SD0-SD3, CMD, CLK are the flash chip's and must stay unconnected.
-- T-Beam T22 v1.1: LoRa DIO1/DIO2 go to the LoRa_IO1/IO2 pads, not to GPIO33/32. Don't bridge LoRa_IO1 to 33. The SX1276 is
+- T-Beam T22 v1.1: the SX1276's DIO1 is wired to GPIO33 and DIO2 to GPIO32 on the board (measured: 33 reads low with its
+  pull-up on and nothing connected), so leave 32 and 33 unconnected. Firmware 4.3 first put SET on 32 and a stay-awake
+  jumper on 33 on the belief that DIO1/DIO2 only went to the LoRa_IO1/IO2 pads; that was wrong, and SET is back on 36
+  (GPIO36 and 39 dip low for a moment whenever an ADC powers up, hence the 100 nF). The SX1276 is
   held in sleep by the firmware (CS 18 high, SCK 5 / MOSI 27 low, held through deep sleep). LoRa RST is 23, DIO0 26.
 - T-Beam header (from LilyGO's pinout): left VP36, VN39, RST, 15, 35, 32, 33, 25, 14, 13, 2, GND, 5V;
   right TX1, RX3, 23, 4, 0, GND, DCDC1, GND, 21, 22, 3V3, LoRa_IO1, LoRa_IO2. Buttons: PWR (AXP192), GPIO38 (middle), RST.
@@ -97,10 +100,10 @@ boost = supply_vlow + 200 mV, park = supply_vlow + 150 mV:
 - Synthesis at 22050 Hz; ~33% CPU load at 80 MHz with WiFi off. A chime wake lasts ~9 s (quarter) to ~32 s (hour with 9 strikes).
 - Outputs: MAX98357A (I2S) on every board; PAM8302 on the DAC (GPIO26) on ESP32 and minimum boards only.
 - **Spoken help** (setting, default on; needs a chime output; silent in quiet hours; never on background wakes):
-  11 English clips (Windows "Zira" voice, 11025 Hz 4-bit IMA ADPCM, ~345 KB, 63 s total), played through the chime speaker:
+  12 English clips (Windows "Zira" voice, 11025 Hz 4-bit IMA ADPCM, ~368 KB, 68 s total), played through the chime speaker:
   first setup (T-Beam only, before the setup hotspot appears, even before a speaker is chosen),
   settings page open after a button press, WiFi failed after a button press, power-on sync result (synced / no WiFi / no time server),
-  battery change saved, battery change cancelled, SET mode entered / done / invalid time.
+  battery change saved, battery change cancelled, SET mode entered / done / invalid time / cancelled (nothing keyed).
   Speech stops as soon as a button is pressed or the SET switch moves. Not spoken on a parked (flat) battery.
   Clips are rebuilt from tools/voice/lines.txt with tools/voice/make_voice.ps1.
 
@@ -111,9 +114,9 @@ boost = supply_vlow + 200 mV, park = supply_vlow + 150 mV:
 - Config button held 3 s (LED blinks fast), release: hands stop, position saved, three long flashes = safe to remove the battery.
 - Pause button (ESP32/minimum board, GPIO4): short press pauses + page; hold ~10 s = factory reset.
 - T-Beam: middle button = config button; PWR short = config press; PWR held 2 s = save hands; 6 s = AXP192 power-off. Middle button held at power-on = factory reset. RST restarts without saving the hands: avoid.
-- SET switch (when fitted): flip to SET as the second hand reaches 12, set hour/minute with the knob, key the time shown with H10 H1 M10 M1 (24 h, beep per press), flip back.
+- SET switch (when fitted): flip to SET as the second hand reaches 12, set hour/minute with the knob, key the time shown with H10 H1 M10 M1 (24 h, beep per press), flip back. Flipping back with nothing keyed cancels: hands unchanged (tested on the T-Beam).
 - LED: off = fine; double blink = page open; fast blink = connecting / button held 3 s; steady = setup portal; short blink every 4 s = time checks failing; short blink every 2 s = hands ahead, waiting; three long flashes = safe to remove battery. T-Beam blue LED = charging (AXP192).
-- Stay-awake jumper (13, or 33 on the T-Beam) to GND: never sleeps, page always on, works in the release build; the page says it's fitted. Pull it to sleep again.
+- Stay-awake jumper (13; none on the T-Beam) to GND: never sleeps, page always on, works in the release build; the page says it's fitted. Pull it to sleep again.
 
 ## Settings page
 
@@ -126,9 +129,13 @@ Time zone; Clock details (status tiles, name, power log link); For the installer
 - T-Beam: AXP192 reports battery voltage, charge/discharge current and a coulomb counter; page shows % (resting voltage), mA, measured mAh and days left after 6 h on battery. Battery capacity setting default 2600 mAh (the bench T-Beam's cell is ~2900 mAh).
 - Power log: /power.csv, one line per wake (time, wake reason, awake ms, USB, battery mV, average mA, net mAh), rolls to /power-old.csv past 48 KB.
 - WiFi modem sleep is turned off while the settings page is open (it caused ~80% packet loss); background syncs are unaffected.
-- A 2-hour+ battery benchmark on the T-Beam is running (2026-12-03); do NOT invent battery-life figures. Keep existing figures that are labelled as estimates; mark measured T-Beam figures as "to be filled from the benchmark".
+- T-Beam battery benchmark (firmware 4.2.1, 2900 mAh 18650, 7.8 h on battery, read from the AXP192 coulomb counter): 3.5 mA
+  average, including two long settings-page sessions (about 7 and 6 minutes at 55-75 mA). In normal running: the sleeping clock
+  with the hands ticking about 1.5 mA; quarter chimes about 0.27 mA more (each chime wake about 15 s at about 15 mA); syncs about
+  0.02 mA. Steady state about 1.8 mA: roughly two months on 2900 mAh, about 2.5 months with chimes off. The T-Beam's own parts
+  (AXP192, sleeping radio, GPS backup) set most of the sleep floor. Minimum-board figures are still estimates.
 
 ## Tested on hardware (2026-12-03)
 
 DevKitC (ESP32 map): board detection (no divider), half-hour chime wakes (:00 and :30, none at :15), status tiles, chime-mode and Spoken help settings round-trip, voice trigger points (synced, settings, battery change, cancel) via serial log; no speaker on the DevKitC, so clips not heard yet.
-T-Beam: everything up to 4.2.1 (LED, WiFi fix, chimes, setup wizard, sync fallback, GitHub update, uploads, PWR short/long, battery-change cancel, power log). Universal-firmware detection, SET on GPIO32 and spoken clips on the T-Beam: not yet tested. Minimum board (crystal): built-in detection not yet tested on hardware.
+T-Beam: everything up to 4.2.1 (LED, WiFi fix, chimes, setup wizard, sync fallback, GitHub update, uploads, PWR short/long, battery-change cancel, power log, battery benchmark), SET on GPIO36 with 100k + 100 nF in 4.2.x; universal 4.3 detection and the WiFi update from 4.2.1 to the universal binary. Not yet tested on the T-Beam: SET in firmware 4.3 (same wiring as 4.2.x) and spoken clips. Minimum board (crystal): built-in detection not yet tested on hardware.

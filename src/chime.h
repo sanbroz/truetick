@@ -88,8 +88,13 @@ static void chime_restore_tick_pins() {
 }
 
 // Amp shutdown pin (an RTC GPIO, so it stays low through deep sleep)
+// Off = held low: in deep sleep the RTC pads are powered only while the ULP runs, and a floating SD pin
+// lets the module's own pull-up switch the amp on.
 void chime_amp(bool on) {
-  if (bd.amp_en >= 0) rtc_gpio_set_level((gpio_num_t)bd.amp_en, on ? 1 : 0);
+  if (bd.amp_en < 0) return;
+  rtc_gpio_hold_dis((gpio_num_t)bd.amp_en);
+  rtc_gpio_set_level((gpio_num_t)bd.amp_en, on ? 1 : 0);
+  if (!on) rtc_gpio_hold_en((gpio_num_t)bd.amp_en);
 }
 
 
@@ -116,8 +121,8 @@ static bool chime_audio_begin(int mode, bool ramp = true) {
   cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
   cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
   cfg.intr_alloc_flags = 0;
-  cfg.dma_buf_count = 6;
-  cfg.dma_buf_len = 256;
+  cfg.dma_buf_count = 8;                                     // 8 x 512 frames = 186 ms: rides out flash writes and WiFi bursts
+  cfg.dma_buf_len = 512;
   cfg.use_apll = false;
   cfg.tx_desc_auto_clear = true;
   if (mode == CHIME_OUT_I2S) {
@@ -171,6 +176,7 @@ static void chime_dac_ramp(bool up) {
 }
 
 static void chime_audio_end(bool ramp = true) {
+  delay(200);                                                // let the queued audio (up to 186 ms) play out
   i2s_zero_dma_buffer(I2S_NUM_0);
   delay(30);
   chime_amp(false);

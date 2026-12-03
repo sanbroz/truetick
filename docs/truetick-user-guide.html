@@ -128,7 +128,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <p>Avoid the T-Beam's <b>RST</b> button: it restarts the board without saving where the hands are.</p>
 
 <h3>The SET switch (if your clock has one)</h3>
-<p>Some clocks have a slide switch and four small buttons, so you can set them without a phone. Flip the switch to <b>SET</b> as the second hand reaches 12: the hands stop. Turn the knob on the back to put the hands where you like, then key in the time they show, in 24-hour format, with one button per digit (<b>H10</b>, <b>H1</b>, <b>M10</b>, <b>M1</b>; each press beeps). Flip the switch back and the clock runs on from there, catching up to the right time.</p>
+<p>Some clocks have a slide switch and four small buttons, so you can set them without a phone. Flip the switch to <b>SET</b> as the second hand reaches 12: the hands stop. Turn the knob on the back to put the hands where you like, then key in the time they show, in 24-hour format, with one button per digit (<b>H10</b>, <b>H1</b>, <b>M10</b>, <b>M1</b>; each press beeps). Flip the switch back and the clock runs on from there, catching up to the right time. If you flip to SET and back without pressing any button, nothing changes: the clock still knows where the hands are and carries on.</p>
 
 <h2>The clock's page</h2>
 <p>Open <code>http://truetick-xxxx.local/</code> in a browser on the same WiFi (the address is on the page itself and in your router's list). Give the clock a name under <b>Clock details</b>, for example <b>kitchen</b>, and it answers at <code>http://kitchen.local/</code>. Each clock in the house has its own.</p>
@@ -174,7 +174,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
     <p>A 14500 cell lasts months; an 18650 longer. To change it, hold CONFIG for 3 seconds and let go. After three long flashes, take the old cell out and put the new one in. The clock carries on from where the hands stopped and catches up. Changed your mind? Press CONFIG once.</p>
     <p>If you forget, the clock parks the hands at 12:00 when the cell runs low and starts again from there.</p></div>
   <div class="card"><h3>T-Beam (18650 Li-ion)</h3>
-    <p>Charges from USB while the clock runs; the blue light is on while it charges. <b>Clock details</b> shows the battery as a voltage and roughly how full it is. After the clock has run 6 hours on battery, it also shows about how many days are left; set your cell's capacity under <b>Power &amp; GPS</b>.</p>
+    <p>Charges from USB while the clock runs; the blue light is on while it charges. <b>Clock details</b> shows the battery as a voltage and roughly how full it is. After the clock has run 6 hours on battery, it also shows about how many days are left; set your cell's capacity under <b>Power &amp; GPS</b>. Measured on a T-Beam, a 2900 mAh cell lasts roughly two months with quarter chimes, or about two and a half months with chimes off. Keeping the clock's page open uses the battery much faster.</p>
     <p>Switching off with PWR saves the hands first, so you can store it and switch it on later.</p></div>
 </div>
 
@@ -190,7 +190,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <tr><td data-l="You see">Hands wrong after the battery was pulled without the button</td><td data-l="It means">The clock didn't know where the hands stopped.</td><td data-l="What to do"><b>Set the hands</b> on the clock's page.</td></tr>
 <tr><td data-l="You see">No GPS time (T-Beam)</td><td data-l="It means">The GPS can't see enough sky. A first fix takes up to 3 minutes.</td><td data-l="What to do">Move the clock nearer a window, or rely on WiFi.</td></tr>
 <tr><td data-l="You see">Can't find the clock's page</td><td data-l="It means">It's asleep; the page is only open while it's awake.</td><td data-l="What to do">Press the config button once, then open the page within 5 minutes.</td></tr>
-<tr><td data-l="You see">The clock never sleeps; the page is always open, the battery runs down fast</td><td data-l="It means">The stay-awake jumper is fitted (the page says so).</td><td data-l="What to do">Pull the jumper off; the clock goes back to sleeping.</td></tr>
+<tr><td data-l="You see">The clock never sleeps; the page is always open, the battery runs down fast</td><td data-l="It means">The stay-awake jumper is fitted (the page says so). Only the ESP32 and minimum boards have one.</td><td data-l="What to do">Pull the jumper off; the clock goes back to sleeping.</td></tr>
 <tr><td data-l="You see">No spoken help</td><td data-l="It means">No speaker chosen under Chimes, Spoken help switched off, or it's quiet hours. It also only speaks after a button press or at switch-on.</td><td data-l="What to do">Pick the speaker and switch on <b>Spoken help</b> under <b>Chimes</b>, or try again outside quiet hours.</td></tr>
 <tr><td data-l="You see">Flipping to SET does nothing</td><td data-l="It means">The controls aren't switched on in the settings (on the T-Beam they start off).</td><td data-l="What to do">Switch on <b>Hand-set controls fitted</b> under For the installer → Battery &amp; warning hands.</td></tr>
 </tbody></table></div>
