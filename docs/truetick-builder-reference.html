@@ -1142,6 +1142,7 @@ curl -F "fw=@firmware.bin" http://truetick-xxxx.local/update  or Firmware → In
     <li>DCDC3 feeds the ESP32, LDO2 the radio, LDO3 the GPS; DCDC1 stays on for the header's 3V3.</li>
     <li>The charge counter runs from power-on and is never cleared. A battery run starts at the first wake from sleep on battery, keeps its own starting count, and gives mAh used, average mA and days on the set capacity. The result stays on the page after USB comes back.</li>
     <li>Charge % comes from the resting voltage at the start of a wake, before WiFi (about ±10%). Days left needs 6 hours of measured running.</li>
+    <li>Power log: <code>/power.csv</code> (linked from <b>Clock details</b>) gets one line per wake, written just before sleep: time, what woke the clock, awake ms, USB, battery mV at the start, average battery mA and the charge counter in mAh. Past 48 KB it moves to <code>/power-old.csv</code>. The AXP192 on the T-Beam reads 0 for USB current, so there's no USB column. A quarter-chime wake in quiet hours is awake about 0.15–0.3 s.</li>
     <li>PWR: the IRQ line is narrowed to the button. The ULP reports a press once and latches until the CPU clears the power chip. A long press (2 s) saves the hands; at 6 s the power chip cuts the power. If GPIO35 still reads low after clearing (no pull-up), the button isn't watched.</li>
     <li>While parked on a flat cell, the clock wakes every 10 minutes to read the battery and restarts above 3.5 V.</li>
   </ul></div>

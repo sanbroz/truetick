@@ -36,7 +36,7 @@ a{color:var(--accent)}
 .led{flex:none;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--c,var(--red)) 18%,var(--line));position:relative}
 .led::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--c,var(--red));box-shadow:0 0 10px var(--c,var(--red));opacity:0}
 .led.on::after{opacity:1}
-.led.s::after{animation:ls 4s infinite}.led.l::after{animation:ll 1s infinite}.led.f::after{animation:ll .25s infinite}.led.d::after{animation:ld 1s infinite}.led.t::after{animation:lt 3.3s 1}
+.led.s::after{animation:ls 4s infinite}.led.l::after{animation:ll 1s infinite}.led.f::after{animation:ll .25s infinite}.led.d::after{animation:ld 1s infinite}.led.w::after{animation:ls 2s infinite}.led.t::after{animation:lt 3.3s 1}
 .led.b{--c:var(--blue)}
 @keyframes ls{0%,3%{opacity:1}4%,100%{opacity:0}}
 @keyframes ld{0%,12%{opacity:1}13%,24%{opacity:0}25%,37%{opacity:1}38%,100%{opacity:0}}
@@ -79,7 +79,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
   <li><div class="dot">1</div><b>Power on</b><span>The second hand steps five times. The red light stays on: the clock is waiting to be set up.</span></li>
   <li><div class="dot">2</div><b>Join its WiFi</b><span>On your phone, join the network <code>TrueTick-…</code>. A setup page opens; if it doesn't, go to <code>192.168.4.1</code>.</span></li>
   <li><div class="dot">3</div><b>Pick your WiFi</b><span>Choose your home network, type its password and your time zone, and save. The clock joins and gets the time.</span></li>
-  <li><div class="dot">4</div><b>Tell it the hands</b><span>Open the clock's page and tap <b>Set the hands</b>. It asks where the hands are, then moves them to the right time.</span></li>
+  <li><div class="dot">4</div><b>Tell it the hands</b><span>Open the clock's page and tap <b>Set the hands</b>. Stop the clock, check the time the hands show, then start it: it moves them to the right time.</span></li>
 </ol>
 
 <h2>After setup it looks after itself</h2>
@@ -102,11 +102,11 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <p>The red light is the clock's own. Most of the time it is off, which means all is well.</p>
 <div class="lampbar">
   <div class="lamp"><span class="led"></span><p><b>Off</b>All fine.</p></div>
-  <div class="lamp"><span class="led d"></span><p><b>Two blinks a second</b>The clock's page is open (for about a minute after a button press).</p></div>
-  <div class="lamp"><span class="led f"></span><p><b>Fast blinking</b>Joining WiFi, or the button has been held for 3 seconds.</p></div>
+  <div class="lamp"><span class="led d"></span><p><b>Two blinks a second</b>The clock's page is open (for 5 minutes after a button press, longer while you use it).</p></div>
+  <div class="lamp"><span class="led f"></span><p><b>Fast blinking</b>Joining WiFi after you pressed the button or switched on, or the button has been held for 3 seconds. The clock's own time checks keep the light dark.</p></div>
   <div class="lamp"><span class="led on"></span><p><b>Steady</b>Waiting to be set up: join its <code>TrueTick-…</code> network.</p></div>
   <div class="lamp"><span class="led s"></span><p><b>Short blink every 4 seconds</b>Couldn't get the time; it tries again every 5 minutes, then twice a day.</p></div>
-  <div class="lamp"><span class="led l"></span><p><b>Long blink each second</b>The hands are ahead; they're stopped, waiting for the time to catch up.</p></div>
+  <div class="lamp"><span class="led w"></span><p><b>Short blink every 2 seconds</b>The hands are ahead; they're stopped, waiting for the time to catch up.</p></div>
   <div class="lamp"><span class="led t"></span><p><b>Three long flashes</b>Hands stopped and saved: safe to take the battery out.</p></div>
   <div class="lamp"><span class="led b on"></span><p><b>Blue (T-Beam only)</b>Charging from USB. Off when the battery is full or the board runs on battery.</p></div>
 </div>
@@ -127,9 +127,8 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <p>Open <code>http://truetick-xxxx.local/</code> in a browser on the same WiFi (the address is on the page itself and in your router's list). Give the clock a name under <b>Clock details</b>, for example <b>kitchen</b>, and it answers at <code>http://kitchen.local/</code>. Each clock in the house has its own.</p>
 <div class="two">
   <div class="card"><h3>Everyday</h3><ul>
-    <li><b>Set the hands</b>: four short steps when the hands and the clock disagree.</li>
+    <li><b>Set the hands</b>: two steps when the hands and the clock disagree. Stop the clock, then check the hour, minute and second the hands show (already filled in) and start it.</li>
     <li><b>Get the time</b>: check the time now.</li>
-    <li><b>Hands a second out?</b> Nudge the second hand one step either way.</li>
     <li><b>Chimes</b>: Westminster or Whittington, every quarter or on the hour, the hours struck, volume, and quiet hours at night.</li>
     <li><b>Time zone</b>, and <b>Clock details</b>: battery, WiFi, where the time came from, the next check.</li>
   </ul></div>
@@ -159,7 +158,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <tr><td data-l="You see">Hands stopped at <span class="k">:50</span></td><td data-l="It means">WiFi works, but no time server answers.</td><td data-l="What to do">Usually clears by itself. If it lasts, change the time server under For the installer.</td></tr>
 <tr><td data-l="You see">Hands stopped at <span class="k">12:00</span></td><td data-l="It means">The battery is nearly flat.</td><td data-l="What to do">Fit a new cell or charge the T-Beam. It starts again by itself.</td></tr>
 <tr><td data-l="You see">A short red blink every 4 seconds</td><td data-l="It means">The last time check failed.</td><td data-l="What to do">Nothing, unless it carries on for a day.</td></tr>
-<tr><td data-l="You see">Second hand lands just before or after 12</td><td data-l="It means">The hand is a step out.</td><td data-l="What to do"><b>Hands a second out?</b> on the clock's page.</td></tr>
+<tr><td data-l="You see">Second hand lands just before or after 12</td><td data-l="It means">The hand is a step out.</td><td data-l="What to do"><b>Set the hands</b>, then <b>1 second fast</b> or <b>1 second slow</b> on the last screen.</td></tr>
 <tr><td data-l="You see">Hands wrong after the battery was pulled without the button</td><td data-l="It means">The clock didn't know where the hands stopped.</td><td data-l="What to do"><b>Set the hands</b> on the clock's page.</td></tr>
 <tr><td data-l="You see">No GPS time (T-Beam)</td><td data-l="It means">The GPS can't see enough sky. A first fix takes up to 3 minutes.</td><td data-l="What to do">Move the clock nearer a window, or rely on WiFi.</td></tr>
 <tr><td data-l="You see">Can't find the clock's page</td><td data-l="It means">It's asleep; the page is only open while it's awake.</td><td data-l="What to do">Press the button once, then open the page within a minute.</td></tr>

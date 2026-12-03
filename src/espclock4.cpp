@@ -156,6 +156,7 @@ void fatal_error() {
 
 #include "slowclk.h"
 #include "board_tbeam.h"
+#include "powerlog.h"
 
 void init_vars() {
   memset((void*)RTC_SLOW_MEM, 0, 8192);
@@ -192,6 +193,7 @@ static void input_pullup(int pin) { pinMode(pin, pin < 34 ? INPUT_PULLUP : INPUT
 // Main CPU takes the LED over from the ULP (e.g. while connecting)
 // 0 = ULP owns LED, 1 = fast blink (searching), 2 = solid (setup portal), 3 = double blink every second (settings page open)
 static volatile int led_cpu_mode = 0;
+static bool led_attended = false;   // someone is at the clock (power-on, button, settings page): show WiFi progress on the LED
 static TimerHandle_t led_timer = NULL;
 static void led_timer_cb(TimerHandle_t) {
   static bool on = false;
@@ -593,7 +595,7 @@ bool init_wifi(int timeout = 10) {
 	
   bool success = false;
   if (FILESYS.exists(CONFIG_FILE)) {
-    led_cpu(1); // fast blink: searching for WiFi/time
+    if (led_attended) led_cpu(1); // fast blink: connecting (background time checks stay dark to save the battery)
 //    debug("wifimgr.autoConnect()");
     wifimgr.setConfigPortalTimeout(timeout);
     success = wifimgr.autoConnect(getClockName());
@@ -1150,6 +1152,7 @@ void wakeup_ulp() {
           delay(500);
           rtc_reset();
         } else {
+          led_attended = true;
           if (init_wifi()) {
             status("Clocked paused C[%02d:%02d:%02d], N[%02d:%02d:%02d]", 
              _get(VAR_CLK_HH), _get(VAR_CLK_MM), _get(VAR_CLK_SS), _get(VAR_NET_HH), _get(VAR_NET_MM), _get(VAR_NET_SS));
@@ -1237,6 +1240,7 @@ void awake_window(uint32_t duration_ms) {
   debug("awake_window(): staying awake %s", duration_ms ? "for the settings window" : "forever");
   WRITE_PERI_REG(RTC_CNTL_INT_CLR_REG, RTC_CNTL_SAR_INT_CLR);
   awake_until_ms = duration_ms ? millis() + duration_ms : 0;
+  led_attended = true;
   bool settings_started = false;
   uint32_t last_report = millis(), last_wifi_try = 0;
   while (duration_ms == 0 || (int32_t)(awake_until_ms - millis()) > 0) {
@@ -1273,6 +1277,7 @@ void awake_window(uint32_t duration_ms) {
 #ifdef VDD_PMU
       pmu_update_vdd();      // staying awake (lab build, settings window): keep the battery reading live
 #endif
+      power_sample();
       debug_vars("awake_window()");
     }
     delay(10);
@@ -1296,6 +1301,7 @@ void setup() {
 
   // This function is called either due to initial powerup or ULP wakeup
   wake_cause = esp_sleep_get_wakeup_cause();
+  led_attended = wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED;
   debug("setup(): reset_reason=%d, wake_cause=%d", esp_reset_reason(), wake_cause);
 #ifdef DEBUG
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) {   // ULP self-check: branches in range, program fits
@@ -1311,6 +1317,8 @@ void setup() {
   // Every other boot: the radio's control lines back to their idle levels.
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) tbeam_power_on(); else tbeam_boot();
 #endif
+  power_wake = wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED ? -1 : _get(VAR_WAKE_REASON);
+  power_sample();                          // battery at rest, before WiFi
   #ifdef STRESS_TEST
     switch(wake_cause) {
       case ESP_SLEEP_WAKEUP_UNDEFINED: {
@@ -1363,6 +1371,7 @@ void setup() {
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
 #endif
   chime_amp(false);                        // never sleep with the amp on (e.g. left in SET)
+  power_log_write();
 #ifdef BOARD_TBEAM
   tbeam_sleep();
 #endif

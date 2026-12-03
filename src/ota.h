@@ -139,6 +139,7 @@ bool ota_install() {
   // after 20 s without data instead of hanging the clock
   // WiFi modem sleep holds the download to about 2 KB/s (10 minutes for a release). Leave the CPU clock
   // alone: changing it while WiFi is connected drops the connection
+  bool was_sleep = WiFi.getSleep();
   WiFi.setSleep(false);
   WiFiClient* stream = http.getStreamPtr();
   static uint8_t buf[2048];
@@ -169,7 +170,7 @@ bool ota_install() {
     }
   }
   http.end();
-  WiFi.setSleep(true);
+  WiFi.setSleep(was_sleep);
   if (!fail && !Update.end(true)) fail = Update.errorString();
   if (fail) {
     debug("ota_install(): failed at %u of %d bytes: %s", (unsigned)written, len, fail);

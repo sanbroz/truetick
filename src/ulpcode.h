@@ -106,7 +106,7 @@ const ulp_insn_t ulp_code[] = {
 #endif
   /////////////////////////////////////////////////////////////////////////////////
   // Status LED: on for the first N ULP calls of each second (1 call = 125ms)
-  //   N = 4 (long flash) while hands are stopped waiting for time, else VAR_LED_FAIL (1 = short flash, 0 = off)
+  //   hands stopped waiting for time: 1 call every 2nd second; failing syncs: 1 call every 4th second; else off
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_LED),
     X_RTC_BNEI(LBL_LED+LBL_NEXT*9, VAR_LED_CPU, 0),               // Main CPU owns the LED
@@ -119,8 +119,12 @@ const ulp_insn_t ulp_code[] = {
     I_ANDI(R0, R0, 3),                                            //   (a quarter of the LED current)
     M_BXZ(LBL_LED+LBL_NEXT*2),
     M_BX(LBL_LED+LBL_NEXT*4),
-  M_LABEL(LBL_LED+LBL_NEXT),
-    I_MOVI(R1, 4),
+  M_LABEL(LBL_LED+LBL_NEXT),                                      // Hands waiting: short flash every 2nd second
+    I_MOVI(R1, 1),
+    X_RTC_GETR(VAR_SLEEP_COUNT, R0),
+    I_ANDI(R0, R0, 1),
+    M_BXZ(LBL_LED+LBL_NEXT*2),
+    M_BX(LBL_LED+LBL_NEXT*4),
   M_LABEL(LBL_LED+LBL_NEXT*2),
     X_RTC_GETR(VAR_ULP_CALL_COUNT, R0),
     I_SUBR(R0, R0, R1),                                           // call_count < N => LED on

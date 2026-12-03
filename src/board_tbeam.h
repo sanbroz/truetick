@@ -267,7 +267,7 @@ void tbeam_power_on() {
     int out = pmu_read(AXP_REG_OUTPUTS);
     if (out >= 0) pmu_write(AXP_REG_OUTPUTS, (out | AXP_OUT_DCDC1 | AXP_OUT_DCDC3 | AXP_OUT_LDO2) & ~AXP_OUT_LDO3);
     int adc = pmu_read(AXP_REG_ADC_EN);
-    if (adc >= 0) pmu_write(AXP_REG_ADC_EN, adc | 0xc0);         // battery voltage and current ADCs
+    if (adc >= 0) pmu_write(AXP_REG_ADC_EN, (adc & 0x03) | 0xc0);  // battery voltage and current ADCs only (USB ones read 0 on the T-Beam)
     pmu_write(0xb8, 0x80);                                     // charge counter on (never cleared: see pmu_coulomb())
     // IRQ line (GPIO35) for the power button only: short press (0x42 bit 1) and long press (bit 0)
     pmu_write(0x40, 0); pmu_write(0x41, 0); pmu_write(0x42, 0x03); pmu_write(0x43, 0); pmu_write(0x4a, 0);
@@ -294,7 +294,10 @@ void tbeam_power_on() {
 }
 
 // Every boot, before anything else: keep the radio's lines at their idle levels
-void tbeam_boot() { tbeam_lora_pins(); }
+void tbeam_boot() {
+  tbeam_lora_pins();
+  tbeam_pmu_found = pmu_read(AXP_REG_IC_TYPE) >= 0;          // the power log reads the AXP192 on every wake
+}
 
 // Power button (PWR, the AXP192's PEK). Returns 1 = short press, 2 = long press (the AXP192 cuts the power if
 // it's held on to its shutdown time, 6 s by default), 0 = none. Clears the AXP192's status and re-arms the

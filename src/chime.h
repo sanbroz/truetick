@@ -222,12 +222,15 @@ static void chime_beep_end() {
 }
 
 // Render and output `seconds` of the current voices
+static uint32_t chime_busy_us = 0, chime_samples = 0;   // synthesis time vs audio produced (load check)
 static void chime_render(float seconds, float volume) {
   static int16_t buf[256 * 2];
   int total = (int)(seconds * CHIME_RATE);
+  chime_samples += total;
   float master = 0.22f * volume;  // headroom for several overlapping bells
   while (total > 0) {
     int n = min(total, 256);
+    uint32_t t0 = micros();
     for (int i = 0; i < n; i++) {
       float s = 0;
       for (int k = 0; k < CHIME_MAX_VOICES; k++) {
@@ -247,6 +250,7 @@ static void chime_render(float seconds, float volume) {
       if (chime_out_mode == CHIME_OUT_DAC) out = (out + 32768) & 0xFF00;   // DAC: unsigned, upper 8 bits
       buf[2 * i] = buf[2 * i + 1] = (int16_t)out;
     }
+    chime_busy_us += micros() - t0;
     size_t written;
     i2s_write(I2S_NUM_0, buf, n * 2 * sizeof(int16_t), &written, portMAX_DELAY);
     total -= n;
@@ -257,8 +261,9 @@ static void chime_render(float seconds, float volume) {
 bool chime_play(int mode, int tune, int quarter, int strikes, int volume_pct) {
   if (quarter < 1 || quarter > 4) return false;
   if (!chime_audio_begin(mode)) { debug("chime_play(): audio output %d failed to start", mode); return false; }
-  int old_mhz = getCpuFrequencyMhz();
-  setCpuFrequencyMhz(160);  // synthesis headroom
+  // Synthesis runs at the normal 80 MHz: an hour with strikes takes under 40% of the CPU (measured on a T-Beam).
+  // Raising the clock would cost power, and changing it with WiFi connected drops the connection.
+  chime_busy_us = chime_samples = 0;
   float vol = constrain(volume_pct, 0, 100) / 100.0f;
   const float* bells = tune == CHIME_WHITTINGTON ? WT_BELLS : WM_BELLS;
   int notes = tune == CHIME_WHITTINGTON ? 8 : 4;
@@ -283,6 +288,7 @@ bool chime_play(int mode, int tune, int quarter, int strikes, int volume_pct) {
   }
   chime_render(3.0f, vol);  // let the last bell ring out
   chime_audio_end();
-  setCpuFrequencyMhz(old_mhz);
+  debug("chime_play(): synthesis load %u%% at %d MHz", (unsigned)(chime_samples ? (uint64_t)chime_busy_us * CHIME_RATE / 10000 / chime_samples : 0),
+        getCpuFrequencyMhz());
   return true;
 }

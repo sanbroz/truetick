@@ -155,6 +155,9 @@ static String status_json() {
   j += "\"fw_latest\":" + json_str(ota_latest) + ",\"fw_state\":" + json_str(ota_state) + ",";
   j += String("\"fw_available\":") + (ota_asset_url[0] ? "true" : "false") + ",";
   j += "\"timebase\":" + json_str(slowclk_describe().c_str()) + ",";
+#ifdef NO_DAC_CHIME
+  j += "\"dac\":false,";
+#endif
 #ifdef RETRO_CONTROLS
   j += String("\"retro\":") + (cparams.retro ? "true" : "false") + ",";
 #endif
@@ -252,9 +255,9 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:3px 
 input[type=range]{border:0;background:none;padding:0;min-height:36px;accent-color:var(--rust)}
 input[type=file]{font-size:15px}
 .hint{color:var(--mute);font-size:14px;margin-top:6px}
-.big-select{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
-.big-select select{font:700 30px/1 var(--mono);text-align:center;text-align-last:center;min-height:68px}
-.big-select b{font:700 30px var(--mono)}
+.big-select{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:6px;align-items:center}
+.big-select select{font:700 26px/1 var(--mono);text-align:center;text-align-last:center;min-height:68px;padding:8px 2px}
+.big-select b{font:700 26px var(--mono)}
 details.card{padding:0}
 details>summary{list-style:none;cursor:pointer;padding:16px;font:700 19px/1.2 var(--serif);display:flex;justify-content:space-between;align-items:center;gap:10px}
 details>summary::-webkit-details-marker{display:none}
@@ -272,7 +275,7 @@ details details.card{box-shadow:none;margin:12px 0}
 .tog input:checked+i{background:var(--teal)}.tog input:checked+i:before{transform:translateX(26px)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stat{border:2px solid var(--ink);border-radius:10px;padding:8px 10px;background:var(--field);min-width:0}
-.stat span{display:block;color:var(--mute);font-size:13px}.stat b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat span{display:block;color:var(--mute);font-size:13px}.stat b{display:block;font-size:16px;overflow-wrap:anywhere}.stat b.sm{font-size:13px;line-height:1.3;font-weight:600}
 .step{display:none}.step.on{display:block}
 .stepno{font:700 13px/1 system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--rust);margin-bottom:6px}
 .dots{display:flex;gap:8px;justify-content:center;margin:14px 0 2px}.dots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink)}.dots i.on{background:var(--ink)}
@@ -280,7 +283,7 @@ details details.card{box-shadow:none;margin:12px 0}
 .legend{display:grid;gap:10px;font-size:15px}.legend div{display:flex;gap:10px;align-items:center}
 .led{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);background:#d9caa8;position:relative;flex:none;overflow:hidden}
 .led:after{content:"";position:absolute;inset:0;background:var(--mustard);opacity:0}
-.led.s:after{animation:ls 4s infinite}.led.l:after{animation:ll 1s infinite}.led.f:after{animation:ll .25s infinite}.led.on:after{opacity:1}.led.d:after{animation:ld 1s infinite}
+.led.s:after{animation:ls 4s infinite}.led.l:after{animation:ll 1s infinite}.led.f:after{animation:ll .25s infinite}.led.on:after{opacity:1}.led.d:after{animation:ld 1s infinite}.led.w:after{animation:ls 2s infinite}
 @keyframes ls{0%,3%{opacity:1}4%,100%{opacity:0}}@keyframes ld{0%,12%{opacity:1}13%,24%{opacity:0}25%,37%{opacity:1}38%,100%{opacity:0}}@keyframes ll{0%,49%{opacity:1}50%,100%{opacity:0}}
 .note{border:2px dashed var(--ink);border-radius:12px;padding:10px 12px;font-size:15px;background:#f7edd2;margin-top:14px}
 #toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,160px);background:var(--ink);color:var(--paper);
@@ -313,18 +316,12 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="btns two"><button class="pri" id="bwiz">Set the hands</button><button class="go" id="bsync">Get the time</button></div>
 </section>
 
-<section class="card">
- <h2>Hands a second out?</h2>
- <p class="mute small">If the second hand is slightly early or late, nudge it here.</p>
- <div class="btns two"><button data-hand="minus">It&rsquo;s 1 second fast</button><button data-hand="plus">It&rsquo;s 1 second slow</button></div>
-</section>
-
 <details class="card"><summary>Chimes</summary><div class="in"><form id="fchime" data-cfg>
  <label>Speaker</label><div class="seg">
   <label><input type="radio" name="chime_out" value="0">Off</label>
   <label><input type="radio" name="chime_out" value="1">I2S amp</label>
-  <label><input type="radio" name="chime_out" value="2">DAC amp</label></div>
- <div class="hint">Off if no speaker is fitted. I2S amp: MAX98357A on GPIO26/5/12. DAC amp: PAM8302 on GPIO26. Amp shutdown pin: GPIO15.</div>
+  <label id="sdac"><input type="radio" name="chime_out" value="2">DAC amp</label></div>
+ <div class="hint">The amplifier fitted inside the clock (MAX98357A = I2S, PAM8302 = DAC). Off if there&rsquo;s no speaker.</div>
  <label>Tune</label><div class="seg">
   <label><input type="radio" name="chime_tune" value="0">Westminster</label>
   <label><input type="radio" name="chime_tune" value="1">Whittington</label></div>
@@ -360,14 +357,15 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <input id="host" name="host" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false">
  <div class="hint">Give each clock in the house its own name, like <b>kitchen</b>. Open this one at <b id="hosturl">-</b></div>
  <div class="btns"><button class="pri" type="submit">Save name</button></div></form>
+ <p class="small">Power log, one line per wake: <a href="/power.csv">power.csv</a> &middot; <a href="/power-old.csv">older</a></p>
  <h2 style="margin-top:18px;font-size:18px">Changing the battery</h2>
  <p class="small">Hold the button on the clock for 3 seconds until the light blinks fast, then let go. After three long flashes the hands stop where they are and it&rsquo;s safe to take the battery out. With the new battery in, the clock carries on from there and catches up by itself. Changed your mind? Press the button once to start the hands again.</p>
  <h2 style="margin-top:18px;font-size:18px">What the light on the board means</h2><div class="legend">
  <div><span class="led"></span>Off: all fine</div>
  <div><span class="led d"></span>Two blinks a second: this page is open</div>
  <div><span class="led s"></span>Short blink every 4 seconds: can&rsquo;t get the time, trying again</div>
- <div><span class="led l"></span>Long blink each second: clock is ahead, waiting</div>
- <div><span class="led f"></span>Fast blinking: connecting to WiFi, or button held 3 s (let go to prepare for a battery change)</div>
+ <div><span class="led w"></span>Short blink every 2 seconds: the hands are ahead, waiting for the time</div>
+ <div><span class="led f"></span>Fast blinking: connecting to WiFi after you pressed the button, or button held 3 s (let go to prepare for a battery change)</div>
  <div><span class="led l"></span>Three long flashes after letting go: safe to change the battery</div>
  <div><span class="led on"></span>Steady: WiFi setup &ndash; join the TrueTick network</div>
  </div>
@@ -375,11 +373,6 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
 
 <details class="card"><summary>For the installer</summary><div class="in">
  <p class="mute small">Settings for whoever built the clock. You won&rsquo;t normally need these.</p>
-
- <details class="card"><summary>Set the hands by number</summary><div class="in"><form id="fface">
-  <label for="clock">Time the hands show (HHMMSS)</label><input id="clock" name="clock" inputmode="numeric" placeholder="e.g. 101500" autocomplete="off">
-  <div class="btns"><button class="pri" type="submit">Set</button><div class="two"><button type="button" data-hand="pause">Stop clock</button><button type="button" data-hand="resume">Start clock</button></div>
-  <button type="button" data-hand="zero">Hands are at 12:00:00</button></div></form></div></details>
 
  <details class="card"><summary>Time server</summary><div class="in"><form id="fntp">
   <label for="ntp">NTP server</label><input id="ntp" name="ntp" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -406,9 +399,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <label for="fault_hours">Show lost time signal with the hands after</label>
   <select id="fault_hours" name="fault_hours"><option value="0">Never</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option></select>
   <div class="hint">Hands stop at <b>:55</b> with no WiFi, or <b>:50</b> with no time server, and catch up when it&rsquo;s back.</div>
-  <div class="sw"><div><b>Start-up self-test</b><span>Step the second hand 5 times at power-on</span></div><label class="tog"><input type="checkbox" name="sweep"><i></i></label></div>
   <div class="sw" id="rretro" hidden><div><b>Hand-set controls fitted</b><span>SET switch and digit buttons. Leave off if they aren&rsquo;t wired: loose pins read as SET or OFF</span></div><label class="tog"><input type="checkbox" name="retro"><i></i></label></div>
-  <div class="sw"><div><b>Confirm a time check</b><span>Two quick ticks after &ldquo;Get the time&rdquo;</span></div><label class="tog"><input type="checkbox" name="wiggle"><i></i></label></div>
   <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
 
  <details class="card" id="cpwr" hidden><summary>Power &amp; GPS</summary><div class="in"><form id="fpwr" data-cfg>
@@ -438,24 +429,18 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
 </div>
 
 <section class="card" id="wiz" hidden>
- <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
- <div class="step"><div class="stepno">Step 1 of 4</div><h2>Stop the clock</h2><div class="pic">&#9208;</div>
-  <p>The clock will stop ticking so you can set the hands.</p>
+ <div class="dots" id="dots"><i></i><i></i></div>
+ <div class="step"><div class="stepno">Step 1 of 2</div><h2>Stop the clock</h2><div class="pic">&#9208;</div>
+  <p>The hands stop so you can read them exactly.</p>
   <div class="btns"><button class="pri" data-go="pause">Stop the clock</button></div></div>
- <div class="step"><div class="stepno">Step 2 of 4</div><h2>Second hand to 12</h2><div class="pic">&#128347;</div>
-  <p>Press <b>Move</b>. The second hand walks round. Press <b>Stop</b> when it points straight up at <b>12</b>.</p>
-  <p class="mute small">Missed it? Press Move again &ndash; it just goes round once more.</p>
-  <div class="btns two"><button class="go" data-hand="jog">Move</button><button class="pri" data-hand="jogstop">Stop</button></div>
-  <div class="btns"><button data-next>It&rsquo;s on 12 &ndash; next</button></div></div>
- <div class="step"><div class="stepno">Step 3 of 4</div><h2>Set hour and minute</h2><div class="pic">&#9881;</div>
-  <p>Turn the small knob on the back of the clock until the <b>minute hand sits exactly on a minute mark</b>. Any time is fine &ndash; it doesn&rsquo;t need to be right.</p>
-  <div class="btns"><button data-next>Done &ndash; next</button></div></div>
- <div class="step"><div class="stepno">Step 4 of 4</div><h2>What time do the hands show?</h2>
-  <div class="big-select"><select id="wh" aria-label="Hour"></select><b>:</b><select id="wm" aria-label="Minute"></select></div>
-  <p class="mute small">Hour and minute, as the clock shows them right now.</p>
+ <div class="step"><div class="stepno">Step 2 of 2</div><h2>What do the hands show?</h2>
+  <div class="big-select"><select id="wh" aria-label="Hour"></select><b>:</b><select id="wm" aria-label="Minute"></select><b>:</b><select id="ws" aria-label="Second"></select></div>
+  <p class="mute small">This is where the clock thinks the hands are. If the dial shows something else, change it to match, then start.</p>
   <div class="btns"><button class="go" data-go="start">Start the clock</button></div></div>
  <div class="step"><h2>All done!</h2><div class="pic">&#10004;</div>
-  <p>Your clock now runs to the right time by itself. It may hurry or pause for a little while to catch up.</p>
+  <p>The clock now hurries or waits until it shows the right time, then keeps it by itself.</p>
+  <p class="mute small">Second hand a little early or late afterwards? Nudge it:</p>
+  <div class="btns two"><button data-hand="minus">1 second fast</button><button data-hand="plus">1 second slow</button></div>
   <div class="btns"><button class="pri" data-close>Back</button></div></div>
  <div class="btns" id="wcancel"><button data-cancel>Cancel</button></div>
 </section>
@@ -504,7 +489,7 @@ async function refresh(){
    (j.battery_days>0?', '+j.battery_days+' days left':'')+(j.boost?', boosted':'');
   $('tsrc').textContent=j.time_source+(j.time_source_age_s>=0?', '+ago(j.time_source_age_s):'');
   $('gps').textContent=j.gps||'-';
-  $('pwrst').hidden=j.power==null;$('rretro').hidden=j.retro==null;$('cpwr').hidden=j.power==null;
+  $('pwrst').hidden=j.power==null;$('rretro').hidden=j.retro==null;$('sdac').hidden=j.dac===false;$('cpwr').hidden=j.power==null;
   if(j.power!=null)$('pwr').textContent=(j.power=='usb'?'USB':'Battery')+(j.charging?', charging '+Math.abs(j.battery_ma)+' mA':
    j.battery_ma==null?', no battery':j.battery_ma<0?', using '+(-j.battery_ma)+' mA from the battery':j.power=='usb'?', battery full':', '+j.battery_ma+' mA');
   $('xtst').hidden=!j.xtal_trim;if(j.xtal_trim)$('xt').textContent=j.xtal_trim;
@@ -513,9 +498,10 @@ async function refresh(){
   $('hosturl').textContent='http://'+j.host+'.local';if(!cfg.host)$('host').placeholder=j.host;
   $('wifi').textContent=j.ssid?(j.ssid+(j.rssi>-67?' (good)':j.rssi>-80?' (fair)':' (weak)')):'-';
   $('win').innerHTML=j.window_s<0?'This page is always on (test build).':
-   '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the <b>config button</b> on the clock (BOOT on the board).';
+   '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the '+(/^tbeam/.test(j.variant)?'<b>middle button</b> on the board.':'<b>config button</b> on the clock (BOOT on the board).');
   $('fwv').textContent=j.version+' ('+j.variant+')';$('fwl').textContent=j.fw_latest||'-';$('fws').textContent=j.fw_state;$('bfwi').disabled=!j.fw_available;
   $('foot').textContent='TrueTick v'+j.version+' · '+j.profile+' · '+(j.timebase||'')+' · '+j.ip;
+  document.querySelectorAll('.stat b').forEach(b=>b.classList.toggle('sm',b.textContent.length>18));  // long values: smaller, wrapped
   if(lastMsg&&j.msg_id!=lastMsg&&j.msg&&$('wiz').hidden)toast(j.msg,/fail/i.test(j.msg));lastMsg=j.msg_id;
  }catch(e){$('state').textContent='Can\'t reach the clock';$('lamp').className='lamp bad'}}
 function fill(){
@@ -525,7 +511,7 @@ function fill(){
  $('volv').textContent=cfg.chime_vol+'%';segs()}
 async function loadCfg(){try{cfg=await(await fetch('/config.json',{cache:'no-store'})).json();fill()}catch(e){}}
 for(const s of ['quiet_from','quiet_to']){const e=$(s);for(let h=0;h<24;h++)e.add(new Option((h%12||12)+(h<12?' am':' pm'),h))}
-for(let h=1;h<=12;h++)$('wh').add(new Option(h,h));for(let m=0;m<60;m++)$('wm').add(new Option(String(m).padStart(2,'0'),m));
+for(let h=1;h<=12;h++)$('wh').add(new Option(h,h));for(let m=0;m<60;m++){$('wm').add(new Option(String(m).padStart(2,'0'),m));$('ws').add(new Option(String(m).padStart(2,'0'),m))}
 $('chime_vol').oninput=e=>$('volv').textContent=e.target.value+'%';
 document.addEventListener('change',e=>{if(e.target.type=='radio')segs()});
 $('btzb').onclick=()=>{try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;$('tz').value=z;toast(z+' – now press Save')}catch(e){toast('Not available on this phone',1)}};
@@ -534,7 +520,6 @@ for(const f of Q('form[data-cfg]'))f.onsubmit=async e=>{e.preventDefault();const
  if(await post('/config',d))setTimeout(loadCfg,900)};
 $('ftime').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:$('tz').value.trim(),ntp:cfg.ntp}))setTimeout(loadCfg,900)};
 $('fntp').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:cfg.tz,ntp:$('ntp').value.trim()}))setTimeout(loadCfg,900)};
-$('fface').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:cfg.tz,ntp:cfg.ntp,clock:$('clock').value}))$('clock').value=''};
 $('bsync').onclick=()=>post('/sync',{});
 $('bfwc').onclick=()=>post('/fw/check',{});
 $('bfwi').onclick=()=>{if(confirm('Install the update now? The clock restarts and then catches up.'))post('/fw/install',{})};
@@ -547,21 +532,20 @@ for(const b of Q('[data-hand]'))b.onclick=()=>post('/hands',{a:b.dataset.hand},!
 for(const b of Q('[data-test]'))b.onclick=()=>post('/chime/test',{q:b.dataset.test});
 // Set-the-hands wizard
 function show(n){step=n;Q('#wiz .step').forEach((s,i)=>s.classList.toggle('on',i==n));Q('#dots i').forEach((d,i)=>d.classList.toggle('on',i<=n));
- $('wcancel').hidden=n>=4;$('dots').hidden=n>=4;scrollTo(0,0)}
+ $('wcancel').hidden=n>=2;$('dots').hidden=n>=2;scrollTo(0,0)}
 function openWiz(on){$('home').hidden=on;$('wiz').hidden=!on;if(on){wizPaused=false;show(0)}else scrollTo(0,0)}
 $('bwiz').onclick=()=>openWiz(true);
-for(const b of Q('[data-next]'))b.onclick=()=>show(step+1);
 for(const b of Q('[data-close]'))b.onclick=()=>openWiz(false);
 for(const b of Q('[data-cancel]'))b.onclick=async()=>{if(wizPaused)await post('/hands',{a:'resume'},1);openWiz(false)};
 Q('[data-go=pause]')[0].onclick=async()=>{if(await post('/hands',{a:'pause'},1)){wizPaused=true;show(1)}};
 Q('[data-go=start]')[0].onclick=async()=>{
- const h=+$('wh').value,m=+$('wm').value,c=String(h%12).padStart(2,'0')+String(m).padStart(2,'0')+'00';
+ const p2=v=>String(v).padStart(2,'0'),c=p2(+$('wh').value%12)+p2($('wm').value)+p2($('ws').value);
  if(!await post('/time',{tz:cfg.tz,ntp:cfg.ntp,clock:c},1))return;
  await sleep(1200);
  if(!await post('/hands',{a:'resume'},1))return;
- wizPaused=false;show(4)};
+ wizPaused=false;show(2)};
 // Pre-select the hour/minute the clock thinks the hands show
-const _show=show;show=n=>{if(n==3&&st.hands){const p=st.hands.split(':').map(Number);$('wh').value=(p[0]%12)||12;$('wm').value=p[1]}_show(n)};
+const _show=show;show=n=>{if(n==1&&st.hands){const p=st.hands.split(':').map(Number);$('wh').value=(p[0]%12)||12;$('wm').value=p[1];$('ws').value=p[2]}_show(n)};
 loadCfg();refresh();setInterval(refresh,2000);
 </script></body></html>
 )HTML";
@@ -658,6 +642,10 @@ static void mdns_start() {
 }
 
 void settings_begin() {
+  // Someone is using the page: with WiFi modem sleep on, many routers lose most packets to the clock (pings
+  // drop 80%, page requests time out, uploads stall). The window is short and attended, so keep the radio awake.
+  // Background time checks never open the page and keep modem sleep.
+  WiFi.setSleep(false);
   server.reset();  // drop any handlers WiFiManager left behind
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
     AsyncWebServerResponse* res = req->beginResponse_P(200, "text/html", (const uint8_t*)SETTINGS_PAGE, strlen(SETTINGS_PAGE));
@@ -666,6 +654,14 @@ void settings_begin() {
   });
   server.on("/status.json", HTTP_GET, [](AsyncWebServerRequest* req) { req->send(200, "application/json", status_json()); });
   server.on("/config.json", HTTP_GET, [](AsyncWebServerRequest* req) { req->send(200, "application/json", config_json()); });
+  server.on("/power.csv", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!FILESYS.exists(POWER_LOG)) { send_err(req, 404, "No power log yet"); return; }
+    req->send(FILESYS, POWER_LOG, "text/csv");
+  });
+  server.on("/power-old.csv", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!FILESYS.exists(POWER_LOG_OLD)) { send_err(req, 404, "No older power log"); return; }
+    req->send(FILESYS, POWER_LOG_OLD, "text/csv");
+  });
   server.on("/time", HTTP_POST, handle_time);
   server.on("/save", HTTP_POST, handle_time);   // older name
   server.on("/sync", HTTP_POST, [](AsyncWebServerRequest* req) { pending_sync = true; send_ok(req, "Syncing..."); });
