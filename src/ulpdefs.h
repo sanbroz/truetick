@@ -16,6 +16,8 @@
  * limitations under the License.
  */
 
+#pragma once
+
 #include <driver/adc.h>
 #include <driver/rtc_io.h>
 #include <soc/adc_channel.h>
@@ -38,97 +40,9 @@ esp_err_t patched_ulp_process_macros_and_load(uint32_t load_addr, const ulp_insn
 #endif
 #define ULP_PROG_START          200                               // ULP code starts here; region before this reserved for variables and stack
 #define ULP_CALL_PER_SEC        8                                 // Number of times ULP is called per sec
-#ifdef BOARD_TBEAM
-// LilyGO T-Beam T22 v1.1 (ESP32 + SX1276 LoRa + NEO-6M GPS + AXP192 power chip), LoRa kept working.
-// The radio (5 19 27 18 23 26, DIO1 33, DIO2 32), the GPS (34 12), the AXP192 (I2C 21 22, IRQ 35), the
-// middle button (38) and the board LED (4) keep their pins; TrueTick uses the header pins that are left.
-// Board code: board_tbeam.h. Wiring: docs/truetick-min-board.html.
-#define TICKPIN1_GPIO           GPIO_NUM_25
-#define TICKPIN2_GPIO           GPIO_NUM_13
-#define TICKPIN1                RTCIO_GPIO25_CHANNEL
-#define TICKPIN2                RTCIO_GPIO13_CHANNEL
-#define NO_RESETBTN                                               // No pause/reset button: pause is on the settings page,
-#define RESETBTN_PIN_GPIO       GPIO_NUM_38                       //   factory reset = middle button held at power-on
-#define LEDPIN_GPIO             GPIO_NUM_4                        // The board's LED (lit when low)
-#define LEDPIN                  RTCIO_GPIO4_CHANNEL
-#ifndef LED_ACTIVE_LOW
-#define LED_ACTIVE_LOW          1
-#endif
-#define CFGBTN_PIN_GPIO         GPIO_NUM_38                       // The board's middle button (pull-up on the board)
-#define CFGBTN_PIN              RTCIO_GPIO38_CHANNEL
-#ifdef RETRO_CONTROLS
-#define RETRO_SET_GPIO          GPIO_NUM_36                       // SET position (to GND). Input-only pin: needs an external pull-up
-#define RETRO_SET_PIN           RTCIO_GPIO36_CHANNEL
-#define RETRO_LADDER_CH         ADC1_CHANNEL_3                    // GPIO39: OFF and H10 H1 M10 M1 on one resistor ladder (retro.h)
-#endif
-#define CHIME_I2S_BCLK          14
-#define CHIME_I2S_LRC           0                                 // Driven only while chiming; floats high at boot as GPIO0 must
-#define CHIME_I2S_DIN           2
-#define CHIME_AMP_EN            15
-#define NO_DAC_CHIME                                              // GPIO26 is LoRa DIO0: MAX98357A (I2S) only
-#define VDD_PMU                                                   // Battery voltage from the AXP192, not a divider
-#define PMU_SDA                 21
-#define PMU_SCL                 22
-#define LORA_SCK                5
-#define LORA_MISO               19
-#define LORA_MOSI               27
-#define LORA_CS                 18
-#define LORA_RST                23
-#define LORA_DIO0               26
-#define LORA_DIO1               33
-#define LORA_DIO2               32
-#define HAS_GPS                                                   // NEO-6M: time from GPS when WiFi fails (gps.h)
-#define PEK_IRQ_GPIO            GPIO_NUM_35                       // AXP192 IRQ (open drain, low while an enabled
-#define PEK_IRQ_PIN             RTCIO_GPIO35_CHANNEL              //   IRQ is pending): only the power button's are enabled
-#define GPS_RX_PIN              34                                // ESP32 receives on 34 (GPS TX)
-#define GPS_TX_PIN              12                                // ESP32 sends on 12 (GPS RX)
-#else
-#define TICKPIN1_GPIO           GPIO_NUM_25 
-#define TICKPIN2_GPIO           GPIO_NUM_27 
-#define RESETBTN_PIN_GPIO       GPIO_NUM_4
-#define TICKPIN1                RTCIO_GPIO25_CHANNEL 
-#define TICKPIN2                RTCIO_GPIO27_CHANNEL
-#define RESETBTN_PIN            RTCIO_GPIO4_CHANNEL
-#ifdef RTC_XTAL32K
-#define VDD_CHANNEL             ADC1_GPIO34_CHANNEL               // Battery divider on GPIO34 (GPIO32/33 hold the 32 kHz crystal)
-#else
-#define VDD_CHANNEL             ADC1_GPIO33_CHANNEL               // Maps to GPIO33
-#endif
-#define LEDPIN_GPIO             GPIO_NUM_2                        // Built-in LED (active high)
-#define LEDPIN                  RTCIO_GPIO2_CHANNEL
-#ifndef CFGBTN_PIN_GPIO                                           // Config button (active low): opens the settings page without pausing the clock.
-#define CFGBTN_PIN_GPIO         GPIO_NUM_0                        //   Default: the board's BOOT button. Must be an RTC GPIO (0,2,4,12-15,25-27,32-39)
-#define CFGBTN_PIN              RTCIO_GPIO0_CHANNEL               //   and CFGBTN_PIN its RTCIO_GPIOn_CHANNEL
-#endif
-#ifdef RETRO_CONTROLS                                             // Seiko-style controls: OFF/ON/SET switch + H10 H1 M10 M1 digit buttons
-#define RETRO_SET_GPIO          GPIO_NUM_14                       //   SET position of the slide switch (to GND), watched by the ULP
-#define RETRO_SET_PIN           RTCIO_GPIO14_CHANNEL
-#define RETRO_OFF_PIN           23                                //   OFF position (to GND): chimes silent
-#define RETRO_HP_PIN            18                                //   H10 (buttons to GND, read only while in SET)
-#define RETRO_HM_PIN            19                                //   H1
-#define RETRO_MP_PIN            21                                //   M10
-#define RETRO_MM_PIN            22                                //   M1
-#endif
-// Chime amplifier. One pin map for every build (GPIO18/19/21 belong to the digit buttons):
-//   MAX98357A I2S amp: BCLK, LRC, DIN. PAM8302 analog amp: input from the DAC on GPIO26 (the same pin as
-//   BCLK: the two amps are alternatives). CHIME_AMP_EN drives the amp's shutdown pin (MAX98357A SD_MODE,
-//   PAM8302 SD): high while chiming or beeping, held low in deep sleep. -1 = no enable line.
-#ifndef CHIME_I2S_BCLK
-#define CHIME_I2S_BCLK          26
-#define CHIME_I2S_LRC           5
-#define CHIME_I2S_DIN           12                                //   GPIO12 must be low at boot: the amp's DIN input doesn't pull it up
-#endif
-#ifndef CHIME_AMP_EN
-#define CHIME_AMP_EN            15                                //   Must be an RTC GPIO so it stays low in deep sleep
-#endif
-#endif // BOARD_TBEAM
+// Board pins: src/ulppins.h (one set per pin map) and src/board.h (the CPU side).
 #define SUPPLY_VHIGH            (SUPPLY_VLOW + 200)               // By default 0.2v higher than SUPPLY_VLOW
 #define TOLERANCE_SS            1                                 // Default: if diff(clock time, network time) < tolerance (secs), skip ffwd/stop (1-59); runtime setting
-#ifndef LED_ACTIVE_LOW
-#define LED_ACTIVE_LOW          0
-#endif
-#define LED_ON_LVL              (LED_ACTIVE_LOW ? 0 : 1)
-#define LED_OFF_LVL             (LED_ACTIVE_LOW ? 1 : 0)
 // Crystal lock: the RTC counter runs from the 32.768 kHz crystal, so its bit 15 flips exactly once a second.
 // XLOCK_TEST_BIT (bench only) forces the lock on the internal RC with another bit, to exercise the ULP code.
 #ifdef XLOCK_TEST_BIT
@@ -188,7 +102,7 @@ enum {
   VAR_ADC_VPARK,          // Below this ADC value, finish at 12:00:00 and park; 0 = parking disabled
   VAR_PARK,               // 0 = normal, 1 = park pending (stop at next 12:00:00), 2 = parked at 12:00:00
   VAR_SYNC_FAILS,         // Consecutive failed network time syncs (main CPU)
-  VAR_CHIME_EN,           // 1 = wake the main CPU at every quarter hour (net time) to chime
+  VAR_CHIME_EN,           // Wake the main CPU to chime (net time): 0 = never, else CHIME_EVERY_*
   VAR_FAULT_MM,           // Fault indication: hold the hands when they reach this minute (50/55); 0 = none
   VAR_FAULT_HELD,         // 1 = hands held at the fault minute (no ticks; time keeps counting)
   VAR_CFG_ARMED,          // Config button: ULP runs it has been held (0 = released); CPU woken on release
@@ -235,6 +149,9 @@ enum {
   VAR_XT_PPMH,            //   measured crystal error, ppm x 100 (signed 32 bits; + = fast)
   VAR_XT_PPML,
   VAR_XT_N,               //   number of measurements (0 = not trimmed yet)
+  VAR_VDD_EN,             // Main CPU: 1 = a battery divider is fitted (the ULP reads it); 0 = supply counts as full
+  VAR_BOARD,              // Main CPU: detected board (BOARD_* in board.h), valid when VAR_BOARD_MAGIC == BOARD_MAGIC
+  VAR_BOARD_MAGIC,
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
   VAR_STACK_REGION,       // Start of stack
 };
@@ -254,6 +171,9 @@ enum {
   WAKE_SET_SWITCH,        // Slide switch moved into or out of SET
   WAKE_POWER_KEY,         // T-Beam: the AXP192 power button (PWR) was pressed; the CPU reads which press
 };
+
+// When to chime (VAR_CHIME_EN, 0 = never)
+enum { CHIME_EVERY_QUARTER = 1, CHIME_EVERY_HALF = 2, CHIME_EVERY_HOUR = 3 };
 
 // Time sources (VAR_TIME_SRC)
 enum { TIME_SRC_NONE, TIME_SRC_NTP, TIME_SRC_HAND, TIME_SRC_GPS };
@@ -571,7 +491,7 @@ enum {
  * R0 = R0 + ADC reading from GPIO32
  */
 #define __X_ADC_SUM() \
-    I_ADC(R1, 0, VDD_CHANNEL), \
+    I_ADC(R1, 0, U_VDD_CH), \
     I_ADDR(R0, R0, R1)
 
 /**

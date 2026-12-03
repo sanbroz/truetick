@@ -75,8 +75,10 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
   <p class="lede">TrueTick sets a battery wall clock from the internet, and on the T-Beam from GPS too. Set it up once and it keeps the right time, changes for summer time and corrects its own hands.</p>
 </header>
 
+<p>Your clock is built on one of three boards, and the same firmware runs on all of them: it works out which one it is when it switches on. An <b>ESP32 board</b> is a small development board (DevKitC or similar) with a BOOT button. The <b>minimum board</b> is a bare ESP32 with a crystal, a CONFIG button and a LiFePO4 cell. The <b>LilyGO T-Beam</b> has a GPS, an 18650 cell holder and three buttons of its own.</p>
+
 <ol class="route" aria-label="Setting up, in four steps">
-  <li><div class="dot">1</div><b>Power on</b><span>The second hand steps five times. The red light stays on: the clock is waiting to be set up.</span></li>
+  <li><div class="dot">1</div><b>Power on</b><span>The second hand steps five times. The red light stays on: the clock is waiting to be set up. A T-Beam also says how to set it up, if it has a speaker.</span></li>
   <li><div class="dot">2</div><b>Join its WiFi</b><span>On your phone, join the network <code>TrueTick-…</code>. A setup page opens; if it doesn't, go to <code>192.168.4.1</code>.</span></li>
   <li><div class="dot">3</div><b>Pick your WiFi</b><span>Choose your home network, type its password and your time zone, and save. The clock joins and gets the time.</span></li>
   <li><div class="dot">4</div><b>Tell it the hands</b><span>Open the clock's page and tap <b>Set the hands</b>. Stop the clock, check the time the hands show, then start it: it moves them to the right time.</span></li>
@@ -112,25 +114,31 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 </div>
 
 <h2>One button does almost everything</h2>
-<p>On the minimum board it's the <b>CONFIG</b> button; on the LilyGO T-Beam it's the <b>middle button</b>. The T-Beam's <b>PWR</b> button does the same and can also switch the board off.</p>
+<p>We call it the <b>config button</b>. On an ESP32 board it's the <b>BOOT</b> button, on the minimum board the <b>CONFIG</b> button, and on the LilyGO T-Beam the <b>middle button</b>. The T-Beam's <b>PWR</b> button does the same and can also switch the board off.</p>
 <div class="tbl"><table class="stack">
-<thead><tr><th>Do this</th><th>CONFIG or middle button</th><th>PWR button (T-Beam)</th></tr></thead>
+<thead><tr><th>Do this</th><th>Config button (BOOT, CONFIG or middle)</th><th>PWR button (T-Beam)</th></tr></thead>
 <tbody>
-<tr><td data-l="Do this">Short press</td><td data-l="CONFIG or middle button">Opens the clock's page for about a minute; the clock keeps running. If the hands were stopped for a battery change, starts them again.</td><td data-l="PWR button (T-Beam)">The same.</td></tr>
-<tr><td data-l="Do this">Hold</td><td data-l="CONFIG or middle button">Hold 3 seconds until the light blinks fast, then let go: the hands stop, their place is saved, three long flashes.</td><td data-l="PWR button (T-Beam)">Hold 2 seconds: the hands stop and their place is saved.</td></tr>
-<tr><td data-l="Do this">Keep holding</td><td data-l="CONFIG or middle button">Nothing more happens.</td><td data-l="PWR button (T-Beam)">At 6 seconds the board switches off. Press PWR again to switch on; the hands carry on from where they stopped.</td></tr>
-<tr><td data-l="Do this">Hold while powering on</td><td data-l="CONFIG or middle button">T-Beam: factory reset (forgets WiFi and settings). Minimum board: ask the person who built it.</td><td data-l="PWR button (T-Beam)">Not used.</td></tr>
+<tr><td data-l="Do this">Short press</td><td data-l="Config button (BOOT, CONFIG or middle)">Opens the clock's page for 5 minutes (longer while you use it); the clock keeps running. If the hands were stopped for a battery change, starts them again.</td><td data-l="PWR button (T-Beam)">The same.</td></tr>
+<tr><td data-l="Do this">Hold</td><td data-l="Config button (BOOT, CONFIG or middle)">Hold 3 seconds until the light blinks fast, then let go: the hands stop, their place is saved, three long flashes.</td><td data-l="PWR button (T-Beam)">Hold 2 seconds: the hands stop and their place is saved.</td></tr>
+<tr><td data-l="Do this">Keep holding</td><td data-l="Config button (BOOT, CONFIG or middle)">Nothing more happens.</td><td data-l="PWR button (T-Beam)">At 6 seconds the board switches off. Press PWR again to switch on; the hands carry on from where they stopped.</td></tr>
+<tr><td data-l="Do this">Hold while powering on</td><td data-l="Config button (BOOT, CONFIG or middle)">T-Beam: factory reset (forgets WiFi and settings). On the other boards, use the pause button below.</td><td data-l="PWR button (T-Beam)">Not used.</td></tr>
 </tbody></table></div>
+<h3>The pause button (ESP32 board and minimum board)</h3>
+<p>These clocks can have a second button, the <b>pause</b> button. A short press stops the hands and opens the clock's page. Hold it for about 10 seconds for a <b>factory reset</b>: the clock forgets your WiFi and settings and starts setup again. The T-Beam has no pause button: pause from the clock's page, and factory-reset by holding the middle button while switching on.</p>
 <p>Avoid the T-Beam's <b>RST</b> button: it restarts the board without saving where the hands are.</p>
+
+<h3>The SET switch (if your clock has one)</h3>
+<p>Some clocks have a slide switch and four small buttons, so you can set them without a phone. Flip the switch to <b>SET</b> as the second hand reaches 12: the hands stop. Turn the knob on the back to put the hands where you like, then key in the time they show, in 24-hour format, with one button per digit (<b>H10</b>, <b>H1</b>, <b>M10</b>, <b>M1</b>; each press beeps). Flip the switch back and the clock runs on from there, catching up to the right time.</p>
 
 <h2>The clock's page</h2>
 <p>Open <code>http://truetick-xxxx.local/</code> in a browser on the same WiFi (the address is on the page itself and in your router's list). Give the clock a name under <b>Clock details</b>, for example <b>kitchen</b>, and it answers at <code>http://kitchen.local/</code>. Each clock in the house has its own.</p>
 <div class="two">
   <div class="card"><h3>Everyday</h3><ul>
+    <li>At the top: a drawing of where the hands should be, the time and date, and three tiles: <b>Battery</b>, <b>Last sync</b> and <b>Chimes</b> (quarters, half hours, hours, quiet now, or off).</li>
     <li><b>Set the hands</b>: two steps when the hands and the clock disagree. Stop the clock, then check the hour, minute and second the hands show (already filled in) and start it.</li>
     <li><b>Get the time</b>: check the time now.</li>
-    <li><b>Chimes</b>: Westminster or Whittington, every quarter or on the hour, the hours struck, volume, and quiet hours at night.</li>
-    <li><b>Time zone</b>, and <b>Clock details</b>: battery, WiFi, where the time came from, the next check.</li>
+    <li><b>Chimes</b>: the speaker, Westminster or Whittington, volume, <b>Chime</b>: every quarter, every half hour or on the hour, <b>Count the hours</b>, <b>Spoken help</b>, and quiet hours at night.</li>
+    <li><b>Time zone</b>, and <b>Clock details</b>: battery, WiFi, where the time came from, the next check, the clock's name.</li>
   </ul></div>
   <div class="card"><h3>For the installer</h3><ul>
     <li><b>Movement</b>: tick length and strength, fast-forward speed, whether it may run backwards.</li>
@@ -140,8 +148,28 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
   </ul><p style="margin:6px 0 0;font-size:15px;color:var(--mute)">These are folded away; the defaults suit most clocks.</p></div>
 </div>
 
+<h2>Spoken help</h2>
+<p>If your clock has a speaker, it can tell you in a few words what it's doing. It speaks through the chime speaker, so pick that speaker under <b>Chimes</b> first, and leave <b>Spoken help</b> switched on (it is on to start with).</p>
+<div class="two">
+  <div class="card"><h3>What it says, and when</h3><ul>
+    <li><b>After switching on</b>: that it has the right time, or that it can't reach the WiFi (the hands wait at five to the hour), or that it can't get the time from the internet (they wait at ten to).</li>
+    <li><b>After a button press</b>: that the settings page is open, or that the WiFi can't be reached so the page can't open.</li>
+    <li><b>Battery change</b>: that the hands are saved and the battery can come out, or that the change is cancelled and the hands start again.</li>
+    <li><b>SET switch</b>: how to key in the time, a thank-you when it's done, or that the time you keyed isn't a real time.</li>
+    <li><b>T-Beam, first switch-on</b>: how to set it up (join the <code>TrueTick-…</code> WiFi on your phone). This plays even before a speaker is chosen.</li>
+  </ul></div>
+  <div class="card"><h3>When it stays quiet</h3><ul>
+    <li>Press any button, or move the SET switch, and it stops talking at once.</li>
+    <li>It never speaks during quiet hours at night, the same hours as the chimes.</li>
+    <li>It never speaks when it wakes by itself to tick or check the time, only after you've done something.</li>
+    <li>It stays silent on a flat battery.</li>
+  </ul></div>
+</div>
+
 <h2>Batteries</h2>
 <div class="two">
+  <div class="card"><h3>ESP32 board</h3>
+    <p>Usually runs from USB, or from a battery the builder fitted. With a battery divider fitted, the <b>Battery</b> tile shows the voltage; on USB it says so. Changing the battery works as on the minimum board: hold the BOOT button 3 seconds, let go, and wait for three long flashes.</p></div>
   <div class="card"><h3>Minimum board (LiFePO4 cell)</h3>
     <p>A 14500 cell lasts months; an 18650 longer. To change it, hold CONFIG for 3 seconds and let go. After three long flashes, take the old cell out and put the new one in. The clock carries on from where the hands stopped and catches up. Changed your mind? Press CONFIG once.</p>
     <p>If you forget, the clock parks the hands at 12:00 when the cell runs low and starts again from there.</p></div>
@@ -161,7 +189,10 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <tr><td data-l="You see">Second hand lands just before or after 12</td><td data-l="It means">The hand is a step out.</td><td data-l="What to do"><b>Set the hands</b>, then <b>1 second fast</b> or <b>1 second slow</b> on the last screen.</td></tr>
 <tr><td data-l="You see">Hands wrong after the battery was pulled without the button</td><td data-l="It means">The clock didn't know where the hands stopped.</td><td data-l="What to do"><b>Set the hands</b> on the clock's page.</td></tr>
 <tr><td data-l="You see">No GPS time (T-Beam)</td><td data-l="It means">The GPS can't see enough sky. A first fix takes up to 3 minutes.</td><td data-l="What to do">Move the clock nearer a window, or rely on WiFi.</td></tr>
-<tr><td data-l="You see">Can't find the clock's page</td><td data-l="It means">It's asleep; the page is only open while it's awake.</td><td data-l="What to do">Press the button once, then open the page within a minute.</td></tr>
+<tr><td data-l="You see">Can't find the clock's page</td><td data-l="It means">It's asleep; the page is only open while it's awake.</td><td data-l="What to do">Press the config button once, then open the page within 5 minutes.</td></tr>
+<tr><td data-l="You see">The clock never sleeps; the page is always open, the battery runs down fast</td><td data-l="It means">The stay-awake jumper is fitted (the page says so).</td><td data-l="What to do">Pull the jumper off; the clock goes back to sleeping.</td></tr>
+<tr><td data-l="You see">No spoken help</td><td data-l="It means">No speaker chosen under Chimes, Spoken help switched off, or it's quiet hours. It also only speaks after a button press or at switch-on.</td><td data-l="What to do">Pick the speaker and switch on <b>Spoken help</b> under <b>Chimes</b>, or try again outside quiet hours.</td></tr>
+<tr><td data-l="You see">Flipping to SET does nothing</td><td data-l="It means">The controls aren't switched on in the settings (on the T-Beam they start off).</td><td data-l="What to do">Switch on <b>Hand-set controls fitted</b> under For the installer → Battery &amp; warning hands.</td></tr>
 </tbody></table></div>
 
 <div class="note"><p><b>Building or changing the hardware?</b> The builder's reference has both schematics, the pin maps, every setting and how the clock keeps time: <code>docs/truetick-builder-reference.html</code>.</p></div>

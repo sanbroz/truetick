@@ -16,9 +16,9 @@
  * limitations under the License.
  */
 
-#include "ulpdefs.h"
+// Included once per pin map from espclock4.h (ULP_CODE_NAME, ulppins.h): no include guard.
 
-const ulp_insn_t ulp_code[] = {
+const ulp_insn_t ULP_CODE_NAME[] = {
   /////////////////////////////////////////////////////////////////////////////////
   // Stress test logic. If this is included, normal code will not be executed.
   /////////////////////////////////////////////////////////////////////////////////
@@ -72,7 +72,7 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_PAUSE_CLOCK, 1),
     X_WAKE(),
 #else // !STRESS_TEST
-#if defined(RTC_XTAL32K) || defined(XLOCK_TEST_BIT)
+#if U_HAS_XLOCK || defined(XLOCK_TEST_BIT)
   /////////////////////////////////////////////////////////////////////////////////
   // Crystal lock. The run that starts a new second (VAR_ULP_CALL_COUNT == 0: tick, net time + 1 s) is
   // chosen by the RTC counter, which counts the 32.768 kHz crystal: bit 15 flips every 32768 cycles = 1 s.
@@ -130,18 +130,19 @@ const ulp_insn_t ulp_code[] = {
     I_SUBR(R0, R0, R1),                                           // call_count < N => LED on
     M_BXF(LBL_LED+LBL_NEXT*3),
   M_LABEL(LBL_LED+LBL_NEXT*4),
-    X_GPIO_SET(LEDPIN, LED_OFF_LVL),
+    X_GPIO_SET(U_LED, U_LED_OFF),
     M_BX(LBL_LED+LBL_NEXT*9),
   M_LABEL(LBL_LED+LBL_NEXT*3),
-    X_GPIO_SET(LEDPIN, LED_ON_LVL),
+    X_GPIO_SET(U_LED, U_LED_ON),
   M_LABEL(LBL_LED+LBL_NEXT*9),
-#if !defined(NO_VDD_CHECK) && !defined(VDD_PMU) // NO_VDD_CHECK: no divider fitted; VDD_PMU: the CPU reads the battery from a power chip
+#if U_HAS_DIVIDER // otherwise the CPU reads the battery from a power chip
   /////////////////////////////////////////////////////////////////////////////////
   // Check VDD every second via ADC on voltage divider
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_CHECK_VDD),
-    // Only check VDD every sec 
+    // Only check VDD every sec, and only with a divider fitted (VAR_VDD_EN; else the supply counts as full)
     X_MASK_BNE(LBL_CHECK_VDD+LBL_NEXT*9, NORM_COUNT_MASK),
+    X_RTC_BEQI(LBL_CHECK_VDD+LBL_NEXT*9, VAR_VDD_EN, 0),
     // Read VDD via ADC
     X_ADC_SUM(),                                                  // R0 = ADC_SUM                 
     I_RSHI(R0, R0, 3),                                            // R0 = ADC_SUM /  8
@@ -170,7 +171,7 @@ const ulp_insn_t ulp_code[] = {
   M_LABEL(LBL_CHECK_PARKED),
     X_RTC_BNEI(LBL_CHECK_PARKED+LBL_NEXT*9, VAR_PARK, 2),
     X_RTC_BGEV(LBL_CHECK_PARKED+LBL_NEXT, VAR_ADC_VDD, VAR_ADC_VDDH),
-#ifdef VDD_PMU
+#if U_HAS_PMU
     // Only the CPU can read the battery: wake it every 10 minutes, so a recharged clock starts again
     X_RTC_INC(VAR_PARK_WAKE),
     X_RTC_BLI(LBL_CHECK_PARKED+LBL_NEXT*2, VAR_PARK_WAKE, 600 * ULP_CALL_PER_SEC),
@@ -200,12 +201,12 @@ const ulp_insn_t ulp_code[] = {
   /////////////////////////////////////////////////////////////////////////////////
   // Check reset button
   /////////////////////////////////////////////////////////////////////////////////
-#ifndef NO_RESETBTN
+#if U_HAS_RESETBTN
   M_LABEL(LBL_CHECK_RESETBTN),
-    X_GPIO_GET(RESETBTN_PIN),                                     // Active LOW
+    X_GPIO_GET(U_RESETBTN),                                     // Active LOW
     X_BGZ(LBL_CHECK_RESETBTN+LBL_NEXT*9),
     X_DELAY_MS(50),                                               // Debounce check
-    X_GPIO_GET(RESETBTN_PIN),
+    X_GPIO_GET(U_RESETBTN),
     X_BGZ(LBL_CHECK_RESETBTN+LBL_NEXT*9),                         // At this point, we are certain reset button has been pressed
     X_RTC_BEQI(LBL_CHECK_RESETBTN+LBL_NEXT,   VAR_PAUSE_CLOCK, 0),// VAR_PAUSE_CLOCK == 0
     X_RTC_BEQI(LBL_CHECK_RESETBTN+LBL_NEXT*2, VAR_PAUSE_CLOCK, 2),// VAR_PAUSE_CLOCK == 2
@@ -218,7 +219,7 @@ const ulp_insn_t ulp_code[] = {
     // Reset button press detected when VAR_PAUSE_CLOCK == 2; restart clock
   M_LABEL(LBL_CHECK_RESETBTN+LBL_NEXT*2),
     X_DELAY_MS(50),
-    X_GPIO_GET(RESETBTN_PIN),
+    X_GPIO_GET(U_RESETBTN),
     X_BZ(LBL_CHECK_RESETBTN+LBL_NEXT*2),                          // Wait for reset button to be released
     M_BX(LBL_COMMON_RESTART_CLOCK),
   M_LABEL(LBL_CHECK_RESETBTN+LBL_NEXT*9),
@@ -233,15 +234,15 @@ const ulp_insn_t ulp_code[] = {
     X_MASK_BNE(LBL_CFGBTN+LBL_NEXT, NORM_COUNT_MASK),
     M_BX(LBL_CFGBTN+LBL_NEXT*9),
   M_LABEL(LBL_CFGBTN+LBL_NEXT),
-    X_GPIO_GET(CFGBTN_PIN),                                       // Active LOW
+    X_GPIO_GET(U_CFGBTN),                                       // Active LOW
     X_BGZ(LBL_CFGBTN+LBL_NEXT*3),
     X_RTC_BGEI(LBL_CFGBTN+LBL_NEXT*2, VAR_CFG_ARMED, 200),        // Held: count runs (saturating)
     X_RTC_INC(VAR_CFG_ARMED),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*2),
-    X_GPIO_SET(LEDPIN, LED_ON_LVL),
+    X_GPIO_SET(U_LED, U_LED_ON),
     X_RTC_BLI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, CFG_LONG_RUNS),
     X_MASK_BNE(LBL_CFGBTN+LBL_NEXT*9, 2),                         // Long press: blink
-    X_GPIO_SET(LEDPIN, LED_OFF_LVL),
+    X_GPIO_SET(U_LED, U_LED_OFF),
     M_BX(LBL_CFGBTN+LBL_NEXT*9),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*3),                                 // Released
     X_RTC_BEQI(LBL_CFGBTN+LBL_NEXT*9, VAR_CFG_ARMED, 0),
@@ -252,7 +253,7 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_CFG_ARMED, 0),
     I_WAKE(),
   M_LABEL(LBL_CFGBTN+LBL_NEXT*9),
-#ifdef PEK_IRQ_PIN
+#if U_HAS_PEK
   /////////////////////////////////////////////////////////////////////////////////
   // T-Beam power button: the AXP192 pulls its IRQ line low on a short or long press and holds it there until
   // the CPU clears the status over I2C (which the ULP can't reach). Report it once; the latch is cleared
@@ -264,14 +265,13 @@ const ulp_insn_t ulp_code[] = {
   M_LABEL(LBL_PEK+LBL_NEXT),
     X_RTC_BEQI(LBL_PEK+LBL_NEXT*9, VAR_PEK_EN, 0),
     X_RTC_BNEI(LBL_PEK+LBL_NEXT*9, VAR_PEK_LATCH, 0),
-    X_GPIO_GET(PEK_IRQ_PIN),                                      // Active LOW
+    X_GPIO_GET(U_PEK),                                      // Active LOW
     X_BGZ(LBL_PEK+LBL_NEXT*9),
     X_RTC_SETI(VAR_PEK_LATCH, 1),
     X_RTC_SETI(VAR_WAKE_REASON, WAKE_POWER_KEY),
     I_WAKE(),
   M_LABEL(LBL_PEK+LBL_NEXT*9),
 #endif
-#ifdef RETRO_CONTROLS
   /////////////////////////////////////////////////////////////////////////////////
   // SET switch: wake the main CPU when it moves into or out of SET (not on the once-a-second call)
   /////////////////////////////////////////////////////////////////////////////////
@@ -280,7 +280,7 @@ const ulp_insn_t ulp_code[] = {
     M_BX(LBL_SETSW+LBL_NEXT*9),
   M_LABEL(LBL_SETSW+LBL_NEXT),
     X_RTC_BEQI(LBL_SETSW+LBL_NEXT*9, VAR_RETRO_EN, 0),           // not fitted: the pin may float
-    X_GPIO_GET(RETRO_SET_PIN),                                    // Active LOW
+    X_GPIO_GET(U_SETSW),                                    // Active LOW
     X_BGZ(LBL_SETSW+LBL_NEXT*2),
     X_RTC_BNEI(LBL_SETSW+LBL_NEXT*9, VAR_SET_SW, 0),
     X_RTC_SETI(VAR_SET_SW, 1),
@@ -292,7 +292,6 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_SETI(VAR_WAKE_REASON, WAKE_SET_SWITCH),
     I_WAKE(),
   M_LABEL(LBL_SETSW+LBL_NEXT*9),
-#endif
   /////////////////////////////////////////////////////////////////////////////////
   // Mailbox from main CPU: adjust clock time by +/-1s (hand trim)
   /////////////////////////////////////////////////////////////////////////////////
@@ -370,7 +369,7 @@ const ulp_insn_t ulp_code[] = {
     X_DELAY_MS(MAX_PULSE_MS),
     // If 1 second has passed, we need to update some counters and increment network time
   M_LABEL(LBL_DO_TICK_ACTION+LBL_NEXT*6),
-#if defined(RTC_XTAL32K) || defined(XLOCK_TEST_BIT)
+#if U_HAS_XLOCK || defined(XLOCK_TEST_BIT)
     X_MASK_BNE(LBL_TRIM+LBL_NEXT*6, NORM_COUNT_MASK),             // Relative branch: reaches only +/-127 words,
     M_BX(LBL_TRIM),                                               //   so the jump past the trim and chime code
   M_LABEL(LBL_TRIM+LBL_NEXT*6),                                   //   goes through an absolute one
@@ -418,8 +417,10 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_BEQI(LBL_CHIME+LBL_NEXT*9, VAR_CHIME_EN, 0),
     X_RTC_BNEI(LBL_CHIME+LBL_NEXT*9, VAR_NET_SS, 0),
     X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 0),
-    X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 15),
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT*9, VAR_CHIME_EN, CHIME_EVERY_HOUR),
     X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 30),
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT*9, VAR_CHIME_EN, CHIME_EVERY_HALF),
+    X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 15),
     X_RTC_BEQI(LBL_CHIME+LBL_NEXT, VAR_NET_MM, 45),
     M_BX(LBL_CHIME+LBL_NEXT*9),
   M_LABEL(LBL_CHIME+LBL_NEXT),
@@ -559,11 +560,11 @@ const ulp_insn_t ulp_code[] = {
     I_ANDI(R1, R1, 1),
     M_BXZ(LBL_FN_NORM_TICK+LBL_NEXT*3),
     // For tickpin 2
-    X_TICKR(TICKPIN2, ID_NORM_ON, ID_NORM_OFF),
+    X_TICKR(U_TICK2, ID_NORM_ON, ID_NORM_OFF),
     M_BX(LBL_FN_NORM_TICK+LBL_NEXT*2),
     // For tickpin 1
   M_LABEL(LBL_FN_NORM_TICK+LBL_NEXT*3),
-    X_TICKR(TICKPIN1, ID_NORM_ON, ID_NORM_OFF),
+    X_TICKR(U_TICK1, ID_NORM_ON, ID_NORM_OFF),
     // Flip tickpin
   M_LABEL(LBL_FN_NORM_TICK+LBL_NEXT*2),
     X_FLIP_TICKPIN(),
@@ -583,11 +584,11 @@ const ulp_insn_t ulp_code[] = {
     I_ANDI(R1, R1, 1),
     M_BXZ(LBL_FN_FWD_TICK+LBL_NEXT*3),
     // For tickpin 2
-    X_TICKR(TICKPIN2, ID_FWD_ON, ID_FWD_OFF),
+    X_TICKR(U_TICK2, ID_FWD_ON, ID_FWD_OFF),
     M_BX(LBL_FN_FWD_TICK+LBL_NEXT*2),
     // For tickpin 1
   M_LABEL(LBL_FN_FWD_TICK+LBL_NEXT*3),
-    X_TICKR(TICKPIN1, ID_FWD_ON, ID_FWD_OFF),
+    X_TICKR(U_TICK1, ID_FWD_ON, ID_FWD_OFF),
     // Flip tickpin
   M_LABEL(LBL_FN_FWD_TICK+LBL_NEXT*2),
     X_FLIP_TICKPIN(),
@@ -606,11 +607,11 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_GETR(VAR_TICKPIN, R0),
     X_BGZ(LBL_FN_REV_TICKA+LBL_NEXT),
     // For tickpin 1
-    X_TICK(TICKPIN1, REV_TICKA_ON_US, REV_TICKA_T1_MS),
+    X_TICK(U_TICK1, REV_TICKA_ON_US, REV_TICKA_T1_MS),
     M_BX(LBL_FN_REV_TICKA+LBL_NEXT*2),
     // For tickpin 2
   M_LABEL(LBL_FN_REV_TICKA+LBL_NEXT),
-    X_TICK(TICKPIN2, REV_TICKA_ON_US, REV_TICKA_T1_MS),
+    X_TICK(U_TICK2, REV_TICKA_ON_US, REV_TICKA_T1_MS),
     // Delay and flip tickpin
   M_LABEL(LBL_FN_REV_TICKA+LBL_NEXT*2),
     X_DELAY_MS(REV_TICKA_T2_MS),
@@ -619,11 +620,11 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_GETR(VAR_TICKPIN, R0),
     X_BGZ(LBL_FN_REV_TICKA+LBL_NEXT*3),
     // For tickpin 1
-    X_TICK(TICKPIN1, REV_TICKA_ON_US, REV_TICKA_T3_MS),
+    X_TICK(U_TICK1, REV_TICKA_ON_US, REV_TICKA_T3_MS),
     M_BX(LBL_FN_REV_TICKA+LBL_NEXT*4),
     // For tickpin 2
   M_LABEL(LBL_FN_REV_TICKA+LBL_NEXT*3),
-    X_TICK(TICKPIN2, REV_TICKA_ON_US, REV_TICKA_T3_MS),
+    X_TICK(U_TICK2, REV_TICKA_ON_US, REV_TICKA_T3_MS),
     // Filler delay until MAX_PULSE_MS has passed
   M_LABEL(LBL_FN_REV_TICKA+LBL_NEXT*4),
     X_DELAY_MS(REV_TICKA_FILLER_MS),
@@ -639,11 +640,11 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_GETR(VAR_TICKPIN, R0),
     X_BGZ(LBL_FN_REV_TICKB+LBL_NEXT),
     // For tickpin 1
-    X_TICK(TICKPIN1, REV_TICKB_ON_US, REV_TICKB_T1_MS),
+    X_TICK(U_TICK1, REV_TICKB_ON_US, REV_TICKB_T1_MS),
     M_BX(LBL_FN_REV_TICKB+LBL_NEXT*2),
     // For tickpin 2
   M_LABEL(LBL_FN_REV_TICKB+LBL_NEXT),
-    X_TICK(TICKPIN2, REV_TICKB_ON_US, REV_TICKB_T1_MS),
+    X_TICK(U_TICK2, REV_TICKB_ON_US, REV_TICKB_T1_MS),
     // Delay and flip tickpin
   M_LABEL(LBL_FN_REV_TICKB+LBL_NEXT*2),
     X_DELAY_MS(REV_TICKB_T2_MS),
@@ -652,11 +653,11 @@ const ulp_insn_t ulp_code[] = {
     X_RTC_GETR(VAR_TICKPIN, R0),
     X_BGZ(LBL_FN_REV_TICKB+LBL_NEXT*3),
     // For tickpin 1
-    X_TICK(TICKPIN1, REV_TICKB_ON_US, REV_TICKB_T3_MS),
+    X_TICK(U_TICK1, REV_TICKB_ON_US, REV_TICKB_T3_MS),
     M_BX(LBL_FN_REV_TICKB+LBL_NEXT*4),
     // For tickpin 2
   M_LABEL(LBL_FN_REV_TICKB+LBL_NEXT*3),
-    X_TICK(TICKPIN2, REV_TICKB_ON_US, REV_TICKB_T3_MS),
+    X_TICK(U_TICK2, REV_TICKB_ON_US, REV_TICKB_T3_MS),
     // Filler delay until MAX_PULSE_MS has passed
   M_LABEL(LBL_FN_REV_TICKB+LBL_NEXT*4),
     X_DELAY_MS(REV_TICKB_FILLER_MS),

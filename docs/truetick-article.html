@@ -54,6 +54,7 @@ svg.sch{min-width:0}
 .sch .r{font-weight:600}
 .sch .n{fill:#c0392b;font-size:11px;font-weight:600}
 .sch .p{font-size:11px}
+.sch .m{fill:#5b6069}
 .wave text{font-family:var(--mono);font-size:12px;fill:#16181d}
 .tbl{overflow-x:auto;margin:14px 0}
 table{border-collapse:collapse;width:100%;font:15px/1.4 var(--sans);min-width:520px}
@@ -87,7 +88,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <header class="band"><div class="wrap">
   <div class="kicker">Project · Clocks</div>
   <h1>TrueTick: the clock that <span>sets itself</span></h1>
-  <p class="standfirst">A cheap quartz wall clock drifts by a minute a month and has to come off the wall twice a year for daylight saving. Give it an ESP32 and your WiFi, and it never needs touching again, apart from a battery change. It even chimes the quarters if you like.</p>
+  <p class="standfirst">A cheap quartz wall clock drifts by a minute a month and has to come off the wall twice a year for daylight saving. Give it an ESP32 and your WiFi, and it never needs touching again, apart from a battery change. It even chimes the quarters if you like, and speaks short tips while you set it up.</p>
   <p class="byline">Design and firmware: Sanbroz · based on ESPCLOCK4 by Victor Chew · inspired by the GPS Analog Clock Driver (Silicon Chip, February 2017)</p>
 </div></header>
 
@@ -95,20 +96,24 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 
 <p class="lead">Battery quartz clocks are everywhere because they're cheap, quiet and look good. Their weakness is the little crystal oscillator inside: a couple of seconds a day adds up to a minute or more each month, and twice a year somebody has to fetch a chair to change the hour. TrueTick replaces the clock's own circuit board with an ESP32 that fetches the exact time from the internet, drives the hands itself and corrects them so smoothly that you'll rarely see it happen.</p>
 <p>The idea isn't new. The 2017 GPS-synchronised clock driver did the same with a GPS module and a PIC. Most homes now have WiFi on every wall, though, and the ESP32 brings something the PIC never had: a tiny ultra-low-power co-processor that can drive the hands on its own while the main processor sleeps. That co-processor is what makes a WiFi clock practical on a battery.</p>
+<p>You can build it three ways: on almost any ESP32 development board for a few dollars, on a purpose-made minimum board with a watch crystal for the lowest current, or on a LilyGO T-Beam, which brings a rechargeable 18650 cell, a power-management chip and a GPS receiver for walls out of WiFi range. All three run the same firmware file. It works out which board it's on by itself each time it powers up.</p>
 
 <div class="panel">
 <h3>Features &amp; specifications</h3>
 <ul>
 <li>Drives most battery quartz movements with a stepped second hand</li>
-<li>Time from the internet (NTP) over WiFi, with automatic daylight saving for any IANA time zone</li>
-<li>Hands move forward at 4 steps per second to catch up, or stop and wait when ahead: never backwards</li>
-<li>Settings page on your phone at <code>http://truetick-xxxx.local/</code>, or any name you choose</li>
-<li>One button: press to open the settings page, hold 3 s before changing the battery</li>
+<li>One firmware for every board: ESP32 dev boards (DevKitC, DOIT DevKit V1, NodeMCU-32S, D1 Mini32, LOLIN32 Lite, bare ESP-32S adaptors), the crystal minimum board and the LilyGO T-Beam T22 v1.1, detected at power-on</li>
+<li>Time from the internet (NTP) over WiFi, with automatic daylight saving for any IANA time zone; GPS time on the T-Beam when WiFi or NTP fails</li>
+<li>Hands fast-forward at 2, 4 or 8 steps per second to catch up, or stop and wait when ahead (running backwards is an option)</li>
+<li>Settings page on your phone at <code>http://truetick-xxxx.local/</code>, or any name you choose, with status tiles for battery, last sync and chimes</li>
+<li>Config button: press to open the settings page, hold 3 s before changing the battery</li>
 <li>Status shown by the hands: hold at :55 with no WiFi, :50 with no time server, park at 12:00 on a flat battery</li>
-<li>Optional Westminster or Whittington quarter chimes with hour strikes, and quiet hours</li>
+<li>Optional Westminster or Whittington chimes every quarter, every half hour or on the hour, with hour strikes and quiet hours</li>
+<li>Spoken help through the chime speaker: short tips when you press the buttons, set the clock or change the battery</li>
 <li>Optional Seiko-style controls: an OFF / ON / SET switch and four digit buttons to set it without a phone</li>
-<li>Firmware updates from a GitHub release, automatic or on request</li>
-<li>Optional 32.768 kHz crystal for a stable timebase between syncs; optional GPS later</li>
+<li>Stay-awake jumper for bench work: fitted, the clock never sleeps and its page stays up</li>
+<li>Flash from Windows with one command (<code>flash.ps1</code> finds the board's USB port itself); after that, updates from a GitHub release, automatic or on request</li>
+<li>Optional 32.768 kHz crystal (minimum board), trimmed to about 1 ppm against internet time</li>
 </ul>
 </div>
 
@@ -136,17 +141,18 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
   <text x="120" y="214">GPIO25 high, GPIO27 low</text><text x="560" y="214">then GPIO25 low, GPIO27 high</text>
 </svg>
 </div>
-<figcaption><b>Fig.1:</b> the coil drive. Both ends of the coil go to ESP32 pins, so either can be pulled high. Each pulse is chopped at 10 kHz with 60% on-time, which looks to the coil like about 2 V: close to the 1.5 V cell the movement was designed for, without needing a second supply.</figcaption>
+<figcaption><b>Fig.1:</b> the coil drive. Both ends of the coil go to ESP32 pins, so either can be pulled high. Each pulse is chopped at 10 kHz with 60% on-time, which looks to the coil like about 2 V: close to the 1.5 V cell the movement was designed for, without needing a second supply. Pulse length and strength are settings. On the T-Beam the second coil pin is GPIO13 instead of GPIO27.</figcaption>
 </figure>
 
 <h2>The co-processor does the ticking</h2>
 <p>An ESP32 with WiFi running draws well over 100 mA, far too much to stay awake on a battery. But the chip also contains an Ultra Low Power (ULP) co-processor: a very simple CPU with its own instruction set that keeps running while the main processors are in deep sleep. TrueTick puts the whole timekeeping job on the ULP.</p>
-<p>The ULP wakes eight times a second. Once in every eight runs it delivers a tick pulse and advances two counters: where the hands point, and what the time really is. Every run it compares them. If the hands are behind, it switches to fast-forward and steps four times a second until they catch up. If they're ahead by less than about six hours, it simply stops them and lets real time catch up, so the hands never run backwards. While stopped it still counts real time, so nothing is lost.</p>
-<p>The ULP also reads the battery voltage once a second, watches the button and blinks the LED. Only when it needs something it can't do, it wakes the main processor: to fetch the time, play a chime, or open the settings page.</p>
+<p>The ULP wakes eight times a second. Once in every eight runs it delivers a tick pulse and advances two counters: where the hands point, and what the time really is. Every run it compares them. If the hands are behind, it switches to fast-forward and steps two, four or eight times a second (a setting) until they catch up. If they're ahead, it simply stops them and lets real time catch up; and when they're so far behind that waiting for the time to come round again is quicker than fast-forwarding, it waits instead. Running backwards is available as an option for movements that allow it, but stopping is the default. While stopped it still counts real time, so nothing is lost.</p>
+<p>The ULP also reads the battery voltage once a second (on the T-Beam the main processor reads it from the power chip instead), watches the buttons and the SET switch, and blinks the LED. Only when it needs something it can't do, it wakes the main processor: to fetch the time, play a chime, or open the settings page. It wakes it only for the chimes you've chosen: with half-hour chimes, at :00 and :30 and never at :15 or :45.</p>
 
 <h3>Keeping time between syncs</h3>
 <p>The ULP's wake-up timer runs from the chip's internal 150 kHz RC oscillator, which can be several percent out. TrueTick deals with this the way the GPS driver deals with its crystal: it measures the error. After each internet time check it compares how many seconds the ULP counted with how many really passed, and trims the timer. The first checks come every five minutes. As the timer settles they stretch out to 15 and 30 minutes, then hourly, and finally every two hours.</p>
-<p>Fitting a 32.768 kHz watch crystal to GPIO32 and GPIO33 improves this. The ESP32 can use it as its slow clock, accurate to about 20 parts per million, and TrueTick's <code>xtal</code> firmware build detects it and switches over. The ULP then stops counting its own runs and takes each second straight from the chip's RTC counter, which the crystal drives: one bit of it flips every 32,768 cycles, exactly once a second. Nothing is left to tune, and between syncs the clock keeps time as well as the crystal does. If the crystal isn't fitted or doesn't start, the clock carries on with the internal oscillator and the tuning described above.</p>
+<p>Fitting a 32.768 kHz watch crystal to GPIO32 and GPIO33, as on the minimum board, improves this. The ESP32 can use it as its slow clock, accurate to about 20 parts per million out of the box. The firmware finds the crystal at power-on and switches over. The ULP then stops counting its own runs and takes each second straight from the chip's RTC counter, which the crystal drives: one bit of it flips every 32,768 cycles, once a second. The firmware still measures the crystal against internet time and trims out its error, to about 1 ppm, after which one check a day is enough. If no crystal is fitted or it doesn't start, the clock uses the internal oscillator and the tuning described above.</p>
+<p>The T-Beam has no crystal (its GPIO32 and GPIO33 carry the SET switch and the stay-awake jumper) but it does have a GPS receiver. When WiFi or the time server fails, or if you tell it to use GPS only, it powers the GPS up just long enough to get the time, then switches it off again.</p>
 
 <h3>Getting the time</h3>
 <p>Time comes from NTP, the protocol your computer uses. TrueTick asks the server you choose and falls back to <code>time.google.com</code>, <code>time.cloudflare.com</code> and <code>pool.ntp.org</code>. Time zones are stored by name, such as <code>Europe/London</code> or <code>Australia/Sydney</code>, and converted to the daylight-saving rules for that zone. When the clocks change, the hands fast-forward an hour in spring and wait an hour in autumn.</p>
@@ -164,11 +170,48 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 </div>
 
 <h2>Circuit description</h2>
-<p>The full circuit is shown in Fig.2. It's deliberately minimal: an ESP32-WROOM-32E module and a handful of passives. Blocks are joined by net labels: every label with the same name is the same wire.</p>
+<p>TrueTick needs an original ESP32, as in the ESP32-WROOM-32 and ESP-32S modules. The newer ESP32-C3, -S2, -S3, -C6 and -H2 chips lack the ULP-FSM co-processor that drives the hands in deep sleep, so they can't run it. Within that limit there are three ways to build the clock, and one firmware for all of them:</p>
+<ul>
+<li><b>ESP32 development board</b> (Fig.3): a DevKitC, DOIT DevKit V1, NodeMCU-32S, WeMos/LOLIN D1 Mini32, LOLIN32 Lite or a bare ESP-32S module on an adaptor board, with the coil, an LED and a few switches wired to its header. The easiest to build, but the board's USB chip, regulator and power LED draw current all day, so it suits USB power or bench work better than a battery.</li>
+<li><b>Minimum board</b> (Fig.2): an ESP32-WROOM-32E module, a LiFePO4 cell straight on the 3.3 V rail, a 32.768 kHz crystal and nothing else that draws current. This is the battery version.</li>
+<li><b>LilyGO T-Beam T22 v1.1</b> (Fig.4): a ready-made board with an 18650 holder, a charger and fuel gauge in its AXP192 power chip, a GPS receiver and a LoRa radio. Only the coil, and optionally a speaker and the hand-set controls, are added.</li>
+</ul>
+
+<h3>Finding the board at power-on</h3>
+<p>Before it drives a single pin, the firmware works out what it's running on. First it looks for an AXP192 power chip on the I2C bus (SDA on GPIO21, SCL on GPIO22): if one answers, it's a T-Beam. If not, it tries to start a 32.768 kHz crystal on GPIO32 and GPIO33: if the crystal oscillates, it's the minimum board. Otherwise it uses the ESP32 dev-board pin map. This happens at every power-on and after every restart, such as a firmware update; the answer is kept in RTC memory, so wakes from deep sleep skip the test.</p>
+<p>The ULP's instructions carry their pin numbers, so the firmware holds three compiled copies of the ULP program, one per pin map, and loads the copy for the board it found. On a dev board it also checks whether a battery divider is fitted on GPIO33: it charges the pin low with the internal pull-down, lets go and reads the ADC 0.5 ms later. A bare pin stays near 0 V; a divider of any value up to a few megohms pulls it straight back to half the cell voltage (1.4&ndash;2.1 V), so a reading above 1000 counts means it's fitted. Without a divider the clock treats its supply as always full and never parks the hands for a flat battery. On the minimum board the divider is on GPIO34, which has no internal pulls, so there it's taken as fitted.</p>
+<p>Parts that can't be found by probing, the amplifier and the hand-set controls, are switched on in the settings. The controls are on by default except on the T-Beam, where a ladder that isn't wired would read as OFF.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Function</th><th>ESP32 dev board</th><th>Minimum board</th><th>T-Beam T22 v1.1</th></tr></thead>
+<tbody>
+<tr><td>Clock coil (with optional series R6)</td><td class="n">25, 27</td><td class="n">25, 27</td><td class="n">25, 13</td></tr>
+<tr><td>Status LED</td><td class="n">2 (lit high)</td><td class="n">2 (lit high)</td><td class="n">4 (red, on board, lit low)</td></tr>
+<tr><td>Config button, to GND</td><td class="n">0 (BOOT)</td><td class="n">0</td><td class="n">38 (middle button)</td></tr>
+<tr><td>Pause / factory reset, to GND</td><td class="n">4</td><td class="n">4</td><td>none: middle button held at power-on</td></tr>
+<tr><td>Power button</td><td>–</td><td>–</td><td>PWR, through the AXP192 (IRQ on 35)</td></tr>
+<tr><td>Battery measurement</td><td class="n">1:2 divider on 33 (optional)</td><td class="n">1:2 divider on 34</td><td>AXP192 over I2C</td></tr>
+<tr><td>32.768 kHz crystal</td><td>–</td><td class="n">32, 33</td><td>–</td></tr>
+<tr><td>SET switch, to GND</td><td class="n">14</td><td class="n">14</td><td class="n">32</td></tr>
+<tr><td>OFF + digit buttons H10 H1 M10 M1</td><td class="n">23 + 18 19 21 22</td><td class="n">23 + 18 19 21 22</td><td>ladder on 39 (Fig.4)</td></tr>
+<tr><td>MAX98357A BCLK / LRC / DIN</td><td class="n">26 / 5 / 12</td><td class="n">26 / 5 / 12</td><td class="n">14 / 0 / 2</td></tr>
+<tr><td>PAM8302 input (DAC)</td><td class="n">26 via 1 µF</td><td class="n">26 via 1 µF</td><td>not available</td></tr>
+<tr><td>Amp enable (SD_MODE / SD)</td><td class="n">15</td><td class="n">15</td><td class="n">15</td></tr>
+<tr><td>GPS</td><td>–</td><td>–</td><td>on board: RX 34, TX 12</td></tr>
+<tr><td>Stay-awake jumper, to GND</td><td class="n">13</td><td class="n">13</td><td class="n">33</td></tr>
+<tr><td>Serial (flashing)</td><td>USB</td><td>programming header, 1 / 3</td><td>USB (CP2104)</td></tr>
+</tbody></table></div>
+<p class="note">Numbers are GPIO numbers, as printed on most dev boards. Fig.2 also shows the module pin numbers.</p>
+
+<h3>No resistors on the inputs</h3>
+<p>Every switch and button goes from its pin to ground, and the firmware turns on the chip's own pull-up resistors, so the SET switch, OFF contact, digit buttons, pause button and stay-awake jumper need no resistors. The pull-ups on the RTC pins stay on through deep sleep, so the ULP can watch the config button and SET switch while the main processor sleeps. GPIO34 to GPIO39 are the exception: they have no internal pulls. That's why the T-Beam's SET switch is on GPIO32, and why its resistor ladder on GPIO39 carries its own 470 kΩ pull-up. The minimum board keeps R4 on GPIO0 all the same: it's the boot-mode pin, and the resistor holds it firmly high through reset.</p>
+
+<h3>The minimum board</h3>
+<p>The minimum board is shown in Fig.2. It's deliberately minimal: an ESP32-WROOM-32E module and a handful of passives. Blocks are joined by net labels: every label with the same name is the same wire.</p>
 
 <figure>
 <div class="fig">
-<svg class="sch" viewBox="0 0 1400 1330" role="img" aria-label="TrueTick minimum board schematic: ESP32-WROOM-32E powered from a LiFePO4 cell, with reset RC, battery divider on IO34, 32.768 kHz crystal on IO32 and IO33, clock coil on IO25 and IO27, CONFIG button on IO0, LED on IO2, programming header, an optional MAX98357A I2S chime amplifier on IO26, IO5 and IO12 with its shutdown pin on IO15, an optional switched GPS module, and an 18650 plus regulator alternative.">
+<svg class="sch" viewBox="0 0 1400 1330" role="img" aria-label="TrueTick minimum board schematic: ESP32-WROOM-32E powered from a LiFePO4 cell, with reset RC, battery divider on IO34, 32.768 kHz crystal on IO32 and IO33, clock coil on IO25 and IO27, CONFIG button on IO0, LED on IO2, programming header, an optional MAX98357A I2S chime amplifier on IO26, IO5 and IO12 with its shutdown pin on IO15, a pause button on IO4, a stay-awake jumper on IO13, an optional series resistor R6 for the coil, and an 18650 plus regulator alternative.">
 <rect x="640" y="70" width="200" height="600" class="u"/>
 <text x="740.0" y="56" text-anchor="middle" class="h">U1  ESP32-WROOM-32E</text>
 <line x1="600" y1="130" x2="640" y2="130"/>
@@ -279,23 +322,13 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <line x1="840" y1="520" x2="880" y2="520"/>
 <text x="845" y="515" text-anchor="start" class="v">16</text>
 <text x="832" y="524" text-anchor="end" class="p">IO13</text>
-<polygon class="nl" points="880,520 886,512 938,512 938,528 886,528"/>
-<text x="891" y="524" text-anchor="start" class="n">GPS_EN</text>
+<polygon class="nl" points="880,520 886,512 931,512 931,528 886,528"/>
+<text x="891" y="524" text-anchor="start" class="n">AWAKE</text>
 <line x1="840" y1="560" x2="880" y2="560"/>
-<text x="845" y="555" text-anchor="start" class="v">27</text>
-<text x="832" y="564" text-anchor="end" class="p">IO16</text>
-<polygon class="nl" points="880,560 886,552 945,552 945,568 886,568"/>
-<text x="891" y="564" text-anchor="start" class="n">GPS_TXD</text>
-<line x1="840" y1="600" x2="880" y2="600"/>
-<text x="845" y="595" text-anchor="start" class="v">28</text>
-<text x="832" y="604" text-anchor="end" class="p">IO17</text>
-<polygon class="nl" points="880,600 886,592 945,592 945,608 886,608"/>
-<text x="891" y="604" text-anchor="start" class="n">GPS_RXD</text>
-<line x1="840" y1="640" x2="880" y2="640"/>
-<text x="845" y="635" text-anchor="start" class="v">7</text>
-<text x="832" y="644" text-anchor="end" class="p">IO35</text>
-<polygon class="nl" points="880,640 886,632 945,632 945,648 886,648"/>
-<text x="891" y="644" text-anchor="start" class="n">GPS_PPS</text>
+<text x="845" y="555" text-anchor="start" class="v">26</text>
+<text x="832" y="564" text-anchor="end" class="p">IO4</text>
+<polygon class="nl" points="880,560 886,552 931,552 931,568 886,568"/>
+<text x="891" y="564" text-anchor="start" class="n">PAUSE</text>
 <line x1="700" y1="670" x2="700" y2="690"/>
 <text x="704" y="684" text-anchor="start" class="v">1</text>
 <line x1="740" y1="670" x2="740" y2="690"/>
@@ -460,12 +493,15 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <text x="36" y="616" text-anchor="start" class="v">C5 = C6 ≈ 2 × (CL − 3 pF), for CL = 12.5 pF</text>
 <rect x="1010" y="20" width="370" height="120" rx="6" class="bb"/>
 <text x="1022" y="40" text-anchor="start" class="h">Clock movement</text>
-<line x1="1150" y1="74" x2="1190" y2="74"/>
-<polygon class="nl" points="1150,74 1144,66 1092,66 1092,82 1144,82"/>
-<text x="1139" y="78" text-anchor="end" class="n">COIL_A</text>
-<line x1="1150" y1="100" x2="1190" y2="100"/>
-<polygon class="nl" points="1150,100 1144,92 1092,92 1092,108 1144,108"/>
-<text x="1139" y="104" text-anchor="end" class="n">COIL_B</text>
+<polygon class="nl" points="1100,74 1094,66 1042,66 1042,82 1094,82"/>
+<text x="1089" y="78" text-anchor="end" class="n">COIL_A</text>
+<line x1="1100" y1="74" x2="1120" y2="74"/>
+<rect x="1120" y="68" width="40" height="12"/>
+<line x1="1160" y1="74" x2="1190" y2="74"/>
+<text x="1140" y="60" text-anchor="middle" class="r">R6 (optional)</text>
+<line x1="1100" y1="100" x2="1190" y2="100"/>
+<polygon class="nl" points="1100,100 1094,92 1042,92 1042,108 1094,108"/>
+<text x="1089" y="104" text-anchor="end" class="n">COIL_B</text>
 <rect x="1210" y="60" width="22" height="54"/>
 <line x1="1190" y1="74" x2="1210" y2="74"/>
 <text x="1221" y="78" text-anchor="middle" class="v">1</text>
@@ -641,72 +677,41 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <text x="36" y="1050" text-anchor="start" class="v">PAM8302 instead: IN+ from IO26 through</text>
 <text x="36" y="1068" text-anchor="start" class="v">1 µF, SD to AMP_EN, no I2S lines.</text>
 <rect x="520" y="700" width="470" height="390" rx="6" class="ob"/>
-<text x="532" y="720" text-anchor="start" class="h">Optional: GPS module (fit later)</text>
-<line x1="620" y1="770" x2="620" y2="760"/>
-<line x1="611" y1="760" x2="629" y2="760"/>
-<text x="620" y="755" text-anchor="middle" class="n">+3V3</text>
-<line x1="620" y1="770" x2="620" y2="785"/>
-<rect x="614" y="785" width="12" height="30"/>
-<line x1="620" y1="815" x2="620" y2="830"/>
-<text x="631" y="798" text-anchor="start" class="r">R9</text>
-<text x="631" y="812" text-anchor="start" class="v">100 kΩ</text>
-<line x1="620" y1="830" x2="620" y2="850"/>
-<circle cx="620" cy="850" r="3" class="f"/>
-<polygon class="nl" points="610,850 604,842 552,842 552,858 604,858"/>
-<text x="599" y="854" text-anchor="end" class="n">GPS_EN</text>
-<line x1="610" y1="850" x2="650" y2="850"/>
-<line x1="650" y1="850" x2="660" y2="850"/>
-<line x1="660" y1="836" x2="660" y2="864"/>
-<line x1="665" y1="833" x2="665" y2="843"/>
-<line x1="665" y1="845" x2="665" y2="855"/>
-<line x1="665" y1="857" x2="665" y2="867"/>
-<line x1="665" y1="838" x2="680" y2="838"/>
-<line x1="680" y1="838" x2="680" y2="810"/>
-<line x1="665" y1="862" x2="680" y2="862"/>
-<line x1="680" y1="862" x2="680" y2="890"/>
-<line x1="665" y1="850" x2="680" y2="850"/>
-<line x1="680" y1="850" x2="680" y2="838"/>
-<polygon class="f" points="675,850 669,846 669,854"/>
-<text x="688" y="848" text-anchor="start" class="r">Q3</text>
-<text x="688" y="862" text-anchor="start" class="v">DMG3415</text>
-<line x1="680" y1="810" x2="680" y2="800"/>
-<line x1="671" y1="800" x2="689" y2="800"/>
-<text x="680" y="795" text-anchor="middle" class="n">+3V3</text>
-<line x1="680" y1="890" x2="680" y2="920"/>
-<line x1="680" y1="920" x2="790" y2="920"/>
-<rect x="810" y="906" width="22" height="132"/>
-<line x1="790" y1="920" x2="810" y2="920"/>
-<text x="821" y="924" text-anchor="middle" class="v">1</text>
-<text x="838" y="924" text-anchor="start" class="v">VCC</text>
-<line x1="790" y1="946" x2="810" y2="946"/>
-<text x="821" y="950" text-anchor="middle" class="v">2</text>
-<text x="838" y="950" text-anchor="start" class="v">TX</text>
-<line x1="790" y1="972" x2="810" y2="972"/>
-<text x="821" y="976" text-anchor="middle" class="v">3</text>
-<text x="838" y="976" text-anchor="start" class="v">RX</text>
-<line x1="790" y1="998" x2="810" y2="998"/>
-<text x="821" y="1002" text-anchor="middle" class="v">4</text>
-<text x="838" y="1002" text-anchor="start" class="v">PPS</text>
-<line x1="790" y1="1024" x2="810" y2="1024"/>
-<text x="821" y="1028" text-anchor="middle" class="v">5</text>
-<text x="838" y="1028" text-anchor="start" class="v">GND</text>
-<text x="821" y="898" text-anchor="middle" class="r">J3</text>
-<text x="821" y="1054" text-anchor="middle" class="v"></text>
-<line x1="750" y1="946" x2="790" y2="946"/>
-<polygon class="nl" points="750,946 744,938 685,938 685,954 744,954"/>
-<text x="739" y="950" text-anchor="end" class="n">GPS_TXD</text>
-<line x1="750" y1="972" x2="790" y2="972"/>
-<polygon class="nl" points="750,972 744,964 685,964 685,980 744,980"/>
-<text x="739" y="976" text-anchor="end" class="n">GPS_RXD</text>
-<line x1="750" y1="998" x2="790" y2="998"/>
-<polygon class="nl" points="750,998 744,990 685,990 685,1006 744,1006"/>
-<text x="739" y="1002" text-anchor="end" class="n">GPS_PPS</text>
-<line x1="770" y1="1024" x2="790" y2="1024"/>
-<line x1="770" y1="1024" x2="770" y2="1032"/>
-<line x1="760" y1="1032" x2="780" y2="1032"/>
-<line x1="764" y1="1036" x2="776" y2="1036"/>
-<line x1="768" y1="1040" x2="772" y2="1040"/>
-<text x="536" y="1072" text-anchor="start" class="v">IO13 low = GPS on. Held high in deep sleep.</text>
+<text x="532" y="720" text-anchor="start" class="h">Optional: pause button and stay-awake jumper</text>
+<polygon class="nl" points="600,780 606,772 651,772 651,788 606,788"/>
+<text x="611" y="784" text-anchor="start" class="n">PAUSE</text>
+<line x1="600" y1="780" x2="600" y2="811"/>
+<circle cx="600" cy="814" r="3"/>
+<circle cx="600" cy="834" r="3"/>
+<line x1="600" y1="837" x2="600" y2="852"/>
+<line x1="589" y1="810" x2="589" y2="838"/>
+<line x1="589" y1="824" x2="578" y2="824"/>
+<line x1="578" y1="818" x2="578" y2="830"/>
+<text x="610" y="822" text-anchor="start" class="r">SW7</text>
+<text x="610" y="836" text-anchor="start" class="v">tactile</text>
+<line x1="600" y1="852" x2="600" y2="860"/>
+<line x1="590" y1="860" x2="610" y2="860"/>
+<line x1="594" y1="864" x2="606" y2="864"/>
+<line x1="598" y1="868" x2="602" y2="868"/>
+<polygon class="nl" points="800,780 806,772 851,772 851,788 806,788"/>
+<text x="811" y="784" text-anchor="start" class="n">AWAKE</text>
+<line x1="800" y1="780" x2="800" y2="811"/>
+<circle cx="800" cy="814" r="3" class="f"/>
+<circle cx="800" cy="834" r="3" class="f"/>
+<rect x="792" y="804" width="16" height="40" rx="3"/>
+<line x1="800" y1="837" x2="800" y2="852"/>
+<text x="816" y="822" text-anchor="start" class="r">JP1</text>
+<text x="816" y="836" text-anchor="start" class="v">2-pin header</text>
+<line x1="800" y1="852" x2="800" y2="860"/>
+<line x1="790" y1="860" x2="810" y2="860"/>
+<line x1="794" y1="864" x2="806" y2="864"/>
+<line x1="798" y1="868" x2="802" y2="868"/>
+<text x="536" y="920" text-anchor="start" class="v">SW7: press = pause and open the settings page;</text>
+<text x="536" y="938" text-anchor="start" class="v">hold about 10 s = factory reset.</text>
+<text x="536" y="966" text-anchor="start" class="v">JP1 fitted: the clock never sleeps and the</text>
+<text x="536" y="984" text-anchor="start" class="v">page stays up. For bench work; remove it</text>
+<text x="536" y="1002" text-anchor="start" class="v">before running on the battery.</text>
+<text x="536" y="1030" text-anchor="start" class="v">Both use internal pull-ups: no resistors.</text>
 <rect x="1010" y="700" width="370" height="390" rx="6" class="ob"/>
 <text x="1022" y="720" text-anchor="start" class="h">Alternative: 18650 Li-ion cell</text>
 <line x1="1050" y1="810" x2="1050" y2="825"/>
@@ -765,7 +770,8 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <text x="1026" y="950" text-anchor="start" class="v">Replaces the LiFePO4 cell. R2 stays on</text>
 <text x="1026" y="968" text-anchor="start" class="v">+VBAT (the cell), not on +3V3.</text>
 <text x="1026" y="992" text-anchor="start" class="v">Use a protected cell.</text>
-<text x="1026" y="1016" text-anchor="start" class="v">Build: -DSUPPLY_VLOW=3100</text>
+<text x="1026" y="1016" text-anchor="start" class="v">Raise Boost and Park under Battery</text>
+<text x="1026" y="1034" text-anchor="start" class="v">&amp; warning hands to suit Li-ion.</text>
 <rect x="20" y="1110" width="1360" height="200" rx="6" class="ob"/>
 <text x="32" y="1130" text-anchor="start" class="h">Optional: Seiko-style controls (set without a phone)</text>
 <line x1="80" y1="1230" x2="80" y2="1238"/>
@@ -781,7 +787,7 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <text x="216" y="1201" text-anchor="middle" class="r">ON</text>
 <circle cx="216" cy="1250" r="4"/>
 <text x="216" y="1241" text-anchor="middle" class="r">SET</text>
-<line x1="148" y1="1208" x2="210" y2="1194"/>
+<line x1="148" y1="1208" x2="204" y2="1195"/>
 <line x1="260" y1="1170" x2="300" y2="1170"/>
 <line x1="220" y1="1170" x2="260" y2="1170"/>
 <polygon class="nl" points="300,1170 306,1162 358,1162 358,1178 306,1178"/>
@@ -863,61 +869,773 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 <text x="1060" y="1276" text-anchor="start" class="v">Internal pull-ups; no resistors.</text>
 </svg>
 </div>
-<figcaption><b>Fig.2:</b> the complete circuit. The dashed blocks are optional: the MAX98357A chime amplifier, a switched GPS module for walls without WiFi, the regulator needed if you use a Li-ion 18650 instead of a LiFePO4 cell, and the Seiko-style switch and buttons.</figcaption>
+<figcaption><b>Fig.2:</b> the minimum board. U1 pin numbers are ESP32-WROOM-32E module pins. The dashed blocks are optional: the MAX98357A chime amplifier (or a PAM8302 on the DAC), the pause button and stay-awake jumper, the regulator needed if you use a Li-ion 18650 instead of a LiFePO4 cell, and the Seiko-style switch and buttons. R6 in series with the coil is optional too.</figcaption>
 </figure>
 
 <h3>Power</h3>
 <p>The ESP32 module runs from 3.0 V to 3.6 V. A lithium iron phosphate (LiFePO4) cell sits at 3.2–3.4 V for almost its whole discharge, so it connects straight to the 3.3 V rail with no regulator at all, and nothing wastes current regulating. C1 (220 µF) supplies the 300–400 mA bursts the WiFi radio draws when transmitting, while C2 and C3 decouple the module's supply pin.</p>
-<p>A standard Li-ion 18650 reaches 4.2 V when charged, too much for the ESP32, so it needs regulator U3. It has to be a low-dropout type with a tiny standby current that can still deliver the WiFi bursts. The RT9080-33 draws about 2 µA when idle and supplies 600 mA. Common regulators such as the AMS1117 waste milliamps all day and would flatten the cell in weeks.</p>
+<p>A standard Li-ion 18650 reaches 4.2 V when charged, too much for the ESP32, so it needs regulator U3. It has to be a low-dropout type with a tiny standby current that can still deliver the WiFi bursts. The RT9080-33 draws about 2 µA when idle and supplies 600 mA. Common regulators such as the AMS1117 waste milliamps all day and would flatten the cell in weeks. The firmware's low-battery levels default to suit a LiFePO4 cell on this board (pulses boosted below 3.10 V, hands parked below 3.05 V), so raise them under <b>Battery &amp; warning hands</b> if you fit a Li-ion cell.</p>
 
-<h3>Reset, button and LED</h3>
-<p>R1 and C4 delay the release of the EN (reset) pin, so the chip starts cleanly as the cell is inserted. The CONFIG button SW1 sits on GPIO0, which is also the pin that selects programming mode at reset, so one button serves both. The ULP watches it during deep sleep: a short press opens the settings page and a 3-second hold prepares for a battery change. The clock wakes the main processor when you let go of the button, not while it's held down, so GPIO0 is never low at restart.</p>
-<p>The status LED on GPIO2 is driven by the ULP too: a short flash each second means the time can't be fetched, a long flash means the hands are waiting, and a double flash means the settings page is open.</p>
+<h3>Reset, buttons and LED</h3>
+<p>R1 and C4 delay the release of the EN (reset) pin, so the chip starts cleanly as the cell is inserted. The CONFIG button SW1 sits on GPIO0, which is also the pin that selects programming mode at reset, so one button serves both. The ULP watches it during deep sleep: a short press opens the settings page and a 3-second hold prepares for a battery change. The clock wakes the main processor when you let go of the button, not while it's held down, so GPIO0 is never low at restart. The optional pause button SW7 on GPIO4 stops the hands and opens the page; held for about 10 seconds, it resets every setting to factory defaults.</p>
+<p>The status LED on GPIO2 is driven by the ULP too. Off means all is well; a double blink means the settings page is open; a short blink every 4 seconds means time checks are failing; a short blink every 2 seconds means the hands are ahead and waiting; fast blinking means it's connecting, or the button has been held for 3 s; three long flashes mean it's safe to take the battery out; and steady on means the WiFi setup hotspot is running.</p>
+
+<h3>Stay-awake jumper</h3>
+<p>A jumper from GPIO13 to ground (GPIO33 on the T-Beam) stops the clock going to sleep. The hands keep running as normal, but the main processor stays awake and the settings page stays up, which is handy on the bench while you tune the pulse or watch the serial log. It works in the release firmware, and the settings page says when it's fitted. Pull it off and the clock goes back to sleeping. Don't leave it on a battery-powered clock: an ESP32 that never sleeps flattens a cell in days, not months.</p>
 
 <h3>Battery monitor</h3>
-<p>R2 and R3 halve the cell voltage for the ADC on GPIO34, with C7 to steady the reading. With 1 MΩ resistors this costs under 2 µA. The ULP reads it once a second. Below a set voltage it lengthens the drive pulses by 24% so a tired battery still moves the hands, and a little lower it runs the hands on to 12:00:00 and stops there, so a fresh battery starts from a known position.</p>
+<p>R2 and R3 halve the cell voltage for the ADC on GPIO34, with C7 to steady the reading. With 1 MΩ resistors this costs under 2 µA. The ULP reads it once a second. Below a set voltage it lengthens the drive pulses by 24% so a tired battery still moves the hands, and a little lower it runs the hands on to 12:00:00 and stops there, so a fresh battery starts from a known position. Both levels are settings.</p>
 
 <h3>Driving the movement</h3>
-<p>The coil connects directly between GPIO25 and GPIO27. A quartz movement's coil draws only a few milliamps, well within the ESP32's pin ratings, so no transistors or driver IC are needed. The pins are RTC GPIOs, the ones the ULP can drive while the rest of the chip sleeps.</p>
+<p>The coil connects between GPIO25 and GPIO27 (GPIO25 and GPIO13 on the T-Beam), optionally through a series resistor R6. A quartz movement's coil draws only a few milliamps, well within the ESP32's pin ratings, so no transistors or driver IC are needed. The pins are RTC GPIOs, the ones the ULP can drive while the rest of the chip sleeps. The PWM already brings the 3.3 V supply down to an average of about 2 V; R6 brings the drive closer still to the 1.5 V the movement was designed for, for a quieter tick and less current. Its value depends on the coil's resistance, so measure the coil and choose R6 to suit; many builders will leave it out and use the pulse settings instead.</p>
 
 <h3>Chime amplifier (optional)</h3>
-<p>The chimes are synthesised: each bell is seven sine partials decaying at different rates, up to eight bells ringing at once, rendered at 22 kHz. The samples go out over I2S to U4, a MAX98357A: a class-D amplifier with its own DAC that drives the speaker directly, with no output capacitor. Neither speaker wire goes to ground. Idle with its clocks running, the MAX98357A still draws about 2.5 mA, more than the whole sleeping clock, so its SD_MODE pin goes to GPIO15. The firmware switches the amplifier on just before the first bell and off after the last, and because GPIO15 is an RTC pin it holds the amplifier off through deep sleep, when it draws under 1 µA. The beeps of the SET buttons use the same path.</p>
-<p>A PAM8302 analog amplifier fed from the ESP32's own DAC on GPIO26 works too, with its SD pin on GPIO15. The firmware then fades the DAC's mid-level bias in over 120 ms while the amplifier is still off, so its input capacitor charges silently, and fades it out after switching the amplifier off.</p>
+<p>The chimes are synthesised: each bell is seven sine partials decaying at different rates, up to eight bells ringing at once, rendered at 22,050 samples a second. That takes about a third of the processor at 80 MHz with WiFi off. The samples go out over I2S to U4, a MAX98357A: a class-D amplifier with its own DAC that drives the speaker directly, with no output capacitor. Neither speaker wire goes to ground. Idle with its clocks running, the MAX98357A still draws about 2.5 mA, more than the whole sleeping clock, so its SD_MODE pin goes to GPIO15. The firmware switches the amplifier on just before the first bell and off after the last, and because GPIO15 is an RTC pin it holds the amplifier off through deep sleep, when it draws under 1 µA. The beeps of the SET buttons and the spoken help use the same path. The MAX98357A runs from 3.3 V; on a USB-powered build it can run from 5 V for more volume.</p>
+<p>A PAM8302 analog amplifier fed from the ESP32's own DAC on GPIO26 works too, on the dev board and the minimum board: GPIO26 to its IN+ through a 1 µF capacitor, IN− to ground and its SD pin on GPIO15. Fit one amplifier or the other, never both, and choose <b>I2S amp</b> or <b>DAC amp</b> under Chimes. With the PAM8302 the firmware fades the DAC's mid-level bias in over 120 ms while the amplifier is still off, so its input capacitor charges silently, and fades it out after switching the amplifier off. The T-Beam can only use the MAX98357A, because its GPIO26 belongs to the LoRa radio.</p>
 <p>One catch turned up while testing the DAC output. The ESP32's audio driver switches on <i>both</i> DAC outputs, and the second one is GPIO25, a coil pin. After the first chime the hands froze while the clock went on counting. The firmware now turns GPIO25's DAC off again and returns both coil pins to the ULP after every chime.</p>
 
+<h3>ESP32 development boards</h3>
+<p>Fig.3 shows the same clock built on a development board. The pins are the minimum board's, minus the crystal, so the battery divider moves from GPIO34 to GPIO33. Only the coil is essential: the board's BOOT button is already the config button, and DOIT DevKit V1, NodeMCU-32S and D1 Mini32 boards already have an LED on GPIO2. The DevKitC has no user LED, so add one with a 330 Ω resistor. On a LOLIN32 Lite the LED is on GPIO22, shared with the M1 button (the LED lights while M1 is pressed), and GPIO21 isn't brought out, so there's no M10 button; wire an LED to GPIO2 if you want the status codes.</p>
+<p>The battery divider is optional and found at power-on. Use two equal resistors to halve the supply voltage for GPIO33. The detection works with any value up to a few megohms; check that the Battery tile shows a voltage after fitting it. Leave it out on USB power.</p>
+<p>Several pins are boot-mode straps: GPIO0 (config, BOOT), GPIO2 (LED), GPIO5 (I2S LRC), GPIO12 (I2S DIN) and GPIO15 (amp enable). They're safe as wired. GPIO12 sets the flash voltage and must be low at reset; the MAX98357A's DIN input leaves it alone, so never add a pull-up there. On a bare ESP-32S or WROOM module on an adaptor board, use only the GPIOs listed; the SD0–SD3, CMD and CLK pins belong to the flash chip and must stay unconnected.</p>
+<p>A dev board's USB-serial chip, regulator and power LED draw current all day, more than the rest of the clock combined, so on a battery it won't last anything like the minimum board. It's ideal for a mains-powered clock, or as the first build to try out a movement.</p>
+
+<figure>
+<div class="fig">
+<svg class="sch" viewBox="0 0 1240 960" role="img" aria-label="ESP32 dev board wiring: clock coil on IO25 and IO27 through optional series resistor R6; status LED with 330 ohm resistor on IO2; CONFIG on IO0 (the board's BOOT button) and PAUSE on IO4, both to ground; stay-awake jumper JP1 from IO13 to ground; optional 1:2 battery divider on IO33; optional SET switch on IO14 with OFF on IO23 and digit buttons H10, H1, M10, M1 on IO18, IO19, IO21, IO22, all to ground using internal pull-ups; optional MAX98357A amplifier on IO26, IO5 and IO12 with SD_MODE on IO15, or a PAM8302 fed from IO26 through 1 uF with its SD on IO15.">
+<rect x="60" y="80" width="240" height="710" class="u"/>
+<text x="180.0" y="66" text-anchor="middle" class="h">U1  ESP32 dev board</text>
+<line x1="300" y1="115" x2="340" y2="115"/>
+<text x="292" y="119" text-anchor="end" class="p">IO25</text>
+<polygon class="nl" points="340,115 346,107 398,107 398,123 346,123"/>
+<text x="351" y="119" text-anchor="start" class="n">COIL_A</text>
+<line x1="300" y1="151" x2="340" y2="151"/>
+<text x="292" y="155" text-anchor="end" class="p">IO27</text>
+<polygon class="nl" points="340,151 346,143 398,143 398,159 346,159"/>
+<text x="351" y="155" text-anchor="start" class="n">COIL_B</text>
+<line x1="300" y1="187" x2="340" y2="187"/>
+<text x="292" y="191" text-anchor="end" class="p">IO2</text>
+<polygon class="nl" points="340,187 346,179 377,179 377,195 346,195"/>
+<text x="351" y="191" text-anchor="start" class="n">LED</text>
+<line x1="300" y1="223" x2="340" y2="223"/>
+<text x="292" y="227" text-anchor="end" class="p">IO0</text>
+<polygon class="nl" points="340,223 346,215 398,215 398,231 346,231"/>
+<text x="351" y="227" text-anchor="start" class="n">CONFIG</text>
+<line x1="300" y1="259" x2="340" y2="259"/>
+<text x="292" y="263" text-anchor="end" class="p">IO4</text>
+<polygon class="nl" points="340,259 346,251 391,251 391,267 346,267"/>
+<text x="351" y="263" text-anchor="start" class="n">PAUSE</text>
+<line x1="300" y1="295" x2="340" y2="295"/>
+<text x="292" y="299" text-anchor="end" class="p">IO13</text>
+<polygon class="nl" points="340,295 346,287 391,287 391,303 346,303"/>
+<text x="351" y="299" text-anchor="start" class="n">AWAKE</text>
+<line x1="300" y1="331" x2="340" y2="331"/>
+<text x="292" y="335" text-anchor="end" class="p">IO33</text>
+<polygon class="nl" points="340,331 346,323 426,323 426,339 346,339"/>
+<text x="351" y="335" text-anchor="start" class="n">VBAT_SENSE</text>
+<line x1="300" y1="367" x2="340" y2="367"/>
+<text x="292" y="371" text-anchor="end" class="p">IO14</text>
+<polygon class="nl" points="340,367 346,359 398,359 398,375 346,375"/>
+<text x="351" y="371" text-anchor="start" class="n">SW_SET</text>
+<line x1="300" y1="403" x2="340" y2="403"/>
+<text x="292" y="407" text-anchor="end" class="p">IO23</text>
+<polygon class="nl" points="340,403 346,395 398,395 398,411 346,411"/>
+<text x="351" y="407" text-anchor="start" class="n">SW_OFF</text>
+<line x1="300" y1="439" x2="340" y2="439"/>
+<text x="292" y="443" text-anchor="end" class="p">IO18</text>
+<polygon class="nl" points="340,439 346,431 405,431 405,447 346,447"/>
+<text x="351" y="443" text-anchor="start" class="n">BTN_H10</text>
+<line x1="300" y1="475" x2="340" y2="475"/>
+<text x="292" y="479" text-anchor="end" class="p">IO19</text>
+<polygon class="nl" points="340,475 346,467 398,467 398,483 346,483"/>
+<text x="351" y="479" text-anchor="start" class="n">BTN_H1</text>
+<line x1="300" y1="511" x2="340" y2="511"/>
+<text x="292" y="515" text-anchor="end" class="p">IO21</text>
+<polygon class="nl" points="340,511 346,503 405,503 405,519 346,519"/>
+<text x="351" y="515" text-anchor="start" class="n">BTN_M10</text>
+<line x1="300" y1="547" x2="340" y2="547"/>
+<text x="292" y="551" text-anchor="end" class="p">IO22</text>
+<polygon class="nl" points="340,547 346,539 398,539 398,555 346,555"/>
+<text x="351" y="551" text-anchor="start" class="n">BTN_M1</text>
+<line x1="300" y1="583" x2="340" y2="583"/>
+<text x="292" y="587" text-anchor="end" class="p">IO26</text>
+<polygon class="nl" points="340,583 346,575 412,575 412,591 346,591"/>
+<text x="351" y="587" text-anchor="start" class="n">BCLK/DAC</text>
+<line x1="300" y1="619" x2="340" y2="619"/>
+<text x="292" y="623" text-anchor="end" class="p">IO5</text>
+<polygon class="nl" points="340,619 346,611 405,611 405,627 346,627"/>
+<text x="351" y="623" text-anchor="start" class="n">I2S_LRC</text>
+<line x1="300" y1="655" x2="340" y2="655"/>
+<text x="292" y="659" text-anchor="end" class="p">IO12</text>
+<polygon class="nl" points="340,655 346,647 405,647 405,663 346,663"/>
+<text x="351" y="659" text-anchor="start" class="n">I2S_DIN</text>
+<line x1="300" y1="691" x2="340" y2="691"/>
+<text x="292" y="695" text-anchor="end" class="p">IO15</text>
+<polygon class="nl" points="340,691 346,683 398,683 398,699 346,699"/>
+<text x="351" y="695" text-anchor="start" class="n">AMP_EN</text>
+<line x1="300" y1="727" x2="340" y2="727"/>
+<text x="292" y="731" text-anchor="end" class="p">3V3</text>
+<polygon class="nl" points="340,727 346,719 384,719 384,735 346,735"/>
+<text x="351" y="731" text-anchor="start" class="n">+3V3</text>
+<line x1="300" y1="763" x2="340" y2="763"/>
+<text x="292" y="767" text-anchor="end" class="p">GND</text>
+<polygon class="nl" points="340,763 346,755 377,755 377,771 346,771"/>
+<text x="351" y="767" text-anchor="start" class="n">GND</text>
+<text x="60" y="818" text-anchor="start" class="v">On the board: BOOT button (IO0),</text>
+<text x="60" y="836" text-anchor="start" class="v">EN button, USB-serial chip,</text>
+<text x="60" y="854" text-anchor="start" class="v">3.3 V regulator. Pin labels are</text>
+<text x="60" y="872" text-anchor="start" class="v">silk-screen GPIO numbers.</text>
+<rect x="470" y="20" width="390" height="180" rx="6" class="bb"/>
+<text x="482" y="40" text-anchor="start" class="h">Clock movement</text>
+<polygon class="nl" points="560,90 554,82 502,82 502,98 554,98"/>
+<text x="549" y="94" text-anchor="end" class="n">COIL_A</text>
+<line x1="560" y1="90" x2="580" y2="90"/>
+<rect x="580" y="84" width="40" height="12"/>
+<line x1="620" y1="90" x2="640" y2="90"/>
+<text x="600" y="78" text-anchor="middle" class="r">R6</text>
+<text x="600" y="116" text-anchor="middle" class="v">optional</text>
+<line x1="640" y1="90" x2="700" y2="90"/>
+<polygon class="nl" points="560,140 554,132 502,132 502,148 554,148"/>
+<text x="549" y="144" text-anchor="end" class="n">COIL_B</text>
+<line x1="560" y1="140" x2="700" y2="140"/>
+<rect x="700" y="76" width="22" height="78"/>
+<text x="711" y="70" text-anchor="middle" class="r">J1</text>
+<line x1="722" y1="90" x2="760" y2="90"/>
+<line x1="722" y1="140" x2="760" y2="140"/>
+<path d="M760,90 a8,6.25 0 0 1 0,12.5 a8,6.25 0 0 1 0,12.5 a8,6.25 0 0 1 0,12.5 a8,6.25 0 0 1 0,12.5"/>
+<text x="778" y="112" text-anchor="start" class="r">L1</text>
+<text x="778" y="126" text-anchor="start" class="v">coil</text>
+<text x="486" y="186" text-anchor="start" class="v">R6 sized to the coil (see text)</text>
+<rect x="880" y="20" width="340" height="180" rx="6" class="bb"/>
+<text x="892" y="40" text-anchor="start" class="h">Status LED</text>
+<polygon class="nl" points="960,70 954,62 923,62 923,78 954,78"/>
+<text x="949" y="74" text-anchor="end" class="n">LED</text>
+<line x1="960" y1="70" x2="980" y2="70"/>
+<rect x="980" y="64" width="40" height="12"/>
+<line x1="1020" y1="70" x2="1040" y2="70"/>
+<text x="1000" y="58" text-anchor="middle" class="r">R5</text>
+<text x="1000" y="94" text-anchor="middle" class="v">330 Ω</text>
+<line x1="1040" y1="70" x2="1070" y2="70"/>
+<line x1="1070" y1="70" x2="1070" y2="90"/>
+<polygon points="1061,90 1079,90 1070,106"/>
+<line x1="1061" y1="106" x2="1079" y2="106"/>
+<line x1="1070" y1="106" x2="1070" y2="122"/>
+<line x1="1070" y1="122" x2="1070" y2="130"/>
+<line x1="1060" y1="130" x2="1080" y2="130"/>
+<line x1="1064" y1="134" x2="1076" y2="134"/>
+<line x1="1068" y1="138" x2="1072" y2="138"/>
+<line x1="1082" y1="92" x2="1091" y2="84"/>
+<polygon class="f" points="1093,82 1086,84 1090,88"/>
+<line x1="1082" y1="101" x2="1091" y2="93"/>
+<polygon class="f" points="1093,91 1086,93 1090,97"/>
+<text x="1100" y="100" text-anchor="start" class="r">D1</text>
+<text x="1100" y="114" text-anchor="start" class="v">LED</text>
+<text x="896" y="168" text-anchor="start" class="v">Fitted on DevKit V1, NodeMCU-32S,</text>
+<text x="896" y="186" text-anchor="start" class="v">D1 Mini32. DevKitC: add D1 + R5.</text>
+<rect x="470" y="220" width="390" height="200" rx="6" class="bb"/>
+<text x="482" y="240" text-anchor="start" class="h">Buttons and stay-awake jumper</text>
+<polygon class="nl" points="540,270 546,262 598,262 598,278 546,278"/>
+<text x="551" y="274" text-anchor="start" class="n">CONFIG</text>
+<line x1="540" y1="270" x2="540" y2="286"/>
+<line x1="540" y1="286" x2="540" y2="301"/>
+<circle cx="540" cy="304" r="3"/>
+<circle cx="540" cy="324" r="3"/>
+<line x1="540" y1="327" x2="540" y2="342"/>
+<line x1="529" y1="300" x2="529" y2="328"/>
+<line x1="529" y1="314" x2="518" y2="314"/>
+<line x1="518" y1="308" x2="518" y2="320"/>
+<text x="550" y="312" text-anchor="start" class="r">SW1</text>
+<text x="550" y="326" text-anchor="start" class="v">on board</text>
+<line x1="540" y1="342" x2="540" y2="350"/>
+<line x1="530" y1="350" x2="550" y2="350"/>
+<line x1="534" y1="354" x2="546" y2="354"/>
+<line x1="538" y1="358" x2="542" y2="358"/>
+<polygon class="nl" points="660,270 666,262 711,262 711,278 666,278"/>
+<text x="671" y="274" text-anchor="start" class="n">PAUSE</text>
+<line x1="660" y1="270" x2="660" y2="286"/>
+<line x1="660" y1="286" x2="660" y2="301"/>
+<circle cx="660" cy="304" r="3"/>
+<circle cx="660" cy="324" r="3"/>
+<line x1="660" y1="327" x2="660" y2="342"/>
+<line x1="649" y1="300" x2="649" y2="328"/>
+<line x1="649" y1="314" x2="638" y2="314"/>
+<line x1="638" y1="308" x2="638" y2="320"/>
+<text x="670" y="312" text-anchor="start" class="r">SW7</text>
+<text x="670" y="326" text-anchor="start" class="v">pause</text>
+<line x1="660" y1="342" x2="660" y2="350"/>
+<line x1="650" y1="350" x2="670" y2="350"/>
+<line x1="654" y1="354" x2="666" y2="354"/>
+<line x1="658" y1="358" x2="662" y2="358"/>
+<polygon class="nl" points="780,270 786,262 831,262 831,278 786,278"/>
+<text x="791" y="274" text-anchor="start" class="n">AWAKE</text>
+<line x1="780" y1="270" x2="780" y2="286"/>
+<line x1="780" y1="286" x2="780" y2="301"/>
+<circle cx="780" cy="304" r="3" class="f"/>
+<circle cx="780" cy="324" r="3" class="f"/>
+<rect x="772" y="294" width="16" height="40" rx="3"/>
+<line x1="780" y1="327" x2="780" y2="342"/>
+<text x="796" y="312" text-anchor="start" class="r">JP1</text>
+<text x="796" y="326" text-anchor="start" class="v">awake</text>
+<line x1="780" y1="342" x2="780" y2="350"/>
+<line x1="770" y1="350" x2="790" y2="350"/>
+<line x1="774" y1="354" x2="786" y2="354"/>
+<line x1="778" y1="358" x2="782" y2="358"/>
+<text x="486" y="404" text-anchor="start" class="v">All to GND. Internal pull-ups: no resistors.</text>
+<rect x="880" y="220" width="340" height="200" rx="6" class="ob"/>
+<text x="892" y="240" text-anchor="start" class="h">Battery divider (optional)</text>
+<line x1="931" y1="270" x2="949" y2="270"/>
+<text x="940" y="264" text-anchor="middle" class="n">+VBAT</text>
+<line x1="940" y1="270" x2="940" y2="285"/>
+<rect x="934" y="285" width="12" height="30"/>
+<line x1="940" y1="315" x2="940" y2="330"/>
+<text x="951" y="298" text-anchor="start" class="r">R2</text>
+<text x="951" y="312" text-anchor="start" class="v">= R3</text>
+<circle cx="940" cy="330" r="3" class="f"/>
+<line x1="940" y1="330" x2="1040" y2="330"/>
+<polygon class="nl" points="1040,330 1046,322 1126,322 1126,338 1046,338"/>
+<text x="1051" y="334" text-anchor="start" class="n">VBAT_SENSE</text>
+<line x1="940" y1="330" x2="940" y2="345"/>
+<rect x="934" y="345" width="12" height="30"/>
+<line x1="940" y1="375" x2="940" y2="390"/>
+<text x="951" y="358" text-anchor="start" class="r">R3</text>
+<line x1="940" y1="390" x2="940" y2="398"/>
+<line x1="930" y1="398" x2="950" y2="398"/>
+<line x1="934" y1="402" x2="946" y2="402"/>
+<line x1="938" y1="406" x2="942" y2="406"/>
+<text x="1000" y="372" text-anchor="start" class="v">1:2. Found at power-on;</text>
+<text x="1000" y="390" text-anchor="start" class="v">leave out on USB power.</text>
+<rect x="470" y="440" width="750" height="200" rx="6" class="ob"/>
+<text x="482" y="460" text-anchor="start" class="h">Optional: hand-set controls (SET switch and digit buttons)</text>
+<line x1="520" y1="590" x2="520" y2="598"/>
+<line x1="510" y1="598" x2="530" y2="598"/>
+<line x1="514" y1="602" x2="526" y2="602"/>
+<line x1="518" y1="606" x2="522" y2="606"/>
+<line x1="520" y1="590" x2="520" y2="570"/>
+<line x1="520" y1="570" x2="580" y2="570"/>
+<circle cx="584" cy="570" r="4"/>
+<circle cx="656" cy="530" r="4"/>
+<text x="656" y="521" text-anchor="middle" class="r">OFF</text>
+<circle cx="656" cy="570" r="4"/>
+<text x="656" y="561" text-anchor="middle" class="r">ON</text>
+<circle cx="656" cy="610" r="4"/>
+<text x="656" y="601" text-anchor="middle" class="r">SET</text>
+<line x1="588" y1="568" x2="644" y2="555"/>
+<line x1="660" y1="530" x2="740" y2="530"/>
+<polygon class="nl" points="740,530 746,522 798,522 798,538 746,538"/>
+<text x="751" y="534" text-anchor="start" class="n">SW_OFF</text>
+<line x1="660" y1="610" x2="740" y2="610"/>
+<polygon class="nl" points="740,610 746,602 798,602 798,618 746,618"/>
+<text x="751" y="614" text-anchor="start" class="n">SW_SET</text>
+<text x="476" y="632" text-anchor="start" class="r">SW2 slide switch, 3 positions</text>
+<polygon class="nl" points="830,476 836,468 895,468 895,484 836,484"/>
+<text x="841" y="480" text-anchor="start" class="n">BTN_H10</text>
+<line x1="830" y1="476" x2="830" y2="486"/>
+<line x1="830" y1="486" x2="830" y2="501"/>
+<circle cx="830" cy="504" r="3"/>
+<circle cx="830" cy="524" r="3"/>
+<line x1="830" y1="527" x2="830" y2="542"/>
+<line x1="819" y1="500" x2="819" y2="528"/>
+<line x1="819" y1="514" x2="808" y2="514"/>
+<line x1="808" y1="508" x2="808" y2="520"/>
+<text x="840" y="512" text-anchor="start" class="r">SW3</text>
+<text x="840" y="526" text-anchor="start" class="v">H10</text>
+<line x1="830" y1="542" x2="830" y2="550"/>
+<line x1="820" y1="550" x2="840" y2="550"/>
+<line x1="824" y1="554" x2="836" y2="554"/>
+<line x1="828" y1="558" x2="832" y2="558"/>
+<polygon class="nl" points="930,476 936,468 988,468 988,484 936,484"/>
+<text x="941" y="480" text-anchor="start" class="n">BTN_H1</text>
+<line x1="930" y1="476" x2="930" y2="486"/>
+<line x1="930" y1="486" x2="930" y2="501"/>
+<circle cx="930" cy="504" r="3"/>
+<circle cx="930" cy="524" r="3"/>
+<line x1="930" y1="527" x2="930" y2="542"/>
+<line x1="919" y1="500" x2="919" y2="528"/>
+<line x1="919" y1="514" x2="908" y2="514"/>
+<line x1="908" y1="508" x2="908" y2="520"/>
+<text x="940" y="512" text-anchor="start" class="r">SW4</text>
+<text x="940" y="526" text-anchor="start" class="v">H1</text>
+<line x1="930" y1="542" x2="930" y2="550"/>
+<line x1="920" y1="550" x2="940" y2="550"/>
+<line x1="924" y1="554" x2="936" y2="554"/>
+<line x1="928" y1="558" x2="932" y2="558"/>
+<polygon class="nl" points="1030,476 1036,468 1095,468 1095,484 1036,484"/>
+<text x="1041" y="480" text-anchor="start" class="n">BTN_M10</text>
+<line x1="1030" y1="476" x2="1030" y2="486"/>
+<line x1="1030" y1="486" x2="1030" y2="501"/>
+<circle cx="1030" cy="504" r="3"/>
+<circle cx="1030" cy="524" r="3"/>
+<line x1="1030" y1="527" x2="1030" y2="542"/>
+<line x1="1019" y1="500" x2="1019" y2="528"/>
+<line x1="1019" y1="514" x2="1008" y2="514"/>
+<line x1="1008" y1="508" x2="1008" y2="520"/>
+<text x="1040" y="512" text-anchor="start" class="r">SW5</text>
+<text x="1040" y="526" text-anchor="start" class="v">M10</text>
+<line x1="1030" y1="542" x2="1030" y2="550"/>
+<line x1="1020" y1="550" x2="1040" y2="550"/>
+<line x1="1024" y1="554" x2="1036" y2="554"/>
+<line x1="1028" y1="558" x2="1032" y2="558"/>
+<polygon class="nl" points="1130,476 1136,468 1188,468 1188,484 1136,484"/>
+<text x="1141" y="480" text-anchor="start" class="n">BTN_M1</text>
+<line x1="1130" y1="476" x2="1130" y2="486"/>
+<line x1="1130" y1="486" x2="1130" y2="501"/>
+<circle cx="1130" cy="504" r="3"/>
+<circle cx="1130" cy="524" r="3"/>
+<line x1="1130" y1="527" x2="1130" y2="542"/>
+<line x1="1119" y1="500" x2="1119" y2="528"/>
+<line x1="1119" y1="514" x2="1108" y2="514"/>
+<line x1="1108" y1="508" x2="1108" y2="520"/>
+<text x="1140" y="512" text-anchor="start" class="r">SW6</text>
+<text x="1140" y="526" text-anchor="start" class="v">M1</text>
+<line x1="1130" y1="542" x2="1130" y2="550"/>
+<line x1="1120" y1="550" x2="1140" y2="550"/>
+<line x1="1124" y1="554" x2="1136" y2="554"/>
+<line x1="1128" y1="558" x2="1132" y2="558"/>
+<text x="830" y="602" text-anchor="start" class="v">One pin each, to GND, no resistors.</text>
+<text x="830" y="620" text-anchor="start" class="v">LOLIN32 Lite: no IO21, so no M10.</text>
+<rect x="470" y="660" width="370" height="290" rx="6" class="ob"/>
+<text x="482" y="680" text-anchor="start" class="h">Optional: chime amp MAX98357A (I2S)</text>
+<rect x="600" y="704" width="120" height="180" class="u"/>
+<text x="660" y="696" text-anchor="middle" class="r">U4  MAX98357A</text>
+<line x1="560" y1="730" x2="600" y2="730"/>
+<text x="607" y="734" text-anchor="start" class="p">BCLK</text>
+<polygon class="nl" points="560,730 554,722 488,722 488,738 554,738"/>
+<text x="549" y="734" text-anchor="end" class="n">BCLK/DAC</text>
+<line x1="560" y1="765" x2="600" y2="765"/>
+<text x="607" y="769" text-anchor="start" class="p">LRCLK</text>
+<polygon class="nl" points="560,765 554,757 495,757 495,773 554,773"/>
+<text x="549" y="769" text-anchor="end" class="n">I2S_LRC</text>
+<line x1="560" y1="800" x2="600" y2="800"/>
+<text x="607" y="804" text-anchor="start" class="p">DIN</text>
+<polygon class="nl" points="560,800 554,792 495,792 495,808 554,808"/>
+<text x="549" y="804" text-anchor="end" class="n">I2S_DIN</text>
+<line x1="560" y1="835" x2="600" y2="835"/>
+<text x="607" y="839" text-anchor="start" class="p">SD_MODE</text>
+<polygon class="nl" points="560,835 554,827 502,827 502,843 554,843"/>
+<text x="549" y="839" text-anchor="end" class="n">AMP_EN</text>
+<line x1="580" y1="865" x2="600" y2="865"/>
+<text x="607" y="869" text-anchor="start" class="p">GAIN</text>
+<text x="574" y="869" text-anchor="end" class="v">n.c.</text>
+<text x="713" y="734" text-anchor="end" class="p">VDD</text>
+<text x="713" y="804" text-anchor="end" class="p">OUT+</text>
+<text x="713" y="839" text-anchor="end" class="p">OUT−</text>
+<text x="713" y="869" text-anchor="end" class="p">GND</text>
+<line x1="720" y1="730" x2="810" y2="730"/>
+<line x1="810" y1="730" x2="810" y2="720"/>
+<line x1="801" y1="720" x2="819" y2="720"/>
+<text x="810" y="714" text-anchor="middle" class="n">+3V3</text>
+<circle cx="760" cy="730" r="3" class="f"/>
+<line x1="760" y1="730" x2="760" y2="747"/>
+<line x1="749" y1="747" x2="771" y2="747"/>
+<line x1="749" y1="753" x2="771" y2="753"/>
+<line x1="760" y1="753" x2="760" y2="770"/>
+<text x="775" y="748" text-anchor="start" class="r">C8</text>
+<text x="775" y="762" text-anchor="start" class="v">10 µF</text>
+<line x1="760" y1="770" x2="760" y2="778"/>
+<line x1="750" y1="778" x2="770" y2="778"/>
+<line x1="754" y1="782" x2="766" y2="782"/>
+<line x1="758" y1="786" x2="762" y2="786"/>
+<line x1="720" y1="800" x2="790" y2="800"/>
+<line x1="720" y1="835" x2="790" y2="835"/>
+<line x1="790" y1="800" x2="790" y2="806"/>
+<rect x="783" y="806" width="14" height="22"/>
+<polygon points="797,806 810,796 810,838 797,828"/>
+<line x1="790" y1="828" x2="790" y2="835"/>
+<text x="700" y="906" text-anchor="start" class="r">SP1  4–8 Ω</text>
+<line x1="720" y1="865" x2="740" y2="865"/>
+<line x1="740" y1="865" x2="740" y2="873"/>
+<line x1="730" y1="873" x2="750" y2="873"/>
+<line x1="734" y1="877" x2="746" y2="877"/>
+<line x1="738" y1="881" x2="742" y2="881"/>
+<text x="486" y="926" text-anchor="start" class="v">Speaker floats: never tie OUT− to GND.</text>
+<rect x="860" y="660" width="360" height="290" rx="6" class="ob"/>
+<text x="872" y="680" text-anchor="start" class="h">Or: PAM8302 on the DAC</text>
+<polygon class="nl" points="960,740 954,732 888,732 888,748 954,748"/>
+<text x="949" y="744" text-anchor="end" class="n">BCLK/DAC</text>
+<line x1="960" y1="740" x2="985" y2="740"/>
+<line x1="985" y1="729" x2="985" y2="751"/>
+<line x1="991" y1="729" x2="991" y2="751"/>
+<line x1="991" y1="740" x2="1020" y2="740"/>
+<text x="988" y="720" text-anchor="middle" class="r">C12 1 µF</text>
+<rect x="1020" y="715" width="100" height="140" class="u"/>
+<text x="1070" y="707" text-anchor="middle" class="r">U5  PAM8302</text>
+<text x="1027" y="744" text-anchor="start" class="p">IN+</text>
+<text x="1027" y="779" text-anchor="start" class="p">IN−</text>
+<text x="1027" y="814" text-anchor="start" class="p">SD</text>
+<text x="1027" y="844" text-anchor="start" class="p">GND</text>
+<line x1="1000" y1="775" x2="1020" y2="775"/>
+<line x1="1000" y1="775" x2="1000" y2="783"/>
+<line x1="990" y1="783" x2="1010" y2="783"/>
+<line x1="994" y1="787" x2="1006" y2="787"/>
+<line x1="998" y1="791" x2="1002" y2="791"/>
+<polygon class="nl" points="1000,810 994,802 942,802 942,818 994,818"/>
+<text x="989" y="814" text-anchor="end" class="n">AMP_EN</text>
+<line x1="1000" y1="810" x2="1020" y2="810"/>
+<line x1="1020" y1="840" x2="1010" y2="840"/>
+<line x1="1010" y1="840" x2="1010" y2="850"/>
+<line x1="1000" y1="850" x2="1020" y2="850"/>
+<line x1="1004" y1="854" x2="1016" y2="854"/>
+<line x1="1008" y1="858" x2="1012" y2="858"/>
+<text x="1113" y="744" text-anchor="end" class="p">VDD</text>
+<text x="1113" y="779" text-anchor="end" class="p">OUT+</text>
+<text x="1113" y="814" text-anchor="end" class="p">OUT−</text>
+<line x1="1120" y1="740" x2="1180" y2="740"/>
+<line x1="1180" y1="740" x2="1180" y2="732"/>
+<line x1="1171" y1="732" x2="1189" y2="732"/>
+<text x="1180" y="726" text-anchor="middle" class="n">+3V3</text>
+<line x1="1120" y1="775" x2="1160" y2="775"/>
+<line x1="1120" y1="810" x2="1160" y2="810"/>
+<line x1="1160" y1="775" x2="1160" y2="781"/>
+<rect x="1153" y="781" width="14" height="22"/>
+<polygon points="1167,781 1180,771 1180,813 1167,803"/>
+<line x1="1160" y1="803" x2="1160" y2="810"/>
+<text x="1128" y="880" text-anchor="start" class="r">SP1  4–8 Ω</text>
+<text x="876" y="908" text-anchor="start" class="v">IN+ from IO26 through C12; no I2S.</text>
+<text x="876" y="926" text-anchor="start" class="v">Speaker: DAC amp. Fit one amp only.</text>
+</svg>
+</div>
+<figcaption><b>Fig.3:</b> TrueTick on an ESP32 development board. Pin names are GPIO numbers as printed on the board. Only the coil (J1) is essential; the board's BOOT button is the config button. Every switch goes to ground with the chip's internal pull-up, so none needs a resistor. Fit either the MAX98357A or the PAM8302, not both.</figcaption>
+</figure>
+
+<h3>LilyGO T-Beam</h3>
+<p>The T-Beam T22 v1.1 already carries most of a battery clock: an ESP32, an 18650 cell holder, an AXP192 power chip that charges the cell from USB and measures its voltage, current and charge, a NEO-6M GPS receiver, an SX1276 LoRa radio, a red LED on GPIO4 and a middle button on GPIO38. Its own parts keep their pins, and the clock parts go on the header pins that are left (Fig.4). The firmware holds the LoRa radio in sleep (CS on GPIO18 high, SCK on GPIO5 and MOSI on GPIO27 low, held through deep sleep), and powers the GPS from the AXP192's LDO3 only while it's getting the time.</p>
+<p>The coil goes on GPIO25 and GPIO13. The middle button is the config button; held down at power-on it resets the settings. The PWR button works through the AXP192 (its interrupt is on GPIO35): a short press opens the settings page like the config button, holding it 2 seconds stops the hands and saves their place, and 6 seconds switches the board off. Avoid the RST button: it restarts the chip without saving where the hands are. The blue LED is the AXP192's charge light.</p>
+<p>The SET switch is on GPIO32 with the internal pull-up. There aren't enough free pins for one pin per button, so the OFF contact and the four digit buttons share GPIO39 through a resistor ladder: R8 (470 kΩ) pulls the pin up and C10 (10 nF) steadies it. OFF grounds the pin outright; H10, H1, M10 and M1 pull it down through 220 kΩ, 47 kΩ, 680 kΩ and 1.5 MΩ, and the firmware tells them apart by voltage. The controls are off by default on the T-Beam: turn on <b>Hand-set controls fitted</b> under For the installer once they're wired. The stay-awake jumper goes from GPIO33 to ground.</p>
+<p>The MAX98357A takes BCLK from GPIO14, LRC from GPIO0 and DIN from GPIO2, with SD_MODE on GPIO15, and runs from the 3.3 V pin. On the T22 v1.1 the LoRa DIO1 and DIO2 lines go to the LoRa_IO1 and LoRa_IO2 pads, not to GPIO33 and GPIO32: leave those pads unbridged, or they'll fight the SET switch and jumper. The left header carries VP36, VN39, RST, 15, 35, 32, 33, 25, 14, 13, 2, GND and 5V; the right one TX1, RX3, 23, 4, 0, GND, DCDC1, GND, 21, 22, 3V3, LoRa_IO1 and LoRa_IO2.</p>
+
+<figure>
+<div class="fig">
+<svg class="sch" viewBox="0 0 1240 1010" role="img" aria-label="LilyGO T-Beam T22 v1.1 added wiring: the clock coil on IO25 and IO13 with optional series resistor R6; a three-position slide switch whose SET contact pulls IO32 low using the internal pull-up and whose OFF contact grounds the IO39 ladder; four digit buttons H10, H1, M10 and M1 pulling IO39 down through 220k, 47k, 680k and 1.5M against a 470k pull-up R8 with 10 nF C10; a stay-awake jumper from IO33 to ground; and an optional MAX98357A amplifier on IO14, IO0 and IO2 with its shutdown pin on IO15, powered from 3V3.">
+<rect x="60" y="80" width="210" height="470" class="u"/>
+<text x="165.0" y="66" text-anchor="middle" class="h">U1  LilyGO T-Beam T22 v1.1</text>
+<line x1="270" y1="115" x2="310" y2="115"/>
+<text x="262" y="119" text-anchor="end" class="p">IO25</text>
+<polygon class="nl" points="310,115 316,107 368,107 368,123 316,123"/>
+<text x="321" y="119" text-anchor="start" class="n">COIL_A</text>
+<line x1="270" y1="155" x2="310" y2="155"/>
+<text x="262" y="159" text-anchor="end" class="p">IO13</text>
+<polygon class="nl" points="310,155 316,147 368,147 368,163 316,163"/>
+<text x="321" y="159" text-anchor="start" class="n">COIL_B</text>
+<line x1="270" y1="195" x2="310" y2="195"/>
+<text x="262" y="199" text-anchor="end" class="p">IO32</text>
+<polygon class="nl" points="310,195 316,187 368,187 368,203 316,203"/>
+<text x="321" y="199" text-anchor="start" class="n">SW_SET</text>
+<line x1="270" y1="235" x2="310" y2="235"/>
+<text x="262" y="239" text-anchor="end" class="p">IO39 (VN)</text>
+<polygon class="nl" points="310,235 316,227 368,227 368,243 316,243"/>
+<text x="321" y="239" text-anchor="start" class="n">LADDER</text>
+<line x1="270" y1="275" x2="310" y2="275"/>
+<text x="262" y="279" text-anchor="end" class="p">IO14</text>
+<polygon class="nl" points="310,275 316,267 382,267 382,283 316,283"/>
+<text x="321" y="279" text-anchor="start" class="n">I2S_BCLK</text>
+<line x1="270" y1="315" x2="310" y2="315"/>
+<text x="262" y="319" text-anchor="end" class="p">IO0</text>
+<polygon class="nl" points="310,315 316,307 375,307 375,323 316,323"/>
+<text x="321" y="319" text-anchor="start" class="n">I2S_LRC</text>
+<line x1="270" y1="355" x2="310" y2="355"/>
+<text x="262" y="359" text-anchor="end" class="p">IO2</text>
+<polygon class="nl" points="310,355 316,347 375,347 375,363 316,363"/>
+<text x="321" y="359" text-anchor="start" class="n">I2S_DIN</text>
+<line x1="270" y1="395" x2="310" y2="395"/>
+<text x="262" y="399" text-anchor="end" class="p">IO15</text>
+<polygon class="nl" points="310,395 316,387 368,387 368,403 316,403"/>
+<text x="321" y="399" text-anchor="start" class="n">AMP_EN</text>
+<line x1="270" y1="435" x2="310" y2="435"/>
+<text x="262" y="439" text-anchor="end" class="p">IO33</text>
+<polygon class="nl" points="310,435 316,427 361,427 361,443 316,443"/>
+<text x="321" y="439" text-anchor="start" class="n">AWAKE</text>
+<line x1="270" y1="475" x2="310" y2="475"/>
+<text x="262" y="479" text-anchor="end" class="p">3V3</text>
+<polygon class="nl" points="310,475 316,467 354,467 354,483 316,483"/>
+<text x="321" y="479" text-anchor="start" class="n">+3V3</text>
+<line x1="270" y1="515" x2="310" y2="515"/>
+<text x="262" y="519" text-anchor="end" class="p">GND</text>
+<polygon class="nl" points="310,515 316,507 347,507 347,523 316,523"/>
+<text x="321" y="519" text-anchor="start" class="n">GND</text>
+<text x="60" y="578" text-anchor="start" class="m">Already used on the board:</text>
+<text x="60" y="596" text-anchor="start" class="m">GPS 34, 12 · AXP192 21, 22, 35</text>
+<text x="60" y="614" text-anchor="start" class="m">LoRa 5, 18, 19, 23, 26, 27</text>
+<text x="60" y="632" text-anchor="start" class="m">red LED 4 · middle button 38</text>
+<text x="60" y="700" text-anchor="start" class="h">Optional: stay-awake jumper</text>
+<polygon class="nl" points="100,740 106,732 151,732 151,748 106,748"/>
+<text x="111" y="744" text-anchor="start" class="n">AWAKE</text>
+<line x1="100" y1="740" x2="100" y2="756"/>
+<line x1="100" y1="756" x2="100" y2="771"/>
+<circle cx="100" cy="774" r="3" class="f"/>
+<circle cx="100" cy="794" r="3" class="f"/>
+<rect x="92" y="764" width="16" height="40" rx="3"/>
+<line x1="100" y1="797" x2="100" y2="812"/>
+<text x="116" y="782" text-anchor="start" class="r">JP1</text>
+<text x="116" y="796" text-anchor="start" class="v">to GND</text>
+<line x1="100" y1="812" x2="100" y2="820"/>
+<line x1="90" y1="820" x2="110" y2="820"/>
+<line x1="94" y1="824" x2="106" y2="824"/>
+<line x1="98" y1="828" x2="102" y2="828"/>
+<text x="60" y="860" text-anchor="start" class="v">Bench work only: never sleeps,</text>
+<text x="60" y="878" text-anchor="start" class="v">page always on. Remove it and</text>
+<text x="60" y="896" text-anchor="start" class="v">the clock sleeps again.</text>
+<text x="470" y="60" text-anchor="start" class="h">Clock coil</text>
+<polygon class="nl" points="560,110 554,102 502,102 502,118 554,118"/>
+<text x="549" y="114" text-anchor="end" class="n">COIL_A</text>
+<line x1="560" y1="110" x2="580" y2="110"/>
+<rect x="580" y="104" width="40" height="12"/>
+<line x1="620" y1="110" x2="640" y2="110"/>
+<text x="600" y="98" text-anchor="middle" class="r">R6</text>
+<text x="600" y="136" text-anchor="middle" class="v">optional</text>
+<line x1="640" y1="110" x2="760" y2="110"/>
+<polygon class="nl" points="560,170 554,162 502,162 502,178 554,178"/>
+<text x="549" y="174" text-anchor="end" class="n">COIL_B</text>
+<line x1="560" y1="170" x2="760" y2="170"/>
+<rect x="760" y="92" width="30" height="96"/>
+<text x="775" y="82" text-anchor="middle" class="r">J1</text>
+<line x1="790" y1="110" x2="840" y2="110"/>
+<line x1="790" y1="170" x2="840" y2="170"/>
+<path d="M840,110 a8,7.5 0 0 1 0,15 a8,7.5 0 0 1 0,15 a8,7.5 0 0 1 0,15 a8,7.5 0 0 1 0,15"/>
+<text x="858" y="136" text-anchor="start" class="r">L1</text>
+<text x="858" y="151" text-anchor="start" class="v">movement coil</text>
+<text x="470" y="220" text-anchor="start" class="h">Optional: set the clock by hand (SET switch and digit buttons)</text>
+<polygon class="nl" points="540,330 534,322 482,322 482,338 534,338"/>
+<text x="529" y="334" text-anchor="end" class="n">SW_SET</text>
+<line x1="540" y1="330" x2="656" y2="330"/>
+<text x="546" y="318" text-anchor="start" class="v">internal pull-up</text>
+<circle cx="660" cy="330" r="2.5"/>
+<circle cx="660" cy="360" r="2.5"/>
+<circle cx="660" cy="390" r="2.5"/>
+<text x="670" y="326" text-anchor="start" class="p">SET</text>
+<text x="650" y="364" text-anchor="end" class="p">ON</text>
+<text x="650" y="394" text-anchor="end" class="p">OFF</text>
+<circle cx="710" cy="360" r="2.5"/>
+<line x1="710" y1="360" x2="664" y2="363"/>
+<line x1="710" y1="360" x2="740" y2="360"/>
+<line x1="740" y1="360" x2="740" y2="368"/>
+<line x1="730" y1="368" x2="750" y2="368"/>
+<line x1="734" y1="372" x2="746" y2="372"/>
+<line x1="738" y1="376" x2="742" y2="376"/>
+<text x="720" y="338" text-anchor="start" class="r">SW2</text>
+<text x="764" y="338" text-anchor="start" class="v">slide, 3 positions</text>
+<line x1="660" y1="393" x2="660" y2="450"/>
+<circle cx="660" cy="450" r="3" class="f"/>
+<polygon class="nl" points="540,450 534,442 482,442 482,458 534,458"/>
+<text x="529" y="454" text-anchor="end" class="n">LADDER</text>
+<line x1="540" y1="450" x2="1160" y2="450"/>
+<circle cx="580" cy="450" r="3" class="f"/>
+<line x1="580" y1="450" x2="580" y2="481"/>
+<line x1="568" y1="481" x2="592" y2="481"/>
+<line x1="568" y1="489" x2="592" y2="489"/>
+<line x1="580" y1="489" x2="580" y2="520"/>
+<line x1="580" y1="520" x2="580" y2="528"/>
+<line x1="570" y1="528" x2="590" y2="528"/>
+<line x1="574" y1="532" x2="586" y2="532"/>
+<line x1="578" y1="536" x2="582" y2="536"/>
+<text x="562" y="482" text-anchor="end" class="r">C10</text>
+<text x="562" y="497" text-anchor="end" class="v">10 nF</text>
+<circle cx="780" cy="450" r="3" class="f"/>
+<line x1="771" y1="370" x2="789" y2="370"/>
+<text x="780" y="364" text-anchor="middle" class="n">+3V3</text>
+<line x1="780" y1="370" x2="780" y2="390"/>
+<rect x="774" y="390" width="12" height="40"/>
+<line x1="780" y1="430" x2="780" y2="450"/>
+<text x="794" y="407" text-anchor="start" class="r">R8</text>
+<text x="794" y="422" text-anchor="start" class="v">470 kΩ</text>
+<circle cx="860" cy="450" r="3" class="f"/>
+<line x1="860" y1="450" x2="860" y2="472"/>
+<circle cx="860" cy="475" r="2.5"/>
+<circle cx="860" cy="495" r="2.5"/>
+<line x1="860" y1="498" x2="860" y2="540"/>
+<line x1="850" y1="471" x2="850" y2="499"/>
+<line x1="850" y1="485" x2="842" y2="485"/>
+<line x1="842" y1="479" x2="842" y2="491"/>
+<text x="872" y="482" text-anchor="start" class="r">SW3</text>
+<text x="872" y="497" text-anchor="start" class="v">H10</text>
+<rect x="854" y="540" width="12" height="40"/>
+<line x1="860" y1="580" x2="860" y2="600"/>
+<line x1="860" y1="600" x2="860" y2="608"/>
+<line x1="850" y1="608" x2="870" y2="608"/>
+<line x1="854" y1="612" x2="866" y2="612"/>
+<line x1="858" y1="616" x2="862" y2="616"/>
+<text x="874" y="557" text-anchor="start" class="r">R9</text>
+<text x="874" y="572" text-anchor="start" class="v">220 kΩ</text>
+<circle cx="960" cy="450" r="3" class="f"/>
+<line x1="960" y1="450" x2="960" y2="472"/>
+<circle cx="960" cy="475" r="2.5"/>
+<circle cx="960" cy="495" r="2.5"/>
+<line x1="960" y1="498" x2="960" y2="540"/>
+<line x1="950" y1="471" x2="950" y2="499"/>
+<line x1="950" y1="485" x2="942" y2="485"/>
+<line x1="942" y1="479" x2="942" y2="491"/>
+<text x="972" y="482" text-anchor="start" class="r">SW4</text>
+<text x="972" y="497" text-anchor="start" class="v">H1</text>
+<rect x="954" y="540" width="12" height="40"/>
+<line x1="960" y1="580" x2="960" y2="600"/>
+<line x1="960" y1="600" x2="960" y2="608"/>
+<line x1="950" y1="608" x2="970" y2="608"/>
+<line x1="954" y1="612" x2="966" y2="612"/>
+<line x1="958" y1="616" x2="962" y2="616"/>
+<text x="974" y="557" text-anchor="start" class="r">R10</text>
+<text x="974" y="572" text-anchor="start" class="v">47 kΩ</text>
+<circle cx="1060" cy="450" r="3" class="f"/>
+<line x1="1060" y1="450" x2="1060" y2="472"/>
+<circle cx="1060" cy="475" r="2.5"/>
+<circle cx="1060" cy="495" r="2.5"/>
+<line x1="1060" y1="498" x2="1060" y2="540"/>
+<line x1="1050" y1="471" x2="1050" y2="499"/>
+<line x1="1050" y1="485" x2="1042" y2="485"/>
+<line x1="1042" y1="479" x2="1042" y2="491"/>
+<text x="1072" y="482" text-anchor="start" class="r">SW5</text>
+<text x="1072" y="497" text-anchor="start" class="v">M10</text>
+<rect x="1054" y="540" width="12" height="40"/>
+<line x1="1060" y1="580" x2="1060" y2="600"/>
+<line x1="1060" y1="600" x2="1060" y2="608"/>
+<line x1="1050" y1="608" x2="1070" y2="608"/>
+<line x1="1054" y1="612" x2="1066" y2="612"/>
+<line x1="1058" y1="616" x2="1062" y2="616"/>
+<text x="1074" y="557" text-anchor="start" class="r">R11</text>
+<text x="1074" y="572" text-anchor="start" class="v">680 kΩ</text>
+<line x1="1160" y1="450" x2="1160" y2="472"/>
+<circle cx="1160" cy="475" r="2.5"/>
+<circle cx="1160" cy="495" r="2.5"/>
+<line x1="1160" y1="498" x2="1160" y2="540"/>
+<line x1="1150" y1="471" x2="1150" y2="499"/>
+<line x1="1150" y1="485" x2="1142" y2="485"/>
+<line x1="1142" y1="479" x2="1142" y2="491"/>
+<text x="1172" y="482" text-anchor="start" class="r">SW6</text>
+<text x="1172" y="497" text-anchor="start" class="v">M1</text>
+<rect x="1154" y="540" width="12" height="40"/>
+<line x1="1160" y1="580" x2="1160" y2="600"/>
+<line x1="1160" y1="600" x2="1160" y2="608"/>
+<line x1="1150" y1="608" x2="1170" y2="608"/>
+<line x1="1154" y1="612" x2="1166" y2="612"/>
+<line x1="1158" y1="616" x2="1162" y2="616"/>
+<text x="1174" y="557" text-anchor="start" class="r">R12</text>
+<text x="1174" y="572" text-anchor="start" class="v">1.5 MΩ</text>
+<text x="470" y="650" text-anchor="start" class="v">IO39 reads about 0 V at OFF, 0.30 V (H1), 1.05 V (H10), 1.95 V (M10), 2.51 V (M1); H10 with M10 = 0.86 V.</text>
+<text x="470" y="710" text-anchor="start" class="h">Optional: chime amplifier (MAX98357A, I2S)</text>
+<rect x="630" y="750" width="170" height="200" class="u"/>
+<text x="715" y="740" text-anchor="middle" class="r">U4  MAX98357A</text>
+<line x1="590" y1="780" x2="630" y2="780"/>
+<text x="637" y="784" text-anchor="start" class="p">BCLK</text>
+<polygon class="nl" points="590,780 584,772 518,772 518,788 584,788"/>
+<text x="579" y="784" text-anchor="end" class="n">I2S_BCLK</text>
+<line x1="590" y1="820" x2="630" y2="820"/>
+<text x="637" y="824" text-anchor="start" class="p">LRCLK</text>
+<polygon class="nl" points="590,820 584,812 525,812 525,828 584,828"/>
+<text x="579" y="824" text-anchor="end" class="n">I2S_LRC</text>
+<line x1="590" y1="860" x2="630" y2="860"/>
+<text x="637" y="864" text-anchor="start" class="p">DIN</text>
+<polygon class="nl" points="590,860 584,852 525,852 525,868 584,868"/>
+<text x="579" y="864" text-anchor="end" class="n">I2S_DIN</text>
+<line x1="590" y1="900" x2="630" y2="900"/>
+<text x="637" y="904" text-anchor="start" class="p">SD_MODE</text>
+<polygon class="nl" points="590,900 584,892 532,892 532,908 584,908"/>
+<text x="579" y="904" text-anchor="end" class="n">AMP_EN</text>
+<text x="638" y="940" text-anchor="start" class="p">GAIN</text>
+<text x="622" y="940" text-anchor="end" class="v">n.c.</text>
+<line x1="800" y1="780" x2="840" y2="780"/>
+<text x="792" y="784" text-anchor="end" class="p">VDD</text>
+<line x1="800" y1="825" x2="840" y2="825"/>
+<text x="792" y="829" text-anchor="end" class="p">OUT+</text>
+<line x1="800" y1="870" x2="840" y2="870"/>
+<text x="792" y="874" text-anchor="end" class="p">OUT−</text>
+<line x1="800" y1="915" x2="840" y2="915"/>
+<text x="792" y="919" text-anchor="end" class="p">GND</text>
+<line x1="840" y1="780" x2="870" y2="780"/>
+<line x1="870" y1="780" x2="870" y2="760"/>
+<circle cx="870" cy="760" r="3" class="f"/>
+<line x1="870" y1="760" x2="870" y2="752"/>
+<line x1="861" y1="752" x2="879" y2="752"/>
+<text x="870" y="746" text-anchor="middle" class="n">+3V3</text>
+<line x1="870" y1="760" x2="940" y2="760"/>
+<line x1="940" y1="760" x2="940" y2="777"/>
+<line x1="929" y1="777" x2="951" y2="777"/>
+<line x1="929" y1="783" x2="951" y2="783"/>
+<line x1="940" y1="783" x2="940" y2="800"/>
+<text x="955" y="778" text-anchor="start" class="r">C8</text>
+<text x="955" y="792" text-anchor="start" class="v">10 µF</text>
+<line x1="940" y1="800" x2="940" y2="808"/>
+<line x1="930" y1="808" x2="950" y2="808"/>
+<line x1="934" y1="812" x2="946" y2="812"/>
+<line x1="938" y1="816" x2="942" y2="816"/>
+<line x1="840" y1="825" x2="880" y2="825"/>
+<line x1="840" y1="870" x2="880" y2="870"/>
+<line x1="880" y1="825" x2="880" y2="836"/>
+<rect x="873" y="836" width="14" height="22"/>
+<polygon points="887,836 900,826 900,868 887,858"/>
+<line x1="880" y1="858" x2="880" y2="870"/>
+<text x="906" y="845" text-anchor="start" class="r">SP1</text>
+<text x="906" y="859" text-anchor="start" class="v">4–8 Ω</text>
+<line x1="840" y1="915" x2="840" y2="923"/>
+<line x1="830" y1="923" x2="850" y2="923"/>
+<line x1="834" y1="927" x2="846" y2="927"/>
+<line x1="838" y1="931" x2="842" y2="931"/>
+<text x="470" y="990" text-anchor="start" class="v">AMP_EN high = playing; held low in deep sleep (under 1 µA). Speaker floats: never tie OUT− to GND.</text>
+</svg>
+</div>
+<figcaption><b>Fig.4:</b> the parts added to a LilyGO T-Beam T22 v1.1. Only J1 and the coil (and R6 if you use it) are needed for a clock; the SET switch, digit buttons, amplifier and jumper are optional. GPIO39 has no internal pull-up, so the ladder has its own (R8). The SET switch on GPIO32 and the jumper on GPIO33 use the chip's pull-ups and need no resistors.</figcaption>
+</figure>
+
 <h2>Firmware</h2>
-<p>The firmware is built with PlatformIO on the Arduino framework. The source, and ready-built binaries attached to each release, are at <code>github.com/sanbroz/truetick</code>. There are three release builds:</p>
+<p>The firmware is built with PlatformIO on the Arduino framework. The source, and ready-built binaries attached to each release, are at <code>github.com/sanbroz/truetick</code>. There is one firmware for every board. Each release carries it as <code>truetick-std.bin</code>, plus three copies named <code>truetick-nodiv.bin</code>, <code>truetick-xtal.bin</code> and <code>truetick-tbeam.bin</code>. The four files are identical: the extra names are there only so that clocks still running older per-board firmware find their update. Flash any of them on any board.</p>
+<p>At power-on the firmware finds the board as described earlier, sets its pins, loads that board's copy of the ULP program and picks default settings to suit it. The low-battery levels are an example: boost the pulses below 3.30 V and park below 3.25 V on a dev board with a divider, 3.10 V and 3.05 V on the minimum board's LiFePO4 cell, and 3.50 V and 3.45 V on the T-Beam's 18650.</p>
 <div class="tbl"><table>
-<thead><tr><th>File</th><th>For</th></tr></thead>
+<thead><tr><th>PlatformIO build</th><th>What it's for</th></tr></thead>
 <tbody>
-<tr><td class="n">truetick-xtal.bin</td><td>The board in Fig.2: 32.768 kHz crystal, battery divider on GPIO34</td></tr>
-<tr><td class="n">truetick-std.bin</td><td>ESP32 dev boards with the divider on GPIO33 and no crystal</td></tr>
-<tr><td class="n">truetick-nodiv.bin</td><td>Dev boards with no battery divider (mains-powered or bench use)</td></tr>
+<tr><td class="n">espclock4</td><td>The release firmware, for every board</td></tr>
+<tr><td class="n">espclock4-test</td><td>Deep-sleeps as normal, with a debug log on the serial port and a 60-second settings window</td></tr>
+<tr><td class="n">espclock4-debug</td><td>Always awake, with extra <code>/debug</code> pages</td></tr>
+<tr><td class="n">espclock4-xlocktest</td><td>Bench test of the crystal-lock code on a board without a crystal</td></tr>
 </tbody></table></div>
-<p>After the first flash over the programming pads, updates arrive over WiFi. The settings page can check GitHub and install a newer release, or install a <code>.bin</code> file you upload from your phone. With automatic updates on, the clock checks once a day after a successful time sync. Before restarting into new firmware it records exactly where the hands are, so it carries on without a hiccup.</p>
+<p>After the first flash, updates arrive over WiFi. The settings page can check GitHub and install a newer release, or install a <code>.bin</code> file you upload from your phone. With <b>Update automatically</b> on, the clock checks once a day after a successful time sync. Before restarting into new firmware it records exactly where the hands are, so it carries on without a hiccup.</p>
+
+<h3>Chimes</h3>
+<p>Choose Westminster or Whittington, and when it chimes: <b>every quarter</b>, <b>every half hour</b> or <b>on the hour</b>. The hour can be followed by a strike for each hour, and quiet hours (22:00 to 07:00 unless you change them) keep it silent at night. The ULP wakes the main processor only for the chimes you chose: with half-hour chimes it wakes at :00 and :30, and the quarters cost nothing. A chime wake lasts from about 9 seconds for a quarter to about 32 seconds for the hour with nine strikes.</p>
+
+<h3>Spoken help</h3>
+<p>The clock can talk you through the moments when you're standing in front of it. Eleven short English clips (63 seconds in all, stored as 11,025 Hz 4-bit ADPCM in about 345 KB of flash) play through the chime speaker:</p>
+<ul>
+<li>first setup, telling you to join the TrueTick WiFi network (T-Beam only, before the setup hotspot appears, even before a speaker has been chosen)</li>
+<li>the settings page opening after a button press, or WiFi failing after a button press</li>
+<li>the result of the sync at power-on: connected and on time, no WiFi, or no time server</li>
+<li>the hands saved for a battery change, and a battery change cancelled</li>
+<li>SET mode entered, the time accepted, or an impossible time keyed in</li>
+</ul>
+<p>Speech stops the moment you press a button or move the SET switch, so it never holds you up. It's never spoken on the background wakes for syncs and chimes, so it costs no battery while the clock runs by itself, and it stays silent in quiet hours and on a flat battery. It needs a speaker chosen under Chimes, and can be turned off there with <b>Spoken help</b>.</p>
+
+<h3>The settings page</h3>
+<p>The page opens for five minutes after power-on and after a press of the config button, and stays open while you use it. The home card draws the clock face with the hands where the clock thinks they are, its state, the local time and date, and three tiles: <b>Battery</b> (percentage and days left on the T-Beam, voltage with a divider, or USB / Charging), <b>Last sync</b> and <b>Chimes</b> (Quarters, Half hours, Hours, Quiet now or Off). Two buttons sit underneath: <b>Set the hands</b> and <b>Get the time</b>.</p>
+<p>Below are cards for <b>Chimes</b> (speaker, tune, when to chime, volume, count the hours, spoken help, quiet hours), <b>Time zone</b> and <b>Clock details</b> (status tiles, the clock's name, the LED codes and a link to the power log). <b>For the installer</b> holds the time server, the movement's pulse settings, the battery levels and warning hands, power and GPS on the T-Beam, and firmware updates. The power log, <code>/power.csv</code>, has one line per wake: time, reason, milliseconds awake, USB, battery voltage, average current and net charge.</p>
 
 <h2>Construction</h2>
 <h3>Modifying the clock movement</h3>
 <p>Ease the hands off their shafts, unclip the movement from the clock and open its case. You'll see a small circuit board with the crystal and a blob-covered chip, and the coil: a bobbin of very fine enamelled wire. Cut or unsolder the two coil leads from the board, and solder a short twin lead in their place. The coil wire is fragile, so anchor the new lead with a dab of glue before closing the case.</p>
 <p>Check the modification before going further: touch a 1.5 V cell across the two wires, then reverse it. Each touch should step the second hand by one second.</p>
 
-<h3>The board</h3>
-<p>Everything fits on a small board that can sit on the back of the clock. Fit the ESP32 module first, then the passives, the crystal (as close to GPIO32 and GPIO33 as possible, with short tracks), the button, the LED and the cell holder. GPIO12 sets the flash voltage at reset and must be low then: it carries the amplifier&rsquo;s DIN input, which leaves it alone, so never add a pull-up to it.</p>
+<h3>On an ESP32 dev board</h3>
+<p>Wire the coil to GPIO25 and GPIO27 (Fig.3). Add an LED and 330 Ω resistor from GPIO2 to ground if the board has no LED there. The rest is optional: a pushbutton from GPIO4 to ground for pause and factory reset, the divider on GPIO33, the amplifier, and the hand-set controls on GPIO14, 23, 18, 19, 21 and 22. Fit a two-pin header from GPIO13 to ground for the stay-awake jumper. Flash the board over its USB socket as described below.</p>
+
+<h3>The minimum board</h3>
+<p>Everything fits on a small board that can sit on the back of the clock. Fit the ESP32 module first, then the passives, the crystal (as close to GPIO32 and GPIO33 as possible, with short tracks), the button, the LED and the cell holder. GPIO12 sets the flash voltage at reset and must be low then: it carries the amplifier&rsquo;s DIN input, which leaves it alone, so never add a pull-up to it. The board has no USB socket: the first flash goes through the six-pin programming header J2 with a 3.3 V USB-serial adaptor (3V3, GND, adaptor TX to RX0, adaptor RX to TX0, EN, IO0). Hold CONFIG (IO0) low while you pulse EN to start the bootloader.</p>
+
+<h3>On a T-Beam</h3>
+<p>Solder the coil lead to GPIO25 and GPIO13 on the header (Fig.4), and the optional parts to the pins shown: SET switch to GPIO32, the ladder to GPIO39 (VN), the MAX98357A to GPIO14, 0, 2 and 15, and the stay-awake header to GPIO33. Fit a protected 18650 cell; it charges whenever USB is plugged in. Once the ladder is wired, turn on <b>Hand-set controls fitted</b>. Firmware before 4.3 put the SET switch on another pin; if you're upgrading an older T-Beam build, move that wire to GPIO32.</p>
+
+<h3>Flashing</h3>
+<p>On Windows, run <code>.\flash.ps1</code> from the source folder. It finds the board's USB-serial chip by its USB IDs (Silicon Labs CP210x as on the T-Beam and DevKitC, WCH CH340 and CH9102 as on most low-cost boards, or FTDI), builds the release firmware with PlatformIO and flashes it, so there's no COM port to look up. <code>-List</code> shows the ports it found, <code>-Port COM7</code> picks one when several boards are plugged in, and <code>-Env espclock4-test</code> flashes another build. It refuses boards with the ESP32's native USB port, which belongs to the C3/S2/S3 family. On a bare module or the minimum board, connect the adaptor to the programming header and hold IO0 low while pulsing EN.</p>
+<p>If you're re-flashing a clock that's already running, press <b>Save</b> on its page or press the config button first. Flashing resets the chip, and the clock only records where its hands are on those events.</p>
 
 <h3>First power-up</h3>
 <ol class="steps">
-<li>Flash <code>truetick-xtal.bin</code> through the six programming pads with any USB-serial adaptor: hold CONFIG while pulsing EN to enter programming mode.</li>
-<li>Insert the cell. The LED stays on: the clock is offering a <b>TrueTick-…</b> WiFi network. Join it with your phone and pick your home WiFi.</li>
-<li>Open <code>http://truetick-xxxx.local/</code> (the name is shown on the setup page) and tap <b>Set the hands</b>. A four-step guide stops the clock, walks the second hand to 12, has you set the hour and minute with the knob on the back, and asks what time the hands show.</li>
-<li>Press <b>Start the clock</b>. The hands catch up by themselves.</li>
+<li>Flash the firmware (any of the four release names, or <code>.\flash.ps1</code>).</li>
+<li>Insert the cell or plug in USB. The hands give five quick self-test ticks and the LED stays on: the clock is offering a <b>TrueTick-…</b> WiFi network. A T-Beam with a speaker says so out loud. Join it with your phone and pick your home WiFi.</li>
+<li>Open <code>http://truetick-xxxx.local/</code> (the name is shown on the setup page) and set the time zone. Under Chimes choose your speaker, if any.</li>
+<li>Tap <b>Set the hands</b>. Step 1 stops the clock; step 2 asks what time the hands show, down to the second. Press <b>Start the clock</b> and the hands catch up by themselves. If the second hand is a little early or late afterwards, the last screen lets you nudge it a second at a time.</li>
 </ol>
 
 <h3>Setting it without a phone</h3>
 <p>Flip the slide switch to <b>SET</b> as the second hand reaches 12: the hands stop at once. Turn the knob to put the hour and minute hands anywhere you like, then enter the time they show as four digits in 24-hour format, one button per digit: <b>H10</b> steps the tens of hours (0&ndash;2), <b>H1</b> the hours (0&ndash;9), <b>M10</b> the tens of minutes (0&ndash;5) and <b>M1</b> the minutes (0&ndash;9). The entry starts at 00:00, every press beeps, and a low beep marks a digit going back to 0, so you never count past nine. For 3:37 pm press H10 once, H1 five times, M10 three times and M1 seven times. Flip back to <b>ON</b> (or <b>OFF</b> for no chimes) and the hands run on from there.</p>
-<p>You can set the hands <i>ahead</i>. At 12:35, set them to 12:55 and enter 12:55: the clock sees they're 20 minutes ahead of the real time and holds them still, silently, until 12:55:00, then starts them. It waits like this for anything up to about three hours ahead; further ahead it's quicker to fast-forward round the dial. If the second hand stopped just off 12, press H10 and M10 together to step it one tick. An impossible entry such as 27:10 gets three low beeps and the hands stay stopped until you flip to SET, fix it and flip back. Without WiFi, the time you enter becomes the clock's time.</p>
+<p>You can set the hands <i>ahead</i>. At 12:35, set them to 12:55 and enter 12:55: the clock sees they're 20 minutes ahead of the real time and holds them still, silently, until 12:55:00, then starts them. At the default fast-forward speed it waits like this for anything up to about three hours ahead; further ahead it's quicker to fast-forward round the dial. If the second hand stopped just off 12, press H10 and M10 together to step it one tick. An impossible entry such as 27:10 gets three low beeps and the hands stay stopped until you flip to SET, fix it and flip back. Without WiFi, the time you enter becomes the clock's time.</p>
 
 <h3>Tuning the pulse</h3>
-<p>Movements differ, and a pulse that's too weak misses steps while one that's too strong wastes battery and ticks loudly. The settings page lets you adjust the pulse length and strength. As the GPS clock article stressed, test with the clock <i>hanging upright</i> and the supply turned down to its lowest working level. The second hand climbing from 6 to 12 against gravity is where a weak pulse fails. Shorten the pulse until it misses, then add a few milliseconds of margin.</p>
+<p>Movements differ, and a pulse that's too weak misses steps while one that's too strong wastes battery and ticks loudly. The Movement card under For the installer sets the pulse length and strength (31 ms at 60% by default), separately for normal ticks and fast-forward. As the GPS clock article stressed, test with the clock <i>hanging upright</i> and the supply turned down to its lowest working level. The second hand climbing from 6 to 12 against gravity is where a weak pulse fails. Shorten the pulse until it misses, then add a few milliseconds of margin. Fit the stay-awake jumper while you do this, so the page doesn't time out.</p>
 
 <div class="panel">
 <h3>Several clocks in one house</h3>
@@ -925,62 +1643,108 @@ ol.steps{padding-left:22px}ol.steps li{margin:6px 0;max-width:66ch}
 </div>
 
 <h2>Battery life</h2>
-<p>The GPS clock article worked out its battery life from a table of currents and duty cycles. TrueTick's figures still have to be measured on the finished board, so the table below is an estimate to plan with, not a measurement.</p>
+<p>The GPS clock article worked out its battery life from a table of currents and duty cycles. TrueTick's figures for the minimum board still have to be measured on a finished board, so the table below is an estimate to plan with, not a measurement.</p>
 <div class="tbl"><table>
 <thead><tr><th>Where the charge goes</th><th>Estimate</th><th>Notes</th></tr></thead>
 <tbody>
 <tr><td>Coil pulses</td><td class="n">0.1–0.25 mA</td><td>Depends on the movement and pulse tuning. The 2017 GPS clock measured 0.12 mA.</td></tr>
-<tr><td>WiFi time checks</td><td class="n">≈0.13 mAh each</td><td>Every 2 hours once tuned: about 1.6 mAh a day.</td></tr>
+<tr><td>WiFi time checks</td><td class="n">≈0.13 mAh each</td><td>Every 2 hours once tuned without a crystal: about 1.6 mAh a day. With the crystal trimmed, once a day.</td></tr>
 <tr><td>ULP and deep sleep</td><td class="n">to be measured</td><td>The ULP's pulse timing keeps it busy about half of every run.</td></tr>
-<tr><td>Chimes (optional)</td><td class="n">≈1 mAh per hour chime</td><td>Quarters all night can use more than the clock itself. Use quiet hours.</td></tr>
+<tr><td>Chimes (optional)</td><td class="n">≈1 mAh per hour chime</td><td>Quarters all night can use more than the clock itself. Use quiet hours, or chime only on the half hour or the hour.</td></tr>
 </tbody></table></div>
+<p>The T-Beam measures its own consumption: the AXP192 reports the cell's voltage, its charge and discharge current and a coulomb count, and after six hours on battery the settings page shows the measured average current and the days left, based on the <b>Battery capacity</b> setting (2600 mAh unless you change it; the figure is printed on the cell). The power log records every wake. A battery run-down test on the T-Beam was under way as this was written; its measured current and battery life are <i>to be filled in from that benchmark</i>. A dev board on battery loses most of its charge to its USB chip, regulator and power LED, so it's best powered from USB.</p>
 
 <h2>Troubleshooting</h2>
+<p>Fit the stay-awake jumper while you track down a fault: the clock stays awake with its settings page up, so you can watch the status tiles (and, with the <code>espclock4-test</code> build, the serial log at the USB port) without pressing buttons to wake it.</p>
+<h3>Any board</h3>
 <div class="tbl"><table>
 <thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
 <tbody>
 <tr><td>Hands don't move, settings page says Running</td><td>Coil not connected or still wired to the old board. Test it with a 1.5 V cell.</td></tr>
-<tr><td>Hands miss steps, especially from 6 to 12</td><td>Pulse too weak: lengthen it on the Movement page.</td></tr>
-<tr><td>Fast-forward stutters</td><td>Choose 2 steps per second instead of 4.</td></tr>
+<tr><td>Hands miss steps, especially from 6 to 12</td><td>Pulse too weak: lengthen it or raise its strength on the Movement card. If you fitted R6, try a lower value.</td></tr>
+<tr><td>Fast-forward stutters</td><td>Choose a slower fast-forward speed (2 steps per second instead of 4 or 8).</td></tr>
 <tr><td>Hands stopped at :55 or :50</td><td>No WiFi, or no time server. They catch up once the time is back.</td></tr>
-<tr><td>Hands a second out</td><td>Use “It's 1 second fast/slow” on the settings page.</td></tr>
-<tr><td>Can't open the settings page</td><td>The clock is asleep. Press CONFIG once: the LED double-flashes while the page is open.</td></tr>
+<tr><td>Hands stopped at 12:00</td><td>Flat battery. Fit a fresh one; the clock catches up by itself.</td></tr>
+<tr><td>Hands a second out</td><td>Use the <b>1 second fast</b> / <b>1 second slow</b> buttons at the end of Set the hands.</td></tr>
+<tr><td>Can't open the settings page</td><td>The clock is asleep. Press the config button once: the LED double-blinks while the page is open. Or fit the stay-awake jumper.</td></tr>
+<tr><td>Clock never sleeps; page always up</td><td>The stay-awake jumper is fitted (the page says so), or a wire from GPIO13 (GPIO33 on the T-Beam) is touching ground.</td></tr>
+<tr><td>No chimes or speech</td><td>No speaker chosen under Chimes, quiet hours, or the SET switch at OFF. Check the amplifier's SD/SD_MODE wire to GPIO15.</td></tr>
+<tr><td>Hands stop for no reason, or chimes stay silent, with no hand-set controls wired</td><td>Hand-set controls enabled but not wired: loose pins read as SET or OFF. Turn off <b>Hand-set controls fitted</b>.</td></tr>
+<tr><td><code>flash.ps1</code> finds no port</td><td>Charge-only USB cable, or no driver for the CP210x / CH340 / CH9102 chip. <code>.\flash.ps1 -List</code> shows what it sees. An ESP32-S3 or C3 board is refused: it can't run TrueTick.</td></tr>
+</tbody></table></div>
+<h3>ESP32 dev board and minimum board</h3>
+<div class="tbl"><table>
+<thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
+<tbody>
+<tr><td>Battery tile shows no voltage on a dev board</td><td>No divider found on GPIO33: check the wiring, or use lower resistor values (the test works against the pin's internal pull-down). Without a divider the clock never parks for a flat battery.</td></tr>
+<tr><td>Minimum board runs on the internal oscillator</td><td>Crystal not oscillating: check C5, C6 and short tracks to GPIO32/33. The clock still works, tuned against internet time. (Detection on a built minimum board hasn't been tested yet.)</td></tr>
+<tr><td>Board won't boot, or boots into the bootloader</td><td>A strapping pin held at reset: something pulling GPIO12 high, or GPIO0 low. Never add a pull-up to GPIO12.</td></tr>
+<tr><td>No LED codes on a DevKitC or LOLIN32 Lite</td><td>No LED on GPIO2: fit one with 330 Ω.</td></tr>
+<tr><td>Factory reset by accident</td><td>Pause button (GPIO4) held for about 10 seconds.</td></tr>
+<tr><td>Can't enter programming mode (minimum board)</td><td>Hold IO0 low while pulsing EN, and check TX/RX are crossed.</td></tr>
+</tbody></table></div>
+<h3>T-Beam</h3>
+<div class="tbl"><table>
+<thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead>
+<tbody>
+<tr><td>SET switch does nothing</td><td>Still on the pre-4.3 pin: move it to GPIO32. Turn on <b>Hand-set controls fitted</b>.</td></tr>
+<tr><td>Digit buttons give the wrong digit</td><td>Ladder resistor values or the 470 kΩ pull-up wrong; check against Fig.4.</td></tr>
+<tr><td>SET or jumper acting strangely</td><td>LoRa_IO1 / LoRa_IO2 pads bridged to GPIO33 / 32. Remove the bridges.</td></tr>
+<tr><td>Hands lost after a restart</td><td>RST pressed: it doesn't save the hands. Use PWR held 2 s, or the middle button held 3 s, before removing power.</td></tr>
+<tr><td>No GPS time</td><td>GPS needs sky: up to 3 minutes for a first fix. Check <b>Time from GPS</b> under Power &amp; GPS.</td></tr>
+<tr><td>Days left blank</td><td>Shown only after 6 hours on battery.</td></tr>
 </tbody></table></div>
 
 <h2>Parts list</h2>
 <div class="parts">
-<h4>Semiconductors</h4>
+<h4>Every build</h4>
+<p>1 battery quartz clock with a stepped second hand</p>
+<p>1 2-pin connector or twin lead for the coil (J1)</p>
+<p>1 resistor for R6, optional, value to suit the coil</p>
+<p>1 2-pin header and jumper shunt, stay-awake (JP1)</p>
+<h4>ESP32 dev board version (Fig.3)</h4>
+<p>1 ESP32 dev board: DevKitC, DOIT DevKit V1, NodeMCU-32S, D1 Mini32, LOLIN32 Lite or ESP-32S on an adaptor</p>
+<p>1 3 mm LED and 1 330 Ω resistor (D1, R5), if the board has none on GPIO2</p>
+<p>1 tactile pushbutton for pause (SW7), optional</p>
+<p>2 equal resistors for the GPIO33 divider (R2, R3), optional</p>
+<h4>Minimum board (Fig.2): semiconductors</h4>
 <p>1 ESP32-WROOM-32E module, 4 MB (U1)</p>
 <p>1 high-efficiency 3 mm LED (D1)</p>
-<h4>Capacitors</h4>
+<h4>Minimum board: capacitors</h4>
 <p>1 220 µF 6.3 V low-ESR (C1)</p>
 <p>1 10 µF ceramic (C2)</p>
 <p>2 100 nF ceramic (C3, C7)</p>
 <p>1 1 µF ceramic (C4)</p>
 <p>2 18 pF C0G ceramic (C5, C6)*</p>
-<h4>Resistors</h4>
+<h4>Minimum board: resistors</h4>
 <p>2 1 MΩ 1% (R2, R3)</p>
 <p>2 10 kΩ (R1, R4)</p>
 <p>1 1 kΩ (R5)</p>
-<h4>Miscellaneous</h4>
+<h4>Minimum board: miscellaneous</h4>
 <p>1 32.768 kHz crystal, 12.5 pF load (Y1)</p>
-<p>1 tactile pushbutton (SW1)</p>
+<p>2 tactile pushbuttons (SW1 config; SW7 pause, optional)</p>
 <p>1 LiFePO4 cell, 14500 or 18650 size, with holder (BT1)</p>
-<p>1 2-pin connector for the coil (J1)</p>
-<p>1 6-pad programming header (J2)</p>
-<p>1 battery quartz clock with a stepped second hand</p>
-<h4>Optional chime amplifier</h4>
+<p>1 6-pad programming header (J2) and a 3.3 V USB-serial adaptor</p>
+<h4>Minimum board: optional 18650 version</h4>
+<p>1 RT9080-33 LDO regulator (U3), 2 1 µF ceramic (C9, C10), 1 protected 18650 cell</p>
+<h4>T-Beam version (Fig.4)</h4>
+<p>1 LilyGO T-Beam T22 v1.1 with GPS</p>
+<p>1 protected 18650 Li-ion cell</p>
+<h4>T-Beam hand-set ladder (optional)</h4>
+<p>1 470 kΩ (R8), 1 220 kΩ (R9), 1 47 kΩ (R10), 1 680 kΩ (R11), 1 1.5 MΩ (R12)</p>
+<p>1 10 nF ceramic (C10)</p>
+<h4>Optional chime amplifier (any board)</h4>
 <p>1 MAX98357A I2S amplifier, chip or breakout board (U4)</p>
-<p>1 10 µF and 1 100 nF ceramic (C8, C11)</p>
+<p>1 10 µF ceramic (C8); 1 100 nF (C11) on the minimum board</p>
 <p>1 4–8 Ω speaker, 1–3 W (SP1)</p>
-<h4>Optional Seiko-style controls</h4>
+<h4>Or PAM8302 (dev board and minimum board only)</h4>
+<p>1 PAM8302 amplifier board (U5), 1 1 µF capacitor (C12), 1 4–8 Ω speaker</p>
+<h4>Optional Seiko-style controls (any board)</h4>
 <p>1 3-position slide switch (SW2)</p>
 <p>4 tactile pushbuttons (SW3&ndash;SW6)</p>
-<h4>Optional 18650 version</h4>
-<p>1 RT9080-33 LDO regulator (U3), 2 1 µF ceramic (C9, C10), 1 protected 18650 cell</p>
-<p class="note">* C5 = C6 ≈ 2 × (crystal load capacitance − 3 pF)</p>
+<p class="note">* C5 = C6 ≈ 2 × (crystal load capacitance − 3 pF). Designators are per figure: C10 is the 18650 regulator's capacitor in Fig.2 and the ladder capacitor in Fig.4.</p>
 </div>
 
-<p class="end"><b>Status.</b> TrueTick runs on an ESP32 development board on the bench. The minimum board in Fig.2 and the crystal timebase have not been built and tested yet, and the battery-life figures are estimates. Firmware, schematic and build notes: github.com/sanbroz/truetick.</p>
+<p class="end"><b>Status.</b> Firmware 4.3 is one universal firmware. On an ESP32 DevKitC it has been tested for board detection (no divider), half-hour chime wakes (at :00 and :30, none at :15), the status tiles, the chime-mode and spoken-help settings and the points where speech is triggered; the DevKitC had no speaker, so the clips themselves haven't been heard yet. The T-Beam has been tested with everything up to firmware 4.2.1 (LED, WiFi, chimes, setup, GPS fallback, GitHub updates, PWR button, battery change, power log); universal-firmware detection, the SET switch on GPIO32 and spoken help on the T-Beam are still to be tested. The minimum board in Fig.2 has not been built and tested yet, and its battery-life figures are estimates; the T-Beam's measured battery life is to be filled in from the benchmark. Firmware, schematics and build notes: github.com/sanbroz/truetick.</p>
 
 </main></div>

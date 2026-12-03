@@ -6,9 +6,10 @@
  *   - internal 150 kHz RC (default): drifts by up to ~5% with temperature and voltage
  *   - external 32.768 kHz crystal on GPIO32 (XTAL_32K_P) / GPIO33 (XTAL_32K_N): ~20 ppm
  *
- * Build with -DRTC_XTAL32K and the linker flag -Wl,--wrap=esp_clk_init to use a crystal.
- *   - Cold boot: the crystal is started and checked (frequency within 1% of 32768 Hz). If it doesn't
- *     run, the clock carries on with the internal RC and says so in the log and on the settings page.
+ * Every build links with -Wl,--wrap=esp_clk_init and -Wl,--wrap=rtc_clk_slow_freq_set (platformio.ini).
+ *   - Cold boot: board_detect() starts the crystal and checks it (frequency within 1% of 32768 Hz), unless
+ *     it found a T-Beam (GPIO32/33 are its radio's DIO lines). A crystal that runs makes it the minimum
+ *     board; otherwise the clock runs on the internal RC. On boards without a crystal the wraps do nothing.
  *   - Every deep-sleep wake: this framework build is configured for the internal RC, and its start-up
  *     code (esp_clk_init) switches the slow clock back to RC on every boot. __wrap_esp_clk_init runs
  *     straight after it and selects the crystal again (the oscillator itself keeps running), so the
@@ -44,10 +45,8 @@ static bool slowclk_is_xtal() { return rtc_clk_slow_freq_get() == RTC_SLOW_FREQ_
 static bool slowclk_lock_wanted() {
 #if defined(XLOCK_TEST_BIT)
   return true;
-#elif defined(RTC_XTAL32K)
-  return slowclk_is_xtal();
 #else
-  return false;
+  return slowclk_is_xtal();
 #endif
 }
 
@@ -63,7 +62,6 @@ static String slowclk_describe() {
   return String(buf);
 }
 
-#ifdef RTC_XTAL32K
 static char slowclk_note[48] = "";   // why the crystal isn't used (cold-boot probe), for the log
 
 // Calibrate the running 32 kHz oscillator and select it. Returns false if it isn't running at 32768 Hz +/- 1%.
@@ -122,22 +120,11 @@ extern "C" void __wrap_esp_clk_init(void) {
   RTC_SLOW_MEM[VAR_XLOCK] = 0;
   ulp_set_wakeup_period(0, MAKE_INT(RTC_SLOW_MEM[VAR_ULP_TIMERH] & 0xffff, RTC_SLOW_MEM[VAR_ULP_TIMERL] & 0xffff));
 }
-#endif
 
 // Cold boot: choose the slow clock source before the ULP timer is programmed.
 // Returns true if the source differs from the one the saved ULP tuning was made with.
 static bool slowclk_setup(int saved_source) {
-#ifdef RTC_XTAL32K
-  bool xtal = slowclk_start_xtal();
-#else
-  bool xtal = false;
-#endif
-  debug("slowclk_setup(): %s%s%s", slowclk_describe().c_str(),
-#ifdef RTC_XTAL32K
-    slowclk_note[0] ? ", " : "", slowclk_note
-#else
-    "", ""
-#endif
-  );
+  bool xtal = slowclk_is_xtal();           // started by board_detect()
+  debug("slowclk_setup(): %s%s%s", slowclk_describe().c_str(), slowclk_note[0] ? ", " : "", slowclk_note);
   return saved_source >= 0 && saved_source != (xtal ? 1 : 0);
 }

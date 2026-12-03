@@ -1,0 +1,12 @@
+# Spoken help clips: one per line, "ID|text". Run tools\voice\make_voice.ps1 after editing to rebuild src/voice_clips.h.
+SETUP|Hello! To set up your clock, join the WiFi network whose name starts with TrueTick, on your phone. Then follow the page that opens.
+SETTINGS|The settings page is open. On your phone, open the clock's page to change settings.
+SYNCED|Connected. Your clock has the right time.
+NOWIFI|I can't reach the WiFi. The hands will wait at five to the hour. Press the button to open settings.
+NOWIFI_BTN|I can't reach the WiFi, so the settings page can't open. Please check your router.
+NOTIME|I can't get the time from the internet. The hands will wait at ten to the hour.
+BATT_CHANGE|The hands are saved. You can change the battery now.
+BATT_RESUME|Battery change cancelled. The hands will start again.
+SET|Set mode. With the buttons, enter the time the hands show. Then flip the switch back.
+SET_DONE|Thank you. The clock will now catch up to the right time.
+SET_BAD|That is not a time. Please fix it, then flip the switch again.

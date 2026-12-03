@@ -53,13 +53,11 @@ static const char* power_wake_name(int w) {
 
 // One sample of the currents: at the start of a wake, every 10 s while awake, and just before sleep
 void power_sample() {
-#ifdef BOARD_TBEAM
-  if (!tbeam_pmu_found) return;
+  if (!bd.pmu || !tbeam_pmu_found) return;
   int mv = pmu_batt_mv();
   if (power_first_mv < 0 && mv > 0) power_first_mv = mv;
   power_ma_sum += pmu_batt_ma();
   power_samples++;
-#endif
 }
 
 void power_log_write() {
@@ -73,18 +71,14 @@ void power_log_write() {
     strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", &lt);
   }
   int n = snprintf(line, sizeof(line), "%s,%s,%lu", when, power_wake_name(power_wake), (unsigned long)millis());
-#ifdef BOARD_TBEAM
   int32_t net = 0;
-  bool usb = pmu_read(0x00) & 0x20;
-  if (tbeam_pmu_found && power_samples && pmu_coulomb(net)) {
+  if (bd.pmu && tbeam_pmu_found && power_samples && pmu_coulomb(net)) {
+    bool usb = pmu_read(0x00) & 0x20;
     n += snprintf(line + n, sizeof(line) - n, ",%d,%d,%d,%.2f", usb ? 1 : 0, power_first_mv,
                   (int)(power_ma_sum / power_samples), coulomb_mah(net));
   } else {
     n += snprintf(line + n, sizeof(line) - n, ",,,,");
   }
-#else
-  n += snprintf(line + n, sizeof(line) - n, ",,,,");
-#endif
   snprintf(line + n, sizeof(line) - n, "\n");
   if (FILESYS.exists(POWER_LOG)) {
     File f = FILESYS.open(POWER_LOG, FILE_READ);

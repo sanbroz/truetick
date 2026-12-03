@@ -2,7 +2,8 @@
 #
 #   .\release.ps1 4.2.0
 #
-# Produces release\truetick-std.bin, -nodiv.bin, -xtal.bin and -tbeam.bin stamped with the version.
+# Builds the one firmware for every board and saves it as release\truetick-std.bin, plus copies named
+# truetick-nodiv.bin, -xtal.bin and -tbeam.bin: clocks on older per-board firmware look for those names.
 # Then create a GitHub release with tag v4.2.0 and attach the files (web page or `gh release create`).
 # Clocks with "Update automatically" on install it within a day; others via Firmware > Check for updates.
 param([Parameter(Mandatory = $true)][string]$Version)
@@ -14,10 +15,10 @@ New-Item -ItemType Directory -Force $out | Out-Null
 
 $env:FW_VERSION = $Version.TrimStart('v')
 try {
-  foreach ($build in @(@{ env = 'espclock4'; asset = 'truetick-std.bin' }, @{ env = 'espclock4-nodiv'; asset = 'truetick-nodiv.bin' }, @{ env = 'espclock4-xtal'; asset = 'truetick-xtal.bin' }, @{ env = 'espclock4-tbeam'; asset = 'truetick-tbeam.bin' })) {
-    & $pio run -e $build.env
-    if ($LASTEXITCODE -ne 0) { throw "Build $($build.env) failed" }
-    Copy-Item (Join-Path $PSScriptRoot ".pio\build\$($build.env)\firmware.bin") (Join-Path $out $build.asset) -Force
+  & $pio run -e espclock4
+  if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+  foreach ($asset in @('truetick-std.bin', 'truetick-nodiv.bin', 'truetick-xtal.bin', 'truetick-tbeam.bin')) {
+    Copy-Item (Join-Path $PSScriptRoot ".pio\build\espclock4\firmware.bin") (Join-Path $out $asset) -Force
   }
 } finally {
   Remove-Item Env:FW_VERSION -ErrorAction SilentlyContinue

@@ -83,27 +83,24 @@ static void chime_dac_ramp(bool up);
 // back to the ULP as RTC outputs, or the hands stop moving after a chime.
 static void chime_restore_tick_pins() {
   dac_output_disable(DAC_CHANNEL_1);   // GPIO25
-  init_gpio_pin(TICKPIN1_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
-  init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+  init_gpio_pin(bd.tick1, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+  init_gpio_pin(bd.tick2, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
 }
 
 // Amp shutdown pin (an RTC GPIO, so it stays low through deep sleep)
 void chime_amp(bool on) {
-#if CHIME_AMP_EN >= 0
-  rtc_gpio_set_level((gpio_num_t)CHIME_AMP_EN, on ? 1 : 0);
-#endif
+  if (bd.amp_en >= 0) rtc_gpio_set_level((gpio_num_t)bd.amp_en, on ? 1 : 0);
 }
 
-static const int chime_i2s_pins[] = { CHIME_I2S_BCLK, CHIME_I2S_LRC, CHIME_I2S_DIN };
 
 // Hand the I2S pins to the digital matrix (init_gpio isolates GPIO12), and back to idle afterwards
 static void chime_i2s_pins_claim() {
-  for (int p : chime_i2s_pins) {
+  for (int p : { bd.i2s_bclk, bd.i2s_lrc, bd.i2s_din }) {
     if (rtc_gpio_is_valid_gpio((gpio_num_t)p)) { rtc_gpio_hold_dis((gpio_num_t)p); rtc_gpio_deinit((gpio_num_t)p); }
   }
 }
 static void chime_i2s_pins_release() {
-  for (int p : chime_i2s_pins) {
+  for (int p : { bd.i2s_bclk, bd.i2s_lrc, bd.i2s_din }) {
     if (p == 12) rtc_gpio_isolate(GPIO_NUM_12);
     else pinMode(p, INPUT);
   }
@@ -129,9 +126,9 @@ static bool chime_audio_begin(int mode, bool ramp = true) {
     if (i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL) != ESP_OK) return false;
     chime_i2s_pins_claim();
     i2s_pin_config_t pins = {};
-    pins.bck_io_num = CHIME_I2S_BCLK;
-    pins.ws_io_num = CHIME_I2S_LRC;
-    pins.data_out_num = CHIME_I2S_DIN;
+    pins.bck_io_num = bd.i2s_bclk;
+    pins.ws_io_num = bd.i2s_lrc;
+    pins.data_out_num = bd.i2s_din;
     pins.data_in_num = I2S_PIN_NO_CHANGE;
     i2s_set_pin(I2S_NUM_0, &pins);
   } else if (mode == CHIME_OUT_DAC) {

@@ -22,17 +22,14 @@
 
 #pragma once
 
-#ifdef RETRO_CONTROLS
-
 enum { RB_HP = 1, RB_HM = 2, RB_MP = 4, RB_MM = 8 };   // H10, H1, M10, M1
 
 static bool retro_audio = false;              // beep session open
-static bool retro_session = false;            // CPU-side SET handling running (re-armed after deep sleep)
+// retro_session (CPU-side SET handling running, re-armed after deep sleep) is defined in voice.h
 static bool retro_bad = false;                // last entry wasn't a time: wait for SET again before retrying
 static int retro_dbg_set = -1;                // /debug/retro: -1 = real switch, 0/1 = simulated position
 static volatile int retro_dbg_press = 0;      // /debug/retro: one simulated press (RB_* mask)
 
-#ifdef RETRO_LADDER_CH
 // OFF and the four digit buttons on one ADC pin (T-Beam). 470k pull-up from 3V3 to the ADC pin, 10 nF from
 // the ADC pin to GND, and each contact from the ADC pin to GND through:
 //   OFF 0 (direct)   H1 47k   H10 220k   M10 680k   M1 1.5M
@@ -43,12 +40,12 @@ static void retro_ladder_enable(bool on) {
   if (!on || retro_ladder_on) return;
   retro_ladder_on = true;
   adc1_config_width(ADC_WIDTH_BIT_12);
-  adc1_config_channel_atten(RETRO_LADDER_CH, ADC_ATTEN_DB_11);
+  adc1_config_channel_atten(bd.retro_ladder_ch, ADC_ATTEN_DB_11);
 }
 static int retro_ladder_mv() {
   int sum = 0;
-  adc1_get_raw(RETRO_LADDER_CH);
-  for (int i = 0; i < 8; i++) sum += adc1_get_raw(RETRO_LADDER_CH);
+  adc1_get_raw(bd.retro_ladder_ch);
+  for (int i = 0; i < 8; i++) sum += adc1_get_raw(bd.retro_ladder_ch);
   return adc_to_voltage(sum / 8);
 }
 static int retro_ladder_decode(int mv) {
@@ -60,52 +57,42 @@ static int retro_ladder_decode(int mv) {
   if (mv > 150)  return RB_HM;
   return -1;                                            // OFF position
 }
-#endif
 
 static void retro_init_pins() {
-#ifdef RETRO_LADDER_CH
-  retro_ladder_enable(true);
-#else
-  pinMode(RETRO_OFF_PIN, INPUT_PULLUP);
-  pinMode(RETRO_HP_PIN, INPUT_PULLUP);
-  pinMode(RETRO_HM_PIN, INPUT_PULLUP);
-  pinMode(RETRO_MP_PIN, INPUT_PULLUP);
-  pinMode(RETRO_MM_PIN, INPUT_PULLUP);
-#endif
+  if (bd.retro_ladder_gpio >= 0) { retro_ladder_enable(true); return; }
+  for (int p : { bd.retro_off, bd.retro_hp, bd.retro_hm, bd.retro_mp, bd.retro_mm }) pinMode(p, INPUT_PULLUP);
 }
 
 static bool retro_set_switch() {
   if (retro_dbg_set >= 0) return retro_dbg_set == 1;
   if (!cparams.retro) return false;                     // not fitted: the pin may float
-  return rtc_gpio_get_level(RETRO_SET_GPIO) == 0;
+  return rtc_gpio_get_level(bd.retro_set) == 0;
 }
 
 // OFF position of the slide switch: chimes silent
 bool retro_chimes_off() {
   if (!cparams.retro) return false;
-#ifdef RETRO_LADDER_CH
-  retro_ladder_enable(true);
-  return retro_ladder_decode(retro_ladder_mv()) < 0;
-#else
-  pinMode(RETRO_OFF_PIN, INPUT_PULLUP);
+  if (bd.retro_ladder_gpio >= 0) {
+    retro_ladder_enable(true);
+    return retro_ladder_decode(retro_ladder_mv()) < 0;
+  }
+  pinMode(bd.retro_off, INPUT_PULLUP);
   delayMicroseconds(50);
-  return digitalRead(RETRO_OFF_PIN) == LOW;
-#endif
+  return digitalRead(bd.retro_off) == LOW;
 }
 
 static int retro_buttons() {
   if (!cparams.retro) return 0;
-#ifdef RETRO_LADDER_CH
-  retro_ladder_enable(true);
-  return max(0, retro_ladder_decode(retro_ladder_mv()));
-#else
+  if (bd.retro_ladder_gpio >= 0) {
+    retro_ladder_enable(true);
+    return max(0, retro_ladder_decode(retro_ladder_mv()));
+  }
   int m = 0;
-  if (digitalRead(RETRO_HP_PIN) == LOW) m |= RB_HP;
-  if (digitalRead(RETRO_HM_PIN) == LOW) m |= RB_HM;
-  if (digitalRead(RETRO_MP_PIN) == LOW) m |= RB_MP;
-  if (digitalRead(RETRO_MM_PIN) == LOW) m |= RB_MM;
+  if (digitalRead(bd.retro_hp) == LOW) m |= RB_HP;
+  if (digitalRead(bd.retro_hm) == LOW) m |= RB_HM;
+  if (digitalRead(bd.retro_mp) == LOW) m |= RB_MP;
+  if (digitalRead(bd.retro_mm) == LOW) m |= RB_MM;
   return m;
-#endif
 }
 
 // Beep, or blink the LED when there is no speaker
@@ -130,6 +117,7 @@ static void retro_enter() {
   _set(VAR_PAUSE_CLOCK, 2);                             // stop where they are: the user flipped at :00
   retro_session_start();
   retro_beep(880, 350);
+  voice_say(VOICE_SET);
   set_msg("SET: enter the time the hands show");
 }
 
@@ -140,6 +128,7 @@ static void retro_exit() {
   int h = _get(VAR_RETRO_H), m = _get(VAR_RETRO_M);
   if (h > 23) {                                          // e.g. 27: not a time, stay in SET to correct it
     for (int i = 0; i < 3; i++) { retro_beep(330, 120); delay(100); }
+    voice_say(VOICE_SET_BAD);
     char msg[48];
     snprintf(msg, sizeof(msg), "%02d:%02d is not a time: fix it, then flip again", h, m);
     set_msg(msg);
@@ -164,6 +153,7 @@ static void retro_exit() {
   _set(VAR_PAUSE_CLOCK, 0);
   save_config();
   retro_beep(1320, 80); delay(80); retro_beep(1320, 80);
+  voice_say(VOICE_SET_DONE);
   if (retro_audio) chime_beep_end();
   retro_audio = false;
   retro_session = false;
@@ -225,7 +215,3 @@ static void retro_debug(int set, const String& btn) {
   if (p) retro_dbg_press = p;
 }
 
-#else
-bool retro_chimes_off() { return false; }
-bool retro_poll() { return false; }
-#endif

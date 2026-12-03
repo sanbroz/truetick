@@ -6,3 +6,5 @@
 
 # Release firmware built by release.ps1
 release/
+
+tools/voice/wav/

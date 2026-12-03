@@ -1,10 +1,11 @@
 /*
  * board_tbeam.h
  *
- * LilyGO T-Beam T22 v1.1 support (build flag BOARD_TBEAM; pin map in ulpdefs.h).
+ * LilyGO T-Beam T22 v1.1 support (used when board.h finds the AXP192; pins in ulppins.h and board.h).
  *
  * The board's own parts keep their pins, so the LoRa radio stays usable:
- *   - SX1276 LoRa: SCK 5, MISO 19, MOSI 27, CS 18, RST 23, DIO0 26, DIO1 33, DIO2 32
+ *   - SX1276 LoRa: SCK 5, MISO 19, MOSI 27, CS 18, RST 23, DIO0 26. On the T22 v1.1 DIO1/DIO2 go to the LoRa_IO1/IO2
+ *     pads, not to GPIO33/32, so 32 (SET switch) and 33 (stay-awake jumper) are free. Don't bridge LoRa_IO1 to 33.
  *   - NEO-6M GPS: UART on GPIO34 (from GPS TX) and GPIO12 (to GPS RX)
  *   - AXP192 power chip: I2C on GPIO21/22, IRQ on GPIO35. DCDC3 powers the ESP32, LDO2 the LoRa radio,
  *     LDO3 the GPS. DCDC1 feeds the header's 3.3 V pin on some boards: it's kept on.
@@ -31,8 +32,6 @@
 
 #pragma once
 
-#ifdef BOARD_TBEAM
-
 #include <Wire.h>
 #include <SPI.h>
 #include <driver/gpio.h>
@@ -54,6 +53,18 @@
 #define AXP_OUT_LDO2      0x04
 #define AXP_OUT_LDO3      0x08
 
+#define PMU_SDA           21
+#define PMU_SCL           22
+#define PEK_IRQ_GPIO      GPIO_NUM_35   // AXP192 IRQ (open drain, low while an enabled IRQ is pending)
+#define LORA_SCK          5
+#define LORA_MISO         19
+#define LORA_MOSI         27
+#define LORA_CS           18
+#define LORA_RST          23
+#define LORA_DIO0         26
+#define LORA_DIO1         33
+#define LORA_DIO2         32
+
 #define SX127X_REG_OPMODE  0x01
 #define SX127X_REG_VERSION 0x42
 
@@ -67,6 +78,18 @@ static void pmu_begin() {
   if (pmu_started) return;
   Wire.begin(PMU_SDA, PMU_SCL, 400000);
   pmu_started = true;
+}
+
+// Board detection: does an AXP192 answer on the T-Beam's I2C pins? On other boards those pins are the digit
+// buttons (pulled up, switched to GND), which an I2C probe doesn't disturb; they're released afterwards.
+static bool tbeam_probe() {
+  Wire.begin(PMU_SDA, PMU_SCL, 100000);
+  Wire.beginTransmission((uint8_t)AXP192_ADDR);
+  bool found = Wire.endTransmission() == 0;
+  if (found) { pmu_started = true; return true; }
+  pinMode(PMU_SDA, INPUT);                          // back to plain inputs (this core's Wire has no end())
+  pinMode(PMU_SCL, INPUT);
+  return false;
 }
 
 static int pmu_read(uint8_t reg) {
@@ -378,5 +401,3 @@ String tbeam_describe() {
     mv > 0 ? (String(mv) + " mV").c_str() : mv == 0 ? "none (USB)" : "?", cur);
   return String(buf);
 }
-
-#endif // BOARD_TBEAM

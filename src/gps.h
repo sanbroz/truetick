@@ -4,7 +4,7 @@
  * GPS time (build flag HAS_GPS; the T-Beam's NEO-6M). Used when WiFi or NTP fails.
  *
  * The module is powered only while a fix is wanted (AXP192 LDO3) and talks NMEA at 9600 baud: GPS TX into
- * GPS_RX_PIN, GPS RX from GPS_TX_PIN. The time is taken from an RMC sentence with status A (a real fix).
+ * bd.gps_rx, GPS RX from bd.gps_tx. The time is taken from an RMC sentence with status A (a real fix).
  * The sentences of each second come as one burst starting shortly after that second begins, so the time
  * is stamped at the start of its burst (good to about 0.2 s; the UART delivers bytes in chunks).
  *
@@ -19,7 +19,6 @@
 
 #pragma once
 
-#ifdef HAS_GPS
 
 #include <HardwareSerial.h>
 
@@ -55,13 +54,13 @@ static void gps_set_status(const char* fmt, ...) {
 static void gps_power(bool on) {
   if (on) {
     pmu_gps(true);
-    rtc_gpio_hold_dis((gpio_num_t)GPS_TX_PIN);       // init_gpio() isolates GPIO12
-    rtc_gpio_deinit((gpio_num_t)GPS_TX_PIN);
-    gps_uart.begin(9600, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
+    rtc_gpio_hold_dis((gpio_num_t)bd.gps_tx);       // init_gpio() isolates GPIO12
+    rtc_gpio_deinit((gpio_num_t)bd.gps_tx);
+    gps_uart.begin(9600, SERIAL_8N1, bd.gps_rx, bd.gps_tx);
   } else {
     gps_uart.end();
-    pinMode(GPS_TX_PIN, INPUT);                       // stop driving the module's RX before its power goes
-    rtc_gpio_isolate((gpio_num_t)GPS_TX_PIN);
+    pinMode(bd.gps_tx, INPUT);                       // stop driving the module's RX before its power goes
+    rtc_gpio_isolate((gpio_num_t)bd.gps_tx);
     pmu_gps(false);
   }
 }
@@ -239,4 +238,3 @@ bool gps_get_time(bool apply = true, int timeout_s = GPS_TIMEOUT_S) {
   return ok;
 }
 
-#endif // HAS_GPS

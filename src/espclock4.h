@@ -61,6 +61,24 @@
 // Start with: 5min, 15min, 30min, 1hr, 2hr (max)
 int TUNE_INTERVALS[] = { 5*60, 15*60, 30*60, 60*60, 2*60*60 };
 
-// ULP program
+// ULP program: one copy per pin map (ulppins.h); board.h picks the one for the board it finds
+#include "ulpdefs.h"
+#define ULP_MAP 1
+#include "ulppins.h"
+#define ULP_CODE_NAME ulp_code_esp32
 #include "ulpcode.h"
+#undef ULP_CODE_NAME
+#undef ULP_MAP
+#define ULP_MAP 2
+#include "ulppins.h"
+#define ULP_CODE_NAME ulp_code_xtal
+#include "ulpcode.h"
+#undef ULP_CODE_NAME
+#undef ULP_MAP
+#define ULP_MAP 3
+#include "ulppins.h"
+#define ULP_CODE_NAME ulp_code_tbeam
+#include "ulpcode.h"
+#undef ULP_CODE_NAME
+#undef ULP_MAP
 #include "tzdb.h"

@@ -17,6 +17,11 @@
  */
 
 #include "espclock4.h"
+#include "board.h"
+#include "voice_clips.h"
+void voice_say(int id, bool first_setup = false);   // spoken help (voice.h)
+static bool voice_poweron = false;                   // power-on: say how the first sync went
+static bool voice_button = false;                    // config button: say the settings page is open (or why not)
 #include <rom/ets_sys.h>
 
 // Deep-sleep wake stub: runs from RTC fast memory before the ROM reads flash.
@@ -60,8 +65,9 @@ struct ClockParams {
   int chime_out = 0;                   // 0 = off, 1 = MAX98357A I2S amp, 2 = DAC GPIO26 (PAM8302)
   int chime_tune = 0;                  // 0 = Westminster, 1 = Whittington
   int chime_vol = 60;                  // %
-  bool chime_quarters = true;          // chime every quarter (false: on the hour only)
+  int chime_mode = CHIME_EVERY_QUARTER; // when to chime: every quarter, every half hour or on the hour (VAR_CHIME_EN)
   bool chime_strike = true;            // strike the hours
+  bool voice = true;                   // spoken help through the chime speaker when buttons are pressed
   int quiet_from = 22;                 // silent from this hour (0-23) ...
   int quiet_to = 7;                    // ... until this hour; equal = never silent
   // Status shown with the hands
@@ -73,13 +79,9 @@ struct ClockParams {
   // Boards with a power chip and GPS (T-Beam)
   int gps_mode = 1;                    // 0 = off, 1 = when WiFi or the time server fails, 2 = GPS only (no WiFi syncs)
   int batt_mah = 2600;                 // battery capacity for the days-left estimate (mAh)
-  // SET switch and digit buttons (RETRO_CONTROLS builds). Off on the T-Beam until they're wired: its pins
-  // (36 SET, 39 ladder) have no pull-ups, and floating they read as SET or OFF
-#ifdef BOARD_TBEAM
-  bool retro = false;
-#else
+  // SET switch and digit buttons. Off on the T-Beam until they're wired (board_defaults()): its ladder pin
+  // (39) has no pull-up, and floating it reads as OFF. SET (32) has the internal pull-up.
   bool retro = true;
-#endif
 };
 static char param_repo[64] = GITHUB_REPO_DEFAULT;   // GitHub "owner/repo" with the releases
 static char param_host[32] = "";                     // network name (mDNS / DHCP); empty = truetick-xxxx from the chip ID
@@ -158,6 +160,40 @@ void fatal_error() {
 #include "board_tbeam.h"
 #include "powerlog.h"
 
+// Defaults that depend on the board (before the saved settings are loaded over them)
+static void board_defaults(ClockParams& c) {
+  c.boost_mv = bd.supply_vlow + 200;
+  c.park_mv = bd.supply_vlow + 150;
+  c.retro = bd.type != BOARD_TBEAM;
+}
+
+static bool divider_present();
+static void board_store();
+
+// Which board is this? (board.h) Probed at power-on and after a restart; deep-sleep wakes reuse the result.
+static void board_detect() {
+  if (wake_cause == ESP_SLEEP_WAKEUP_ULP && _get(VAR_BOARD_MAGIC) == BOARD_MAGIC) {
+    board_set(_get(VAR_BOARD));
+    bd_divider = _get(VAR_VDD_EN);
+  } else {
+    int type = BOARD_ESP32;
+    if (tbeam_probe()) type = BOARD_TBEAM;           // first: nothing else touches the T-Beam's radio pins
+    else if (slowclk_start_xtal()) type = BOARD_XTAL;
+    board_set(type);
+    bd_divider = divider_present();
+    board_store();
+    debug("board_detect(): %s%s", bd.name, bd.pmu ? "" : bd_divider ? ", battery divider" : ", no battery divider");
+  }
+  board_defaults(cparams);
+}
+
+// Detected board into RTC memory, for deep-sleep wakes (board.h)
+static void board_store() {
+  _set(VAR_BOARD, bd.type);
+  _set(VAR_BOARD_MAGIC, BOARD_MAGIC);
+  _set(VAR_VDD_EN, bd_divider ? 1 : 0);
+}
+
 void init_vars() {
   memset((void*)RTC_SLOW_MEM, 0, 8192);
   _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[_get(VAR_TUNE_LEVEL)]);
@@ -167,9 +203,10 @@ void init_vars() {
   _set(VAR_ADC_VDDH, 4095);
   for (uint16_t adc=1000; adc<4096; adc++) {
     uint32_t v = adc_to_voltage(adc);
-    if (_get(VAR_ADC_VDDL) == 0 && v >= SUPPLY_VLOW/2) _set(VAR_ADC_VDDL, adc);
-    if (_get(VAR_ADC_VDDH) == 4095 && v >= SUPPLY_VHIGH/2) _set(VAR_ADC_VDDH, adc);
+    if (_get(VAR_ADC_VDDL) == 0 && v >= bd.supply_vlow/2) _set(VAR_ADC_VDDL, adc);
+    if (_get(VAR_ADC_VDDH) == 4095 && v >= (bd.supply_vlow + 200)/2) _set(VAR_ADC_VDDH, adc);
   }
+  board_store();
 }
 
 void init_gpio_pin(gpio_num_t pin, rtc_gpio_mode_t state, int level) {
@@ -179,8 +216,8 @@ void init_gpio_pin(gpio_num_t pin, rtc_gpio_mode_t state, int level) {
   rtc_gpio_set_level(pin, level); 
 }
 
-// Status LED (built-in LED on GPIO2), driven as an RTC GPIO so the ULP can flash status codes during deep sleep
-void led_set(bool on) { rtc_gpio_set_level(LEDPIN_GPIO, on ? LED_ON_LVL : LED_OFF_LVL); }
+// Status LED, driven as an RTC GPIO so the ULP can flash status codes during deep sleep
+void led_set(bool on) { rtc_gpio_set_level(bd.led, on ? LED_ON_LVL : LED_OFF_LVL); }
 
 // Button input with a pull-up. GPIO34-39 are input-only with no internal pulls: those need an external one.
 static void rtc_input_pullup(gpio_num_t pin) {
@@ -220,40 +257,55 @@ void init_gpio() {
   esp_deep_sleep_disable_rom_logging(); // Suppress boot messages
 #endif
   rtc_gpio_isolate(GPIO_NUM_12); // Reduce current drain through pullups/pulldowns
-#if CHIME_AMP_EN >= 0
-  init_gpio_pin((gpio_num_t)CHIME_AMP_EN, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);   // chime amp shut down
-#endif
-#if CHIME_AMP_EN != 15
-  rtc_gpio_isolate(GPIO_NUM_15);
-#endif
-  init_gpio_pin(TICKPIN1_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
-  init_gpio_pin(TICKPIN2_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
-#ifndef NO_RESETBTN
-  init_gpio_pin(RESETBTN_PIN_GPIO, RTC_GPIO_MODE_INPUT_OUTPUT, HIGH);
-#endif
-  init_gpio_pin(LEDPIN_GPIO, RTC_GPIO_MODE_OUTPUT_ONLY, LED_OFF_LVL);
-  rtc_input_pullup(CFGBTN_PIN_GPIO);       // Config button, read by the ULP during deep sleep
-#ifdef PEK_IRQ_GPIO
-  rtc_input_pullup(PEK_IRQ_GPIO);          // AXP192 IRQ (power button), read by the ULP; pulled up on the board
-#endif
-#ifdef RETRO_CONTROLS
-  rtc_input_pullup(RETRO_SET_GPIO);        // SET position of the slide switch, read by the ULP
-#endif
+  if (bd.amp_en >= 0) init_gpio_pin((gpio_num_t)bd.amp_en, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);   // chime amp shut down
+  init_gpio_pin(bd.tick1, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+  init_gpio_pin(bd.tick2, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
+  if (bd.resetbtn >= 0) init_gpio_pin((gpio_num_t)bd.resetbtn, RTC_GPIO_MODE_INPUT_OUTPUT, HIGH);
+  init_gpio_pin(bd.led, RTC_GPIO_MODE_OUTPUT_ONLY, LED_OFF_LVL);
+  rtc_input_pullup(bd.cfgbtn);             // Config button, read by the ULP during deep sleep
+  if (bd.pmu) rtc_input_pullup(PEK_IRQ_GPIO);   // AXP192 IRQ (power button), read by the ULP; pulled up on the board
+  rtc_input_pullup(bd.retro_set);          // SET position of the slide switch, read by the ULP
 }
 
 void init_adc() {
-#ifdef VDD_PMU
-  pmu_update_vdd();                        // battery voltage from the power chip; the ULP doesn't use the ADC
-  debug("init_adc(): battery from the power chip, VDD adc equivalent = %d", _get(VAR_ADC_VDD));
-#else
+  if (bd.pmu) {
+    pmu_update_vdd();                      // battery voltage from the power chip; the ULP doesn't use the ADC
+    debug("init_adc(): battery from the power chip, VDD adc equivalent = %d", _get(VAR_ADC_VDD));
+    return;
+  }
   adc1_config_width(ADC_WIDTH_BIT_12);
-  adc1_config_channel_atten(VDD_CHANNEL, ADC_ATTEN_DB_11);
+  adc1_config_channel_atten(bd.vdd_ch, ADC_ATTEN_DB_11);
   int sum = 0;
-  for (int i=0; i<8; i++) sum += adc1_get_raw(VDD_CHANNEL);
+  for (int i=0; i<8; i++) sum += adc1_get_raw(bd.vdd_ch);
   _set(VAR_ADC_VDD, sum/8);
-  debug("init_adc(): raw VDD adc (GPIO33) = %d", sum/8);
+  debug("init_adc(): raw VDD adc (GPIO%d) = %d%s", bd.vdd_gpio, sum/8, bd_divider ? "" : ", no divider: supply counts as full");
   adc1_ulp_enable(); // This has to be done _after_ using adc1_get_raw(], otherwise I_ADC() will block
-#endif
+}
+
+// Is a battery divider fitted on GPIO33? A divider holds the pin up against the internal pull-down; a free
+// pin falls to 0 V. (GPIO34-39 have no pull resistors: there the divider is taken as fitted.)
+// Is a battery divider fitted on GPIO33? The internal pulls (~45k) would overpower a 1M/1M divider, so they are
+// only used to charge the pin: pulled low, released, read; then pulled high, released, read. A bare pin keeps
+// the charge it was given (near 0, then near full scale); a divider drags it to half the cell voltage within
+// microseconds both times (1.4-2.1 V for 2.8-4.2 V cells).
+static int divider_read_after(bool high) {
+  if (high) { rtc_gpio_pulldown_dis(GPIO_NUM_33); rtc_gpio_pullup_en(GPIO_NUM_33); }
+  else      { rtc_gpio_pullup_dis(GPIO_NUM_33); rtc_gpio_pulldown_en(GPIO_NUM_33); }
+  delayMicroseconds(200);              // charges a bare pin (~10 pF); moves a divider's 100 nF by only ~4%
+  rtc_gpio_pullup_dis(GPIO_NUM_33);
+  rtc_gpio_pulldown_dis(GPIO_NUM_33);
+  delayMicroseconds(500);
+  int sum = 0;
+  for (int i = 0; i < 4; i++) sum += adc1_get_raw(bd.vdd_ch);
+  return sum / 4;
+}
+static bool divider_present() {
+  if (bd.vdd_gpio != 33) return bd.vdd_gpio >= 0;
+  adc1_config_width(ADC_WIDTH_BIT_12);
+  adc1_config_channel_atten(bd.vdd_ch, ADC_ATTEN_DB_11);
+  int lo = divider_read_after(false), hi = divider_read_after(true);
+  debug("divider_present(): GPIO33 reads %d after a pull-down, %d after a pull-up", lo, hi);
+  return lo > 1000 && hi < 3000;
 }
 
 // Supply voltage (mV, before the 1:2 divider) -> ADC reading; 0 if mv <= 0
@@ -279,11 +331,10 @@ void clamp_params(ClockParams& c) {
   c.boost_mv = constrain(c.boost_mv, 0, 6000);
   c.park_mv = constrain(c.park_mv, 0, 6000);
   c.chime_out = constrain(c.chime_out, 0, 2);
-#ifdef NO_DAC_CHIME
-  if (c.chime_out == 2) c.chime_out = 1;   // no DAC pin on this board: the I2S amp
-#endif
+  if (!bd.dac && c.chime_out == 2) c.chime_out = 1;   // no DAC pin on this board: the I2S amp
   c.chime_tune = constrain(c.chime_tune, 0, 1);
   c.chime_vol = constrain(c.chime_vol, 0, 100);
+  c.chime_mode = constrain(c.chime_mode, CHIME_EVERY_QUARTER, CHIME_EVERY_HOUR);
   c.quiet_from = constrain(c.quiet_from, 0, 23);
   c.quiet_to = constrain(c.quiet_to, 0, 23);
   if (c.fault_hours != 0 && c.fault_hours != 12 && c.fault_hours != 24 && c.fault_hours != 48) c.fault_hours = 24;
@@ -352,18 +403,16 @@ void load_and_run_ulp() {
   clamp_params(cparams);
   _set(VAR_ADC_VBOOST, supply_mv_to_adc(cparams.boost_mv));
   _set(VAR_ADC_VPARK, supply_mv_to_adc(cparams.park_mv));
-  _set(VAR_CHIME_EN, cparams.chime_out != 0);
-#ifdef RETRO_CONTROLS
+  _set(VAR_CHIME_EN, cparams.chime_out != 0 ? cparams.chime_mode : 0);   // the ULP wakes the CPU only when a chime is due
   _set(VAR_RETRO_EN, cparams.retro);
   if (!cparams.retro) _set(VAR_SET_SW, 0);
-#endif
   // Seconds from the crystal: a fresh lock notes the phase first; a running lock (ULP reload) carries on,
   // so a second that passes during the reload is still counted
   if (!slowclk_lock_wanted()) _set(VAR_XLOCK, 0);
   else if (_get(VAR_XLOCK) == 0) _set(VAR_XLOCK, 1);
   ulp_set_wakeup_period(0, VAR_ULP_TIMER());
-  size_t size = sizeof(ulp_code) / sizeof(ulp_insn_t);
-  int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, ulp_code, &size);
+  size_t size = bd.ulp_words;
+  int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, bd.ulp, &size);
   if (rc != ESP_OK) {
     debug("patched_ulp_process_macros_and_load() error: %d", rc);
     fatal_error();
@@ -402,8 +451,8 @@ void load_and_run_ulp() {
 void reload_ulp() {
   CLEAR_PERI_REG_MASK(RTC_CNTL_STATE0_REG, RTC_CNTL_ULP_CP_SLP_TIMER_EN); // stop ULP wakeup timer
   delay(300);                                                             // let any running ULP pass finish (max ~150ms)
-  rtc_gpio_set_level(TICKPIN1_GPIO, LOW);                                 // never leave the coil energised
-  rtc_gpio_set_level(TICKPIN2_GPIO, LOW);
+  rtc_gpio_set_level(bd.tick1, LOW);                                 // never leave the coil energised
+  rtc_gpio_set_level(bd.tick2, LOW);
   load_and_run_ulp();
 }
 
@@ -443,8 +492,10 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("chime_out")) cparams.chime_out = dict["chime_out"];
   if (dict.containsKey("chime_tune")) cparams.chime_tune = dict["chime_tune"];
   if (dict.containsKey("chime_vol")) cparams.chime_vol = dict["chime_vol"];
-  if (dict.containsKey("chime_quarters")) cparams.chime_quarters = dict["chime_quarters"];
+  if (dict.containsKey("chime_mode")) cparams.chime_mode = dict["chime_mode"];
+  else if (dict.containsKey("chime_quarters")) cparams.chime_mode = dict["chime_quarters"] ? CHIME_EVERY_QUARTER : CHIME_EVERY_HOUR;   // older firmware
   if (dict.containsKey("chime_strike")) cparams.chime_strike = dict["chime_strike"];
+  if (dict.containsKey("voice")) cparams.voice = dict["voice"];
   if (dict.containsKey("quiet_from")) cparams.quiet_from = dict["quiet_from"];
   if (dict.containsKey("quiet_to")) cparams.quiet_to = dict["quiet_to"];
   if (dict.containsKey("fault_hours")) cparams.fault_hours = dict["fault_hours"];
@@ -510,8 +561,9 @@ void save_config() {
   dict["chime_out"] = cparams.chime_out;
   dict["chime_tune"] = cparams.chime_tune;
   dict["chime_vol"] = cparams.chime_vol;
-  dict["chime_quarters"] = cparams.chime_quarters;
+  dict["chime_mode"] = cparams.chime_mode;
   dict["chime_strike"] = cparams.chime_strike;
+  dict["voice"] = cparams.voice;
   dict["quiet_from"] = cparams.quiet_from;
   dict["quiet_to"] = cparams.quiet_to;
   dict["fault_hours"] = cparams.fault_hours;
@@ -603,6 +655,7 @@ bool init_wifi(int timeout = 10) {
   } else {
     debug("wifimgr.startConfigPortal()");
     led_cpu(2); // solid: WiFi setup portal
+    voice_say(VOICE_SETUP, true);   // before the hotspot (~10 s): it's up by the time the phone's WiFi list is open
     success = wifimgr.startConfigPortal(getClockName());
     parse_config();
     save_config();
@@ -779,21 +832,17 @@ void apply_utc(time_t utc) {
 
 // Get the time: WiFi and NTP first, GPS (where fitted) when that fails
 bool sync_time() {
-#ifdef HAS_GPS
-  if (cparams.gps_mode == 2) {             // GPS only: no WiFi (the settings page still brings WiFi up)
+  if (bd.gps && cparams.gps_mode == 2) {             // GPS only: no WiFi (the settings page still brings WiFi up)
     last_sync_ok = gps_get_time();
     last_sync_ms = millis();
     return last_sync_ok;
   }
-#endif
   bool ok = init_wifi() && get_nettime();
-#ifdef HAS_GPS
-  if (!ok && cparams.gps_mode == 1) {
+  if (!ok && bd.gps && cparams.gps_mode == 1) {
     debug("sync_time(): no network time, trying GPS");
     last_sync_ok = ok = gps_get_time();
     last_sync_ms = millis();
   }
-#endif
   return ok;
 }
 
@@ -956,14 +1005,16 @@ String saved_wifi_ssid() {
 
 void startup() {
   // Perform factory reset?
-  input_pullup(RESETBTN_PIN_GPIO);
-  bool reset_btn = !digitalRead(RESETBTN_PIN_GPIO);
+  int reset_pin = bd.resetbtn >= 0 ? bd.resetbtn : bd.cfgbtn;   // T-Beam: the middle button held at power-on
+  input_pullup(reset_pin);
+  bool reset_btn = !digitalRead(reset_pin);
   if (reset_btn && FILESYS.exists(CONFIG_FILE)) {
     delay(500);
     FILESYS.remove(CONFIG_FILE);
     clear_wifi_credentials();
     rtc_reset();
   }
+  voice_poweron = true;
 
   // Init config and overwrite with config from flash if available
   init_vars();
@@ -980,15 +1031,10 @@ void startup() {
 
   // Initialize ADC and GPIO
   init_adc(); _set(VAR_ADC_VDD, _get(VAR_ADC_VDDH));
-#ifdef NO_VDD_CHECK
-  _set(VAR_ADC_VDD, 4095); // no voltage divider fitted: treat the supply as full (no boost, no parking)
-#elif defined(VDD_PMU)
-  pmu_update_vdd();        // the real battery voltage (the ULP won't measure it)
-#endif
+  if (bd.pmu) pmu_update_vdd();             // the real battery voltage (the ULP won't measure it)
+  else if (!bd_divider) _set(VAR_ADC_VDD, 4095);   // no divider fitted: the supply counts as full (no boost, no parking)
   init_gpio();
-#ifdef PEK_IRQ_GPIO
-  tbeam_power_key_arm();   // power button: clear what's pending, watch the IRQ line if it's pulled up
-#endif
+  if (bd.pmu) tbeam_power_key_arm();       // power button: clear what's pending, watch the IRQ line if it's pulled up
   led_flash(2); // two flashes: starting in run mode
 
   // Skip if VDD is below minimum threshold
@@ -1013,6 +1059,18 @@ void startup() {
 
 #include "chime.h"
 
+// Stay-awake jumper (bd.awake_pin to GND): the pull-up is on only while reading, so it costs nothing in sleep
+static bool awake_jumper() {
+  if (bd.awake_pin < 0) return false;
+  pinMode(bd.awake_pin, INPUT_PULLUP);
+  delayMicroseconds(50);
+  bool on = digitalRead(bd.awake_pin) == LOW;
+  pinMode(bd.awake_pin, INPUT);
+  return on;
+}
+static bool in_quiet_hours(int hour);
+#include "voice.h"
+
 // Quarter-hour chime (woken by the ULP at net time mm:00 with mm = 0/15/30/45)
 void handle_chime(bool force_quarter = false, int forced = 0);
 
@@ -1021,17 +1079,16 @@ void maybe_auto_update();
 static bool open_settings_window = false;  // set when the user pauses the clock with the button
 
 void wakeup_ulp() {
-#ifdef VDD_PMU
-  pmu_update_vdd();        // battery voltage from the power chip (the ULP's low-battery park uses it)
-  if (_get(VAR_WAKE_REASON) == WAKE_PARK_CHECK) {
-    // Parked: only the battery reading was wanted. The ULP starts the hands if it's back above the threshold.
-    debug("wakeup_ulp(): parked, battery check: VDD adc %d (restart at %d)", _get(VAR_ADC_VDD), _get(VAR_ADC_VDDH));
-    return;
+  if (bd.pmu) {
+    pmu_update_vdd();      // battery voltage from the power chip (the ULP's low-battery park uses it)
+    if (_get(VAR_WAKE_REASON) == WAKE_PARK_CHECK) {
+      // Parked: only the battery reading was wanted. The ULP starts the hands if it's back above the threshold.
+      debug("wakeup_ulp(): parked, battery check: VDD adc %d (restart at %d)", _get(VAR_ADC_VDD), _get(VAR_ADC_VDDH));
+      return;
+    }
+  } else {
+    adc1_ulp_enable();     // This needs to be done ASAP, otherwise ULP will hang at I_ADC()
   }
-#else
-  // This needs to be done ASAP, otherwise ULP will hang at I_ADC()
-  adc1_ulp_enable();
-#endif
 
   // If VDD is below minimum level, save config to flash and fall back to deep sleep
   load_config(SKIP_RTC_VARS);
@@ -1042,15 +1099,13 @@ void wakeup_ulp() {
 
   // Low battery (park pending or parked): don't spend energy on WiFi syncs
   int reason = _get(VAR_WAKE_REASON);
-#ifdef PEK_IRQ_GPIO
-  if (reason == WAKE_POWER_KEY) {
+  if (bd.pmu && reason == WAKE_POWER_KEY) {
     // Power button: a short press works like the config button (settings page; restarts paused hands), a long
     // press like holding it (hands stopped and saved) - before the AXP192 cuts the power at its shutdown time
     int k = pmu_power_key();
     debug("wakeup_ulp(): power button, %s", k == 2 ? "long press: saving the hands" : k == 1 ? "short press" : "nothing pending");
     reason = k == 2 ? WAKE_BATTERY_CHANGE : k == 1 ? WAKE_CONFIG_BUTTON : WAKE_NONE;
   }
-#endif
   if (_get(VAR_PARK) != 0 && (reason == WAKE_UPDATE_NETTIME || reason == WAKE_TUNE_ULP_TIMER || reason == WAKE_CHIME)) {
     debug("wakeup_ulp(): low battery (park=%d), skipping sync", _get(VAR_PARK));
     save_config();
@@ -1078,6 +1133,8 @@ void wakeup_ulp() {
       }
       note_sync_result(rc, WiFi.isConnected() ? SYNC_FAIL_TIME : SYNC_FAIL_WIFI);
       save_config();
+      if (voice_poweron) voice_say(rc ? VOICE_SYNCED : WiFi.isConnected() ? VOICE_NOTIME : VOICE_NOWIFI);
+      voice_poweron = false;
       if (rc) maybe_auto_update();
       break;
     }
@@ -1112,6 +1169,9 @@ void wakeup_ulp() {
         _set(VAR_PAUSE_CLOCK, 0);
         save_config();
         debug("wakeup_ulp(): battery change cancelled, hands restarting");
+        voice_say(VOICE_BATT_RESUME);
+      } else if (_get(VAR_PARK) == 0) {  // not on a parked (flat) battery: the amp's current could brown it out
+        voice_button = true;           // spoken once the page is up (or when WiFi fails)
       }
       break;
     }
@@ -1133,6 +1193,7 @@ void wakeup_ulp() {
       _set(VAR_LED_CPU, 1);          // three long flashes: safe to remove the battery
       for (int i = 0; i < 3; i++) { led_set(true); delay(700); led_set(false); delay(400); }
       _set(VAR_LED_CPU, led_cpu_mode ? 1 : 0);
+      voice_say(VOICE_BATT_CHANGE);
       open_settings_window = false;
       break;
     }
@@ -1142,7 +1203,7 @@ void wakeup_ulp() {
         // For the next second, check if reset button is held down. If so, perform reset.
         bool long_press = true;
         for (int i=0; i<1000/5; i++) {
-          if (digitalRead(RESETBTN_PIN_GPIO) == HIGH) {
+          if (digitalRead(bd.resetbtn) == HIGH) {
             long_press = false;
             break;
           }
@@ -1185,7 +1246,8 @@ void handle_chime(bool force_quarter, int forced) {
     int mm = _get(VAR_NET_MM);
     quarter = mm == 15 ? 1 : mm == 30 ? 2 : mm == 45 ? 3 : mm == 0 ? 4 : 0;
     if (quarter == 0) return;
-    if (quarter != 4 && !cparams.chime_quarters) return;
+    if (quarter != 4 && cparams.chime_mode == CHIME_EVERY_HOUR) return;
+    if ((quarter == 1 || quarter == 3) && cparams.chime_mode == CHIME_EVERY_HALF) return;
     time_t now = time(NULL);
     struct tm lt;
     localtime_r(&now, &lt);
@@ -1254,29 +1316,27 @@ void awake_window(uint32_t duration_ms) {
       // After power-on the user is probably nearby: if the saved WiFi fails, keep the setup portal up for 3 minutes
       init_wifi(last_wifi_try == 0 && wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED ? 180 : 10);
       last_wifi_try = millis() | 1;
+      if (voice_button && !WiFi.isConnected()) { voice_button = false; voice_say(VOICE_NOWIFI_BTN); }
       settings_started = false;
     }
     // Settings page needs the network stack up, so start it once WiFi is connected
     if (!settings_started && WiFi.isConnected()) {
       settings_begin();
       settings_started = true;
+      if (voice_button) { voice_button = false; voice_say(VOICE_SETTINGS); }
     }
     bool activity = settings_poll();
     activity |= retro_poll();
-#ifdef HAS_GPS
-    if (gps_test_pending) {                // /debug/gps (runs here: GPS power goes through the main task's I2C)
+    if (bd.gps && gps_test_pending) {                // /debug/gps (runs here: GPS power goes through the main task's I2C)
       int mode = gps_test_pending;
       gps_test_pending = 0;
       gps_get_time(mode == 1, gps_test_timeout);
     }
-#endif
     if (activity && duration_ms) awake_until_ms = millis() + duration_ms;
     if (duration_ms && led_cpu_mode == 0) led_cpu(3);   // double blink: settings page open (WiFi code may have taken the LED)
     if (millis() - last_report >= 10000) {
       last_report = millis();
-#ifdef VDD_PMU
-      pmu_update_vdd();      // staying awake (lab build, settings window): keep the battery reading live
-#endif
+      if (bd.pmu) pmu_update_vdd();   // staying awake (settings window): keep the battery reading live
       power_sample();
       debug_vars("awake_window()");
     }
@@ -1303,20 +1363,21 @@ void setup() {
   wake_cause = esp_sleep_get_wakeup_cause();
   led_attended = wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED;
   debug("setup(): reset_reason=%d, wake_cause=%d", esp_reset_reason(), wake_cause);
+  board_detect();
 #ifdef DEBUG
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) {   // ULP self-check: branches in range, program fits
-    size_t size = sizeof(ulp_code) / sizeof(ulp_insn_t);
-    int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, ulp_code, &size);
+    size_t size = bd.ulp_words;
+    int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, bd.ulp, &size);
     debug("setup(): ULP program check: %s (%u words at %d, %d free)", rc == 0 ? "ok" : "FAILED", (unsigned)size,
       ULP_PROG_START, 2048 - ULP_PROG_START - (int)size);
     if (rc) debug("setup(): ULP load error %d (0x%x)", rc, rc);
   }
 #endif
-#ifdef BOARD_TBEAM
-  // Power-on: radio supply on before anything drives its pins, then the radio to sleep and the GPS off.
-  // Every other boot: the radio's control lines back to their idle levels.
-  if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) tbeam_power_on(); else tbeam_boot();
-#endif
+  if (bd.pmu) {
+    // Power-on: radio supply on before anything drives its pins, then the radio to sleep and the GPS off.
+    // Every other boot: the radio's control lines back to their idle levels.
+    if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) tbeam_power_on(); else tbeam_boot();
+  }
   power_wake = wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED ? -1 : _get(VAR_WAKE_REASON);
   power_sample();                          // battery at rest, before WiFi
   #ifdef STRESS_TEST
@@ -1328,7 +1389,7 @@ void setup() {
         _set(VAR_SLEEP_COUNT, 12*60*60);
         _set(VAR_TICK_ACTION, TICK_NORMAL);
         _set(VAR_TICK_DELAY, 5);
-        while(digitalRead(RESETBTN_PIN_GPIO) == HIGH);
+        while(digitalRead(bd.resetbtn) == HIGH);
         break;
       }
       case ESP_SLEEP_WAKEUP_ULP: {
@@ -1369,12 +1430,11 @@ void setup() {
   awake_window(0);                         // debug: stay awake forever
 #else
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
+  while (awake_jumper()) awake_window(SETTINGS_WINDOW_MS);   // bench: jumper fitted, never sleep (pull it out to sleep again)
 #endif
   chime_amp(false);                        // never sleep with the amp on (e.g. left in SET)
   power_log_write();
-#ifdef BOARD_TBEAM
-  tbeam_sleep();
-#endif
+  if (bd.pmu) tbeam_sleep();
   esp_sleep_enable_ulp_wakeup();
   esp_deep_sleep_start();
 }

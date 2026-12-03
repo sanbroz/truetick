@@ -78,18 +78,14 @@ static String json_str(const char* s) {
   return o + "\"";
 }
 
-#ifdef RETRO_CONTROLS
 static void retro_debug(int set, const String& btn);
-#endif
 
 static const char* state_text() {
-#ifdef RETRO_CONTROLS
   if (_get(VAR_RETRO_ACTIVE)) {
     static char buf[40];
     snprintf(buf, sizeof(buf), "Setting: hands show %02d:%02d", _get(VAR_RETRO_H), _get(VAR_RETRO_M));
     return buf;
   }
-#endif
   if (_get(VAR_JOG) > 0) return "Moving second hand";
   if (_get(VAR_PARK) == 2) return "Parked at 12:00 (battery low)";
   if (_get(VAR_PAUSE_CLOCK) == 2) return _get(VAR_BATT_CHANGE) ? "Ready for battery change" : "Paused";
@@ -136,15 +132,12 @@ static String status_json() {
   j += String("\"last_sync_ok\":") + (last_sync_ok ? "true" : "false") + ",";
   j += String("\"sync_fails\":") + _get(VAR_SYNC_FAILS) + ",";
   j += String("\"next_sync_s\":") + max(0, (int)_get(VAR_SLEEP_INTERVAL) - (int)_get(VAR_SLEEP_COUNT)) + ",";
-#ifdef NO_VDD_CHECK
-  j += "\"battery_mv\":null,";
-#else
-  j += String("\"battery_mv\":") + adc_to_voltage(_get(VAR_ADC_VDD)) * 2 + ",";
-#endif
+  if (!bd.pmu && !bd_divider) j += "\"battery_mv\":null,";
+  else j += String("\"battery_mv\":") + adc_to_voltage(_get(VAR_ADC_VDD)) * 2 + ",";
   j += String("\"boost\":") + ((_get(VAR_ADC_VDD) < _get(VAR_ADC_VBOOST)) ? "true" : "false") + ",";
   j += String("\"paused\":") + (_get(VAR_PAUSE_CLOCK) ? "true" : "false") + ",";
   j += String("\"jog\":") + (_get(VAR_JOG) > 0 ? "true" : "false") + ",";
-  j += String("\"chime\":") + (cparams.chime_out ? "true" : "false") + ",";
+  j += String("\"chime\":") + (cparams.chime_out ? "true" : "false") + ",\"chime_mode\":" + cparams.chime_mode + ",";
   j += String("\"quiet_now\":") + (tvalid && in_quiet_hours(lt.tm_hour) ? "true" : "false") + ",";
   j += "\"ssid\":" + json_str(WiFi.SSID().c_str()) + ",\"ip\":\"" + WiFi.localIP().toString() + "\",";
   j += String("\"rssi\":") + WiFi.RSSI() + ",";
@@ -155,20 +148,16 @@ static String status_json() {
   j += "\"fw_latest\":" + json_str(ota_latest) + ",\"fw_state\":" + json_str(ota_state) + ",";
   j += String("\"fw_available\":") + (ota_asset_url[0] ? "true" : "false") + ",";
   j += "\"timebase\":" + json_str(slowclk_describe().c_str()) + ",";
-#ifdef NO_DAC_CHIME
-  j += "\"dac\":false,";
-#endif
-#ifdef RETRO_CONTROLS
+  if (!bd.dac) j += "\"dac\":false,";
   j += String("\"retro\":") + (cparams.retro ? "true" : "false") + ",";
-#endif
-#ifdef BOARD_TBEAM
-  j += "\"board\":" + json_str(tbeam_describe().c_str()) + ",";
-  j += tbeam_power_json();
-  j += tbeam_run_json(cparams.batt_mah);
-  j += "\"gps\":" + json_str(gps_status) + ",";
-#else
-  j += "\"power\":null,\"charging\":false,\"battery_ma\":null,\"gps\":\"none fitted\",";
-#endif
+  j += String("\"board\":\"") + bd.id + "\",\"board_name\":" + json_str(bd.pmu ? tbeam_describe().c_str() : bd.name) + ",";
+  if (bd.pmu) {
+    j += tbeam_power_json();
+    j += tbeam_run_json(cparams.batt_mah);
+    j += "\"gps\":" + json_str(gps_status) + ",";
+  } else {
+    j += "\"power\":null,\"charging\":false,\"battery_ma\":null,\"gps\":\"none fitted\",";
+  }
   {
     // Where the time last came from, and how long ago (the system clock runs on through deep sleep)
     int src = _get(VAR_TIME_SRC);
@@ -194,7 +183,8 @@ static String status_json() {
 #ifdef ESPCLOCK_NO_SLEEP
   j += "\"build\":\"debug (always awake)\",";
 #else
-  j += "\"build\":\"battery (deep sleep)\",";
+  j += awake_jumper() ? "\"build\":\"battery, stay-awake jumper fitted\"," : "\"build\":\"battery (deep sleep)\",";
+  j += String("\"jumper\":") + (awake_jumper() ? "true" : "false") + ",";
 #endif
   j += String("\"msg_id\":") + settings_msg_id + ",\"msg\":" + json_str(settings_msg) + "}";
   return j;
@@ -208,8 +198,8 @@ static String config_json() {
        ",\"fwd_duty\":" + c.fwd_duty + ",\"fwd_rate\":" + c.fwd_rate + ",\"tol\":" + c.tol +
        ",\"allow_rev\":" + (c.allow_rev ? 1 : 0) + ",\"boost_pct\":" + c.boost_pct + ",\"boost_mv\":" + c.boost_mv +
        ",\"park_mv\":" + c.park_mv + ",\"chime_out\":" + c.chime_out + ",\"chime_tune\":" + c.chime_tune +
-       ",\"chime_vol\":" + c.chime_vol + ",\"chime_quarters\":" + (c.chime_quarters ? 1 : 0) +
-       ",\"chime_strike\":" + (c.chime_strike ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
+       ",\"chime_vol\":" + c.chime_vol + ",\"chime_mode\":" + c.chime_mode +
+       ",\"chime_strike\":" + (c.chime_strike ? 1 : 0) + ",\"voice\":" + (c.voice ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
        ",\"fault_hours\":" + c.fault_hours + ",\"sweep\":" + (c.sweep ? 1 : 0) + ",\"wiggle\":" + (c.wiggle ? 1 : 0) +
        ",\"gps_mode\":" + c.gps_mode + ",\"batt_mah\":" + c.batt_mah + ",\"retro\":" + (c.retro ? 1 : 0) +
        ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host);
@@ -243,6 +233,9 @@ p{margin:6px 0}.mute{color:var(--mute)}.small{font-size:14px}
 .lamp{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);background:var(--ok);flex:none}
 .lamp.warn{background:var(--mustard)}.lamp.bad{background:var(--bad)}
 .digital{font:700 20px/1.3 var(--mono);margin-top:4px}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.mini div{border:2px solid var(--ink);border-radius:10px;padding:6px 4px;background:var(--field);min-width:0}
+.mini span{display:block;font-size:13px;color:var(--mute)}.mini b{display:block;font-size:15px;overflow-wrap:anywhere}
 button{font:inherit;font-weight:700;font-size:17px;color:var(--ink);background:var(--field);border:2px solid var(--ink);border-radius:12px;
 box-shadow:3px 3px 0 var(--ink);padding:12px 16px;min-height:54px;cursor:pointer;width:100%;transition:transform .06s,box-shadow .06s}
 button:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
@@ -313,6 +306,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="status"><i class="lamp" id="lamp"></i><span id="state">Connecting&hellip;</span></div>
  <div class="digital" id="local">--:--:--</div>
  <div class="mute small" id="date">&nbsp;</div>
+ <div class="mini"><div><span>Battery</span><b id="mbat">-</b></div><div><span>Last sync</span><b id="msync">-</b></div><div><span>Chimes</span><b id="mchime">-</b></div></div>
  <div class="btns two"><button class="pri" id="bwiz">Set the hands</button><button class="go" id="bsync">Get the time</button></div>
 </section>
 
@@ -326,8 +320,12 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <label><input type="radio" name="chime_tune" value="0">Westminster</label>
   <label><input type="radio" name="chime_tune" value="1">Whittington</label></div>
  <label for="chime_vol">Volume <span id="volv" class="mute"></span></label><input type="range" id="chime_vol" name="chime_vol" min="0" max="100" step="5">
- <div class="sw"><div><b>Chime every quarter hour</b><span>Not just on the hour</span></div><label class="tog"><input type="checkbox" name="chime_quarters"><i></i></label></div>
+ <label>Chime</label><div class="seg">
+  <label><input type="radio" name="chime_mode" value="1">Every quarter</label>
+  <label><input type="radio" name="chime_mode" value="2">Every half hour</label>
+  <label><input type="radio" name="chime_mode" value="3">On the hour</label></div>
  <div class="sw"><div><b>Count the hours</b><span>Ring the hour bell after the chime</span></div><label class="tog"><input type="checkbox" name="chime_strike"><i></i></label></div>
+ <div class="sw"><div><b>Spoken help</b><span>Short spoken tips when you press the buttons</span></div><label class="tog"><input type="checkbox" name="voice"><i></i></label></div>
  <div class="two"><div><label for="quiet_from">Quiet from</label><select id="quiet_from" name="quiet_from"></select></div>
  <div><label for="quiet_to">until</label><select id="quiet_to" name="quiet_to"></select></div></div>
  <div class="hint">No chimes at night. Pick the same hour twice to chime all night.</div>
@@ -347,6 +345,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="stat"><span>Next time check</span><b id="nsync">-</b></div>
  <div class="stat"><span>Battery</span><b id="batt">-</b></div>
  <div class="stat"><span>WiFi</span><b id="wifi">-</b></div>
+ <div class="stat"><span>Board</span><b id="board">-</b></div>
  <div class="stat"><span>Time from</span><b id="tsrc">-</b></div>
  <div class="stat"><span>GPS</span><b id="gps">-</b></div>
  <div class="stat" id="pwrst"><span>Power</span><b id="pwr">-</b></div>
@@ -483,12 +482,18 @@ async function refresh(){
   $('name').textContent=j.name;setHands(j.hands);
   $('local').textContent=j.local||'--:--:--';$('date').textContent=j.local?(j.date+' · '+j.zone):'Getting the time…';
   $('hands').textContent=j.hands;$('net').textContent=j.net;
-  $('sync').textContent=ago(j.last_sync_s)+(j.last_sync_s>=0&&!j.last_sync_ok?' (failed)':'');
+  $('sync').textContent=ago(j.last_sync_s>=0?j.last_sync_s:j.time_source_age_s)+(j.last_sync_s>=0&&!j.last_sync_ok?' (failed)':'');
   $('nsync').textContent=(j.sync_fails?'retry in ':'in ')+dur(j.next_sync_s);
   $('batt').textContent=(j.battery_mv==null?'not measured':(j.battery_mv/1000).toFixed(2)+' V')+(j.battery_pct>=0?', about '+j.battery_pct+'%':'')+
    (j.battery_days>0?', '+j.battery_days+' days left':'')+(j.boost?', boosted':'');
+  $('mbat').textContent=j.power=='usb'?(j.charging?'Charging':'USB'):j.battery_pct>=0?j.battery_pct+'%'+(j.battery_days>0?' · '+j.battery_days+' d':''):
+   j.battery_mv!=null?(j.battery_mv/1000).toFixed(2)+' V':'-';
+  const sy=j.last_sync_s>=0?j.last_sync_s:j.time_source_age_s;   // last_sync_s restarts with each wake; the time source's age doesn't
+  $('msync').textContent=sy<0?'not yet':(j.last_sync_s>=0&&!j.last_sync_ok?'failed, ':'')+ago(sy);
+  $('mchime').textContent=!j.chime?'Off':j.quiet_now?'Quiet now':['','Quarters','Half hours','Hours'][j.chime_mode]||'On';
   $('tsrc').textContent=j.time_source+(j.time_source_age_s>=0?', '+ago(j.time_source_age_s):'');
   $('gps').textContent=j.gps||'-';
+  $('board').textContent=j.board_name||j.board||'-';
   $('pwrst').hidden=j.power==null;$('rretro').hidden=j.retro==null;$('sdac').hidden=j.dac===false;$('cpwr').hidden=j.power==null;
   if(j.power!=null)$('pwr').textContent=(j.power=='usb'?'USB':'Battery')+(j.charging?', charging '+Math.abs(j.battery_ma)+' mA':
    j.battery_ma==null?', no battery':j.battery_ma<0?', using '+(-j.battery_ma)+' mA from the battery':j.power=='usb'?', battery full':', '+j.battery_ma+' mA');
@@ -497,8 +502,8 @@ async function refresh(){
   if(j.battery_run){const r=j.battery_run;$('brun').textContent=r.hours==null?'measuring since the last wake':(r.running?'':'last run: ')+r.hours.toFixed(1)+' h, '+r.mah.toFixed(1)+' mAh, average '+r.avg_ma.toFixed(2)+' mA'+(r.est_days>0?' → about '+r.est_days+' days on '+r.capacity_mah+' mAh':'')}
   $('hosturl').textContent='http://'+j.host+'.local';if(!cfg.host)$('host').placeholder=j.host;
   $('wifi').textContent=j.ssid?(j.ssid+(j.rssi>-67?' (good)':j.rssi>-80?' (fair)':' (weak)')):'-';
-  $('win').innerHTML=j.window_s<0?'This page is always on (test build).':
-   '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the '+(/^tbeam/.test(j.variant)?'<b>middle button</b> on the board.':'<b>config button</b> on the clock (BOOT on the board).');
+  $('win').innerHTML=j.window_s<0?'This page is always on (test build).':j.jumper?'Stay-awake jumper fitted: the clock doesn\'t sleep and this page stays on. Remove it to save the battery.':
+   '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the '+(j.board=='tbeam'?'<b>middle button</b> on the board.':'<b>config button</b> on the clock (BOOT on the board).');
   $('fwv').textContent=j.version+' ('+j.variant+')';$('fwl').textContent=j.fw_latest||'-';$('fws').textContent=j.fw_state;$('bfwi').disabled=!j.fw_available;
   $('foot').textContent='TrueTick v'+j.version+' · '+j.profile+' · '+(j.timebase||'')+' · '+j.ip;
   document.querySelectorAll('.stat b').forEach(b=>b.classList.toggle('sm',b.textContent.length>18));  // long values: smaller, wrapped
@@ -595,8 +600,9 @@ static void handle_config(AsyncWebServerRequest* req) {
   c.chime_out = int_param(req, "chime_out", c.chime_out);
   c.chime_tune = int_param(req, "chime_tune", c.chime_tune);
   c.chime_vol = int_param(req, "chime_vol", c.chime_vol);
-  c.chime_quarters = int_param(req, "chime_quarters", c.chime_quarters);
+  c.chime_mode = int_param(req, "chime_mode", c.chime_mode);
   c.chime_strike = int_param(req, "chime_strike", c.chime_strike);
+  c.voice = int_param(req, "voice", c.voice);
   c.quiet_from = int_param(req, "quiet_from", c.quiet_from);
   c.quiet_to = int_param(req, "quiet_to", c.quiet_to);
   c.fault_hours = int_param(req, "fault_hours", c.fault_hours);
@@ -708,7 +714,7 @@ void settings_begin() {
     pending_chime_test = q;
     send_ok(req, "Chiming...");
   });
-#if defined(NO_VDD_CHECK) || defined(DEBUG_ENDPOINTS)
+#ifdef DEBUG_ENDPOINTS
   // Bench testing without the voltage divider: pretend the supply reads this ADC value
   server.on("/debug/vdd", HTTP_POST, [](AsyncWebServerRequest* req) {
     int adc = int_param(req, "adc", -1);
@@ -726,14 +732,11 @@ void settings_begin() {
     if (req->hasParam("cfg_held", true)) _set(VAR_CFG_ARMED, int_param(req, "cfg_held", 0));
     send_ok(req, "ok");
   });
-#ifdef RETRO_CONTROLS
   // Bench testing of the retro controls: set=1/0 simulates the SET switch (-1 = real switch), btn=h10|h1|m10|m1|ss presses
   server.on("/debug/retro", HTTP_POST, [](AsyncWebServerRequest* req) {
     retro_debug(req->hasParam("set", true) ? int_param(req, "set", -1) : -2, req->hasParam("btn", true) ? req->getParam("btn", true)->value() : String());
     send_ok(req, "ok");
   });
-#endif
-#ifdef HAS_GPS
   // GPS test: mode=sync sets the clock from GPS; mode=compare only measures GPS against the clock; t=seconds
   server.on("/debug/gps", HTTP_POST, [](AsyncWebServerRequest* req) {
     String m = req->hasParam("mode", true) ? req->getParam("mode", true)->value() : String("compare");
@@ -741,7 +744,6 @@ void settings_begin() {
     gps_test_pending = m == "sync" ? 1 : 2;
     send_ok(req, "GPS on: watch the GPS line on the status page");
   });
-#endif
   // Bench testing: record one failed sync (backoff, LED code, fault hands) without taking the network down
   server.on("/debug/syncfail", HTTP_POST, [](AsyncWebServerRequest* req) {
     note_sync_result(false, int_param(req, "kind", SYNC_FAIL_TIME));

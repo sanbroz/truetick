@@ -13,7 +13,9 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
   - timezone and NTP server
   - movement pulse tuning
   - chimes, battery options, firmware updates
-- **Chimes:** Westminster or Whittington quarters with hour strikes. Plays through a MAX98357A I2S amp or a PAM8302 on the DAC, with quiet hours.
+- **Chimes:** Westminster or Whittington, every quarter, every half hour or on the hour, with hour strikes. Plays through a MAX98357A I2S amp or a PAM8302 on the DAC, with quiet hours.
+- **Spoken help:** short English tips through the chime speaker when you're at the clock: first setup, the config button, battery change, SET mode, a failed first sync. Never on background wakes, never in quiet hours.
+- **One firmware for every board:** it finds the board at power-on (T-Beam power chip, 32 kHz crystal, battery divider) and uses that board's pins.
 - **Status shown with the hands:**
   - hands stop at **:55** after a long WiFi outage
   - hands stop at **:50** when WiFi works but no time server answers
@@ -33,18 +35,45 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 - [Builder's reference](docs/truetick-builder-reference.html): schematics for the minimum board and the T-Beam, pin maps, builds, every setting, timekeeping internals and test status.
 - [Minimum board](docs/truetick-min-board.html): parts list, layout and battery-life budget for the crystal board.
 
-## Wiring (ESP32-DevKitC V4, WeMos D1 Mini32 or DevKit V1)
+## Boards
+
+One firmware runs on all of them. At power-on it looks for the T-Beam's AXP192 power chip (I2C on 21/22), then for a 32.768 kHz crystal (minimum board), and otherwise uses the ESP32 pin map below. A battery divider on GPIO33 is found by reading the pin with its internal pull-down on.
+
+| Board | Pin map | Notes |
+|---|---|---|
+| ESP32-DevKitC V4, DOIT ESP32 DevKit V1, NodeMCU-32S | ESP32 | DevKit V1 and NodeMCU-32S have an LED on GPIO2. The DevKitC has none: wire LED + 330 ohm from GPIO2 to GND |
+| WeMos/LOLIN D1 Mini32 (ESP32 "D1 mini") | ESP32 | All pins used here are on its headers; LED on GPIO2 |
+| LOLIN32 Lite | ESP32 | Its LED is on GPIO22 (not 2), shared with the M1 button (the LED lights while M1 is pressed), and GPIO21 isn't broken out: no M10 button. Wire an LED to GPIO2 if you want the status codes |
+| Bare ESP32-WROOM / ESP-32S on an adapter board (minimum board) | ESP32, or crystal map | With a 32.768 kHz crystal on 32/33 the battery divider moves to GPIO34 |
+| LilyGO T-Beam T22 v1.1 | T-Beam | See the builder's reference |
+| ESP32-C3, -S2, -S3 boards | not supported | They have no ULP-FSM co-processor, which drives the hands |
+
+### ESP32 pin map
+
+Every input uses the chip's internal pull-up or pull-down, so buttons need no resistors: wire them from the pin to GND.
 
 | Function | GPIO |
 |---|---|
 | Clock coil | 25 and 27 |
 | Pause / reset button (to GND) | 4 |
 | Config button (to GND) | 0 (the board's BOOT button) |
-| Battery voltage divider (1:2) | 33 |
-| Status LED | 2: on board on D1 Mini32 / DevKit V1. The DevKitC V4 has no user LED, so wire an LED + 330 ohm resistor from GPIO2 to GND |
+| Battery voltage divider (1:2), optional | 33 (34 on the crystal board) |
+| Status LED | 2 |
 | MAX98357A I2S amp: BCLK / LRC / DIN | 26 / 5 / 12 |
 | PAM8302 amp input (DAC), instead of the MAX98357A | 26 |
 | Amp enable: MAX98357A SD_MODE or PAM8302 SD (high = on, low between chimes) | 15 |
+| SET switch, OFF position, H10 H1 M10 M1 buttons (to GND) | 14, 23, 18 19 21 22 |
+| Stay-awake jumper (to GND): never sleeps, settings page always on, for bench work | 13 (T-Beam: 33) |
+
+## Flashing
+
+```powershell
+.\flash.ps1
+```
+
+`flash.ps1` finds the board by its USB-serial chip (CP210x, CH340, CH9102 or FTDI), builds and flashes. `-List` only shows the ports found; `-Port COM7` picks one when several boards are plugged in. Boards with the ESP32's own USB (VID 303A) are the C3/S2/S3 family and can't run this firmware.
+
+Before flashing a running clock, press **Save** on its settings page (or the config button) so it records where the hands are: the USB flash resets the chip.
 
 ## Getting to the settings page
 
@@ -61,12 +90,12 @@ The clock sleeps most of the time with WiFi off. The settings page at `http://tr
 
 | PlatformIO env | Use | Release asset |
 |---|---|---|
-| `espclock4` | Battery build with the GPIO33 voltage divider fitted | `truetick-std.bin` |
-| `espclock4-nodiv` | Battery build for boards without the divider | `truetick-nodiv.bin` |
-| `espclock4-xtal` | Minimum board with the 32.768 kHz crystal | `truetick-xtal.bin` |
-| `espclock4-tbeam` | LilyGO T-Beam T22 v1.1 | `truetick-tbeam.bin` |
-| `espclock4-debug` | Always awake, serial debug, settings page always on | none |
-| `espclock4-sleeptest` | Sleeps like a release build, with debug output | none |
+| `espclock4` | Every board | `truetick-std.bin`, also published as `truetick-nodiv.bin`, `-xtal.bin` and `-tbeam.bin` |
+| `espclock4-test` | Sleeps like a release build, with serial debug output and a 60 s settings window | none |
+| `espclock4-debug` | Always awake, serial debug, `/debug` endpoints | none |
+| `espclock4-xlocktest` | Crystal-lock code on a board without a crystal (bench only) | none |
+
+The spoken help clips are in `src/voice_clips.h`, built from `tools/voice/lines.txt` with a Windows speech voice: edit the lines, then run `.\tools\voice\make_voice.ps1`.
 
 Set your repository in `platformio.ini` (`GITHUB_REPO`) or on the settings page under **Firmware**.
 
@@ -76,7 +105,7 @@ Set your repository in `platformio.ini` (`GITHUB_REPO`) or on the settings page 
 .\release.ps1 4.2.0
 ```
 
-This builds `truetick-std.bin`, `truetick-nodiv.bin`, `truetick-xtal.bin` and `truetick-tbeam.bin` in `release\`, stamped with version 4.2.0. Each clock installs only the file for its own build.
+This builds the firmware once and saves it in `release\` as `truetick-std.bin`, `truetick-nodiv.bin`, `truetick-xtal.bin` and `truetick-tbeam.bin`, stamped with version 4.2.0. They are the same file: clocks still on older per-board firmware look for their own name.
 
 1. Create a GitHub release tagged `v4.2.0`.
 2. Attach all four files.
