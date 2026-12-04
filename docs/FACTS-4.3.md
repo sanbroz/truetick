@@ -39,7 +39,8 @@ Not supported: ESP32-C3, -S2, -S3, -C6, -H2 (no ULP-FSM co-processor; the hands 
 | MAX98357A I2S: BCLK / LRC / DIN | 26 / 5 / 12 | 26 / 5 / 12 | 14 / 0 / 2 |
 | PAM8302 analog amp input (DAC), instead of MAX98357A | 26 (through 1 uF) | 26 | not available (26 is LoRa DIO0) |
 | Amp enable (MAX98357A SD_MODE / PAM8302 SD; high = on, held low in sleep. Minimum board: Q4 P-FET switches the amp power, low = on, held high in sleep; without Q4 a setting makes it high = on) | 15 | 15 | 15 |
-| GPS | - | - | NEO-6M on board: RX 34, TX 12, power from AXP192 LDO3 |
+| GPS | - | optional J6 lead: power switch Q1 on 16 (low = on), module TX -> 36, 17 -> module RX through 1k, PPS -> 39 (board ready, firmware to come) | NEO-6M on board: RX 34, TX 12, power from AXP192 LDO3 |
+| Hall sensor (hands at 12) | - | optional J7 lead: DRV5032 signal -> 35 through 1k (board ready, firmware to come) | - |
 | Stay-awake jumper (to GND) | 13 | 13 | - (none: 33 carries LoRa DIO1) |
 | Serial (flashing, debug log in test builds) | TX0 1 / RX0 3 | 1 / 3 (programming header) | 1 / 3 (USB CP2104) |
 
@@ -55,6 +56,14 @@ Board notes:
   held in sleep by the firmware (CS 18 high, SCK 5 / MOSI 27 low, held through deep sleep). LoRa RST is 23, DIO0 26.
 - T-Beam header (from LilyGO's pinout): left VP36, VN39, RST, 15, 35, 32, 33, 25, 14, 13, 2, GND, 5V;
   right TX1, RX3, 23, 4, 0, GND, DCDC1, GND, 21, 22, 3V3, LoRa_IO1, LoRa_IO2. Buttons: PWR (AXP192), GPIO38 (middle), RST.
+- Minimum board PCB v1.0 (hardware/min-board, KiCad 10; ready to order 2026-12-04, not yet built): 100.1 x 64.1 mm, 2 layers,
+  1.6 mm, all parts on one face, mounted beside the movement (tallest parts 11-12 mm, inside the movement's ~16 mm).
+  ESP32-WROOM-32E soldered on; HT7833 LDO (SOT-89, ~4 uA) from a Li-ion cell on JST XH J3 (JP1 + no U2 = LiFePO4 direct);
+  MAX98357A module on a socket, its power switched by AO3401A Q4 (IO15 low = on); JST XH side-entry for battery, coil,
+  speaker, GPS (J6) and Hall (J7); 1x6 programming header J2 (3V3 GND TX0 RX0 EN IO0). Through-hole parts except U1, U2
+  and the SOT-23 FETs; all from Indian shops. Options by fitted parts: GPS, Hall, slide switch + digit buttons, pause,
+  stay-awake jumper, coil clamps, reverse-battery FET Q3 (cut JP2), amp without Q4 (JP4/JP5 + amp_hi setting).
+  ERC 0, DRC 0. ORDER.md lists the fab settings, parts and shops, assembly order and pre-order checks.
 - Amplifier and coil can share 3V3; the MAX98357A runs from 3V3 (or 5V for more volume when on USB-powered builds).
 
 ## Flashing

@@ -27,13 +27,14 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 - **Firmware updates:** upload a `.bin` on the settings page, or install the latest GitHub release. Optionally the clock checks once a day by itself.
 - **Battery friendly:** the ULP co-processor drives the hands while the main CPU sleeps.
 - **Crystal lock (minimum board):** with a 32.768 kHz crystal the ULP counts crystal seconds, the firmware measures and trims the crystal's drift, and the clock then checks the time once a day.
+- **Minimum board PCB:** one 100 × 64 mm two-layer board, ordered once, for every build: a bare ESP32-WROOM-32E, the 32.768 kHz crystal, a Li-ion cell through a 4 µA regulator, the I2S amp with its power switched off between chimes, and footprints for the slide switch, digit buttons, GPS and a Hall sensor. Hand-solderable parts from Indian shops; it sits beside the movement. KiCad project and files for ordering in `hardware/min-board`.
 - **LilyGO T-Beam:** rechargeable 18650 with charge %, measured current and days left (about 7 to 9 weeks on a 2900 mAh cell, measured); GPS time when WiFi or NTP fails (or GPS only); the PWR button saves the hands. The red LED gives the status codes, the blue LED shows charging.
 
 ## Documentation
 
 - [User guide](docs/truetick-user-guide.html): setup, lights, buttons, the settings page, batteries and troubleshooting.
 - [Builder's reference](docs/truetick-builder-reference.html): schematics for the minimum board and the T-Beam, pin maps, builds, every setting, timekeeping internals and test status.
-- [Minimum board](docs/truetick-min-board.html): parts list, layout and battery-life budget for the crystal board.
+- [Minimum board](docs/truetick-min-board.html): the universal PCB: schematic, parts list, ordering, assembly, options and battery budget. The KiCad project and the files for ordering are in [hardware/min-board](hardware/min-board) ([ORDER.md](hardware/min-board/ORDER.md) has the checklist).
 
 ## Boards
 
@@ -44,7 +45,7 @@ One firmware runs on all of them. At power-on it looks for the T-Beam's AXP192 p
 | ESP32-DevKitC V4, DOIT ESP32 DevKit V1, NodeMCU-32S | ESP32 | DevKit V1 and NodeMCU-32S have an LED on GPIO2. The DevKitC has none: wire LED + 330 ohm from GPIO2 to GND |
 | WeMos/LOLIN D1 Mini32 (ESP32 "D1 mini") | ESP32 | All pins used here are on its headers; LED on GPIO2 |
 | LOLIN32 Lite | ESP32 | Its LED is on GPIO22 (not 2), shared with the M1 button (the LED lights while M1 is pressed), and GPIO21 isn't broken out: no M10 button. Wire an LED to GPIO2 if you want the status codes |
-| Bare ESP32-WROOM / ESP-32S on an adapter board (minimum board) | ESP32, or crystal map | With a 32.768 kHz crystal on 32/33 the battery divider moves to GPIO34 |
+| TrueTick minimum board PCB, or a bare ESP32-WROOM / ESP-32S on an adapter board | ESP32, or crystal map | With a 32.768 kHz crystal on 32/33 the battery divider moves to GPIO34 |
 | LilyGO T-Beam T22 v1.1 | T-Beam | See the builder's reference |
 | ESP32-C3, -S2, -S3 boards | not supported | They have no ULP-FSM co-processor, which drives the hands |
 

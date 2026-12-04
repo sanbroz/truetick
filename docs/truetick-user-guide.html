@@ -75,7 +75,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
   <p class="lede">TrueTick sets a battery wall clock from the internet, and on the T-Beam from GPS too. Set it up once and it keeps the right time, changes for summer time and corrects its own hands.</p>
 </header>
 
-<p>Your clock is built on one of three boards, and the same firmware runs on all of them: it works out which one it is when it switches on. An <b>ESP32 board</b> is a small development board (DevKitC or similar) with a BOOT button. The <b>minimum board</b> is a bare ESP32 with a crystal, a CONFIG button and a LiFePO4 cell. The <b>LilyGO T-Beam</b> has a GPS, an 18650 cell holder and three buttons of its own.</p>
+<p>Your clock is built on one of three boards, and the same firmware runs on all of them: it works out which one it is when it switches on. An <b>ESP32 board</b> is a small development board (DevKitC or similar) with a BOOT button. The <b>minimum board</b> is a bare ESP32 with a crystal, a CONFIG button and a rechargeable cell (Li-ion, or LiFePO4). The <b>LilyGO T-Beam</b> has a GPS, an 18650 cell holder and three buttons of its own.</p>
 
 <ol class="route" aria-label="Setting up, in four steps">
   <li><div class="dot">1</div><b>Power on</b><span>The second hand steps five times. The red light stays on: the clock is waiting to be set up. A T-Beam also says how to set it up, if it has a speaker.</span></li>
@@ -170,7 +170,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <div class="two">
   <div class="card"><h3>ESP32 board</h3>
     <p>Usually runs from USB, or from a battery the builder fitted. With a battery divider fitted, the <b>Battery</b> tile shows the voltage; on USB it says so. Changing the battery works as on the minimum board: hold the BOOT button 3 seconds, let go, and wait for three long flashes.</p></div>
-  <div class="card"><h3>Minimum board (LiFePO4 cell)</h3>
+  <div class="card"><h3>Minimum board (Li-ion or LiFePO4 cell)</h3>
     <p>A 14500 cell lasts months; an 18650 longer. To change it, hold CONFIG for 3 seconds and let go. After three long flashes, take the old cell out and put the new one in. The clock carries on from where the hands stopped and catches up. Changed your mind? Press CONFIG once.</p>
     <p>If you forget, the clock parks the hands at 12:00 when the cell runs low and starts again from there.</p></div>
   <div class="card"><h3>T-Beam (18650 Li-ion)</h3>
