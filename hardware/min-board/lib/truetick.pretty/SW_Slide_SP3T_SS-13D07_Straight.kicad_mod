@@ -1,0 +1,207 @@
+(footprint "SW_Slide_SP3T_SS-13D07_Straight"
+	(version 20260206)
+	(generator "copperpour")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "SS-13D07 / SS-13D01 class 1P3T slide switch, straight, 12.8x4.4 mm, 4 pins 0.8 mm at 4/2/2 mm, 2 slotted lugs 12.4 mm apart (Shou Han SS-13D07VG4 drawing). Pads numbered for KiCad's SW_SP3T symbol: pad 3 = common (2nd pin), pad 2 = middle throw (3rd pin), pads 1/4 = end throws.")
+	(property "Reference" "REF**"
+		(at 0 -3.7 0)
+		(layer "F.SilkS")
+		(uuid "f3dd3f95-40b2-4818-a19f-0d93dd5734e6")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "SW_Slide_SP3T_SS-13D07_Straight"
+		(at 0 3.7 0)
+		(layer "F.Fab")
+		(uuid "361cdfe4-b46a-4006-a1f1-b9b949e6df72")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "190cd932-e415-4d83-8ca9-6073976f7836")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "1804c12c-2b24-4395-996b-901bd3fdd5b1")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -6.51 -2.31)
+		(end -6.51 -1.46)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "fed57f95-ef0a-479b-9931-f3fbb2e38b2b")
+	)
+	(fp_line
+		(start -6.51 -2.31)
+		(end 6.51 -2.31)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "55924c4c-8f5e-4123-9623-ab73f1f184dc")
+	)
+	(fp_line
+		(start -6.51 1.46)
+		(end -6.51 2.31)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "628a3479-975f-419a-bf89-67900e91a133")
+	)
+	(fp_line
+		(start -6.51 2.31)
+		(end 6.51 2.31)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "0a7adc72-bcdf-4a2a-8222-332c799c5eb7")
+	)
+	(fp_line
+		(start 6.51 -2.31)
+		(end 6.51 -1.46)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "2114b154-d638-401b-823d-2e5932517c1a")
+	)
+	(fp_line
+		(start 6.51 1.46)
+		(end 6.51 2.31)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "3d5b8a9e-ac5d-492b-9bb0-0a3a09ff9a3c")
+	)
+	(fp_circle
+		(center -2.8 0)
+		(end -2.65 0)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "0b8ebd3a-7017-40c4-b5f2-bfe8934b70b8")
+	)
+	(fp_rect
+		(start -7.4 -2.7)
+		(end 7.4 2.7)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "B.CrtYd")
+		(uuid "6b692456-e98f-4d96-9196-baf4296a558a")
+	)
+	(fp_rect
+		(start -7.4 -2.7)
+		(end 7.4 2.7)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "cc948368-5218-4485-82d2-3136c3a2706f")
+	)
+	(fp_poly
+		(pts
+			(xy -6.4 -1.2) (xy -5.4 -2.2) (xy 6.4 -2.2) (xy 6.4 2.2) (xy -6.4 2.2)
+		)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "8806b80f-3009-4512-a472-963734b0bbcb")
+	)
+	(pad "1" thru_hole rect
+		(at -4 0)
+		(size 1.6 1.6)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "56557f41-e96e-486a-aaa7-a9433fa53c3d")
+	)
+	(pad "2" thru_hole circle
+		(at 2 0)
+		(size 1.6 1.6)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "ae1b3690-0727-4c3d-b3bd-8d7158b934d2")
+	)
+	(pad "3" thru_hole circle
+		(at 0 0)
+		(size 1.6 1.6)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "d173362f-3a9c-4a5b-95f7-f57a17344215")
+	)
+	(pad "4" thru_hole circle
+		(at 4 0)
+		(size 1.6 1.6)
+		(drill 0.9)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "603ef969-ce5f-41c6-9f77-aeffee88cf5e")
+	)
+	(pad "MP" thru_hole oval
+		(at -6.2 0)
+		(size 1.4 2.4)
+		(drill oval 0.8 1.7)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "26a165cf-d384-4a35-b527-434b183c5050")
+	)
+	(pad "MP" thru_hole oval
+		(at 6.2 0)
+		(size 1.4 2.4)
+		(drill oval 0.8 1.7)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "9254696a-f277-4714-9126-9154db0245b9")
+	)
+	(embedded_fonts no)
+)
