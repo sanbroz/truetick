@@ -201,7 +201,7 @@ static String config_json() {
        ",\"chime_vol\":" + c.chime_vol + ",\"chime_mode\":" + c.chime_mode +
        ",\"chime_strike\":" + (c.chime_strike ? 1 : 0) + ",\"voice\":" + (c.voice ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
        ",\"fault_hours\":" + c.fault_hours + ",\"sweep\":" + (c.sweep ? 1 : 0) + ",\"wiggle\":" + (c.wiggle ? 1 : 0) +
-       ",\"gps_mode\":" + c.gps_mode + ",\"batt_mah\":" + c.batt_mah + ",\"retro\":" + (c.retro ? 1 : 0) +
+       ",\"gps_mode\":" + c.gps_mode + ",\"batt_mah\":" + c.batt_mah + ",\"retro\":" + (c.retro ? 1 : 0) + ",\"amp_hi\":" + (c.amp_hi ? 1 : 0) +
        ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host);
   return j + "}";
 }
@@ -400,6 +400,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <select id="fault_hours" name="fault_hours"><option value="0">Never</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option></select>
   <div class="hint">Hands stop at <b>:55</b> with no WiFi, or <b>:50</b> with no time server, and catch up when it&rsquo;s back.</div>
   <div class="sw" id="rretro" hidden><div><b>Hand-set controls fitted</b><span>SET switch and digit buttons. Leave off if they aren&rsquo;t wired: loose pins read as SET or OFF</span></div><label class="tog"><input type="checkbox" name="retro"><i></i></label></div>
+  <div class="sw" id="ramp" hidden><div><b>Amp switched by its SD pin</b><span>Only for a minimum board built without Q4 (JP4 and JP5 set the other way). Leave off for the standard build</span></div><label class="tog"><input type="checkbox" name="amp_hi"><i></i></label></div>
   <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
 
  <details class="card" id="cpwr" hidden><summary>Power &amp; GPS</summary><div class="in"><form id="fpwr" data-cfg>
@@ -495,7 +496,7 @@ async function refresh(){
   $('tsrc').textContent=j.time_source+(j.time_source_age_s>=0?', '+ago(j.time_source_age_s):'');
   $('gps').textContent=j.gps||'-';
   $('board').textContent=j.board_name||j.board||'-';
-  $('pwrst').hidden=j.power==null;$('rretro').hidden=j.retro==null;$('sdac').hidden=j.dac===false;$('cpwr').hidden=j.power==null;
+  $('pwrst').hidden=j.power==null;$('rretro').hidden=j.retro==null;$('ramp').hidden=j.board!=='xtal';$('sdac').hidden=j.dac===false;$('cpwr').hidden=j.power==null;
   if(j.power!=null)$('pwr').textContent=(j.power=='usb'?'USB':'Battery')+(j.charging?', charging '+Math.abs(j.battery_ma)+' mA':
    j.battery_ma==null?', no battery':j.battery_ma<0?', using '+(-j.battery_ma)+' mA from the battery':j.power=='usb'?', battery full':', '+j.battery_ma+' mA');
   $('xtst').hidden=!j.xtal_trim;if(j.xtal_trim)$('xt').textContent=j.xtal_trim;
@@ -610,6 +611,7 @@ static void handle_config(AsyncWebServerRequest* req) {
   c.gps_mode = int_param(req, "gps_mode", c.gps_mode);
   c.batt_mah = int_param(req, "batt_mah", c.batt_mah);
   c.retro = int_param(req, "retro", c.retro);
+  c.amp_hi = int_param(req, "amp_hi", c.amp_hi);
   c.sweep = int_param(req, "sweep", c.sweep);
   c.wiggle = int_param(req, "wiggle", c.wiggle);
   c.auto_update = int_param(req, "auto_update", c.auto_update);

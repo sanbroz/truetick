@@ -38,7 +38,7 @@ Not supported: ESP32-C3, -S2, -S3, -C6, -H2 (no ULP-FSM co-processor; the hands 
 | OFF position + digit buttons H10 H1 M10 M1 | 23 + 18 19 21 22 (one pin each, to GND) | same | resistor ladder on 39 (ADC1 ch 3): 470k pull-up R8 to 3V3, 10 nF C10; OFF = ground; H10 220k, H1 47k, M10 680k, M1 1.5M to GND |
 | MAX98357A I2S: BCLK / LRC / DIN | 26 / 5 / 12 | 26 / 5 / 12 | 14 / 0 / 2 |
 | PAM8302 analog amp input (DAC), instead of MAX98357A | 26 (through 1 uF) | 26 | not available (26 is LoRa DIO0) |
-| Amp enable (MAX98357A SD_MODE / PAM8302 SD; high = on, held low in sleep) | 15 | 15 | 15 |
+| Amp enable (MAX98357A SD_MODE / PAM8302 SD; high = on, held low in sleep. Minimum board: Q4 P-FET switches the amp power, low = on, held high in sleep; without Q4 a setting makes it high = on) | 15 | 15 | 15 |
 | GPS | - | - | NEO-6M on board: RX 34, TX 12, power from AXP192 LDO3 |
 | Stay-awake jumper (to GND) | 13 | 13 | - (none: 33 carries LoRa DIO1) |
 | Serial (flashing, debug log in test builds) | TX0 1 / RX0 3 | 1 / 3 (programming header) | 1 / 3 (USB CP2104) |
@@ -79,7 +79,7 @@ Board notes:
 
 boost = supply_vlow + 200 mV, park = supply_vlow + 150 mV:
 - ESP32 board: supply_vlow 3100 -> boost below 3.30 V, park below 3.25 V (only with a divider fitted; without one, the supply counts as full)
-- Minimum board (LiFePO4 straight on 3V3): 2900 -> boost below 3.10 V, park below 3.05 V
+- Minimum board (Li-ion through the HT7833): 3300 -> boost below 3.50 V, park below 3.45 V. LiFePO4 straight on 3V3 (JP1 closed): set boost 3100 and park 3050 on the settings page
 - T-Beam (18650 via AXP192): 3300 -> boost below 3.50 V, park below 3.45 V
 - SET switch and digit buttons: on by default except T-Beam (enable under For the installer once wired; floating ladder reads OFF).
 

@@ -87,13 +87,14 @@ static void chime_restore_tick_pins() {
   init_gpio_pin(bd.tick2, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
 }
 
-// Amp shutdown pin (an RTC GPIO, so it stays low through deep sleep)
-// Off = held low: in deep sleep the RTC pads are powered only while the ULP runs, and a floating SD pin
-// lets the module's own pull-up switch the amp on.
+// Amp enable pin (an RTC GPIO). Off = held at its off level (amp_off_level(): high on the minimum board,
+// where Q4 switches the amp's power; low elsewhere, on the amp's SD pin): in deep sleep the RTC pads are
+// powered only while the ULP runs, and a floating pin lets the module's own pull-up switch the amp on.
 void chime_amp(bool on) {
   if (bd.amp_en < 0) return;
+  int off = amp_off_level();
   rtc_gpio_hold_dis((gpio_num_t)bd.amp_en);
-  rtc_gpio_set_level((gpio_num_t)bd.amp_en, on ? 1 : 0);
+  rtc_gpio_set_level((gpio_num_t)bd.amp_en, on ? !off : off);
   if (!on) rtc_gpio_hold_en((gpio_num_t)bd.amp_en);
 }
 

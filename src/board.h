@@ -40,7 +40,8 @@ struct Board {
   adc1_channel_t retro_ladder_ch;
   int retro_off, retro_hp, retro_hm, retro_mp, retro_mm;
   int i2s_bclk, i2s_lrc, i2s_din;
-  int amp_en;                  // chime amplifier shutdown pin (RTC GPIO, held low in deep sleep)
+  int amp_en;                  // chime amplifier enable pin (RTC GPIO, held at its off level in deep sleep)
+  bool amp_low;                // amp on when amp_en is low (minimum board: P-FET Q4 switches the amp power)
   bool dac;                    // GPIO26 free for the built-in DAC (analog amplifier)
   bool gps;                    // GPS module with its power switched by the board
   int gps_rx, gps_tx;
@@ -56,15 +57,16 @@ static const Board BOARDS[] = {
   { BOARD_ESP32, "esp32", "ESP32 board",
     GPIO_NUM_25, GPIO_NUM_27, GPIO_NUM_2, false, GPIO_NUM_0, 4, 33, ADC1_GPIO33_CHANNEL, false,
     GPIO_NUM_14, -1, ADC1_CHANNEL_0, 23, 18, 19, 21, 22,
-    26, 5, 12, 15, true, false, -1, -1, 13, SUPPLY_VLOW, ulp_code_esp32, ULP_WORDS(ulp_code_esp32) },
+    26, 5, 12, 15, false, true, false, -1, -1, 13, SUPPLY_VLOW, ulp_code_esp32, ULP_WORDS(ulp_code_esp32) },
   { BOARD_XTAL, "xtal", "Minimum board with crystal",
     GPIO_NUM_25, GPIO_NUM_27, GPIO_NUM_2, false, GPIO_NUM_0, 4, 34, ADC1_GPIO34_CHANNEL, false,
     GPIO_NUM_14, -1, ADC1_CHANNEL_0, 23, 18, 19, 21, 22,
-    26, 5, 12, 15, true, false, -1, -1, 13, 2900, ulp_code_xtal, ULP_WORDS(ulp_code_xtal) },     // LiFePO4 cell on 3V3
+    26, 5, 12, 15, true, true, false, -1, -1, 13, 3300, ulp_code_xtal, ULP_WORDS(ulp_code_xtal) },     // Li-ion cell through the HT7833
+    // (LiFePO4 straight on 3V3, JP1 closed: set Boost below 3100 and Park below 3050 on the settings page)
   { BOARD_TBEAM, "tbeam", "LilyGO T-Beam",
     GPIO_NUM_25, GPIO_NUM_13, GPIO_NUM_4, true, GPIO_NUM_38, -1, -1, ADC1_CHANNEL_0, true,
     GPIO_NUM_36, 39, ADC1_CHANNEL_3, -1, -1, -1, -1, -1,     // SET on 36: input-only, needs a 100k pull-up
-    14, 0, 2, 15, false, true, 34, 12, -1, 3300, ulp_code_tbeam, ULP_WORDS(ulp_code_tbeam) },    // 18650 through the AXP192
+    14, 0, 2, 15, false, false, true, 34, 12, -1, 3300, ulp_code_tbeam, ULP_WORDS(ulp_code_tbeam) },    // 18650 through the AXP192
 };
 
 static Board bd = BOARDS[0];

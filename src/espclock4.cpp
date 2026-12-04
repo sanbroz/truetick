@@ -82,6 +82,8 @@ struct ClockParams {
   // SET switch and digit buttons. Off on the T-Beam until they're wired (board_defaults()): its ladder pin
   // (39) has no pull-up, and floating it reads as OFF. SET (36) needs its 100k pull-up.
   bool retro = true;
+  // Minimum board built without Q4 (JP4 and JP5 set the other way): AMP_EN drives the amp SD pin, high = on
+  bool amp_hi = false;
 };
 static char param_repo[64] = GITHUB_REPO_DEFAULT;   // GitHub "owner/repo" with the releases
 static char param_host[32] = "";                     // network name (mDNS / DHCP); empty = truetick-xxxx from the chip ID
@@ -254,12 +256,15 @@ void led_flash(int count) {
   for (int i = 0; i < count; i++) { led_set(true); delay(150); led_set(false); delay(250); }
 }
 
+// AMP_EN level that keeps the chime amp off
+static int amp_off_level() { return bd.amp_low && !cparams.amp_hi ? HIGH : LOW; }
+
 void init_gpio() {
 #ifndef KEEP_ROM_LOG
   esp_deep_sleep_disable_rom_logging(); // Suppress boot messages
 #endif
   rtc_gpio_isolate(GPIO_NUM_12); // Reduce current drain through pullups/pulldowns
-  if (bd.amp_en >= 0) init_gpio_pin((gpio_num_t)bd.amp_en, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);   // chime amp shut down
+  if (bd.amp_en >= 0) init_gpio_pin((gpio_num_t)bd.amp_en, RTC_GPIO_MODE_OUTPUT_ONLY, amp_off_level());   // chime amp off
   init_gpio_pin(bd.tick1, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   init_gpio_pin(bd.tick2, RTC_GPIO_MODE_OUTPUT_ONLY, LOW);
   if (bd.resetbtn >= 0) init_gpio_pin((gpio_num_t)bd.resetbtn, RTC_GPIO_MODE_INPUT_OUTPUT, HIGH);
@@ -498,6 +503,7 @@ void load_config(int whichvars = 0) {
   else if (dict.containsKey("chime_quarters")) cparams.chime_mode = dict["chime_quarters"] ? CHIME_EVERY_QUARTER : CHIME_EVERY_HOUR;   // older firmware
   if (dict.containsKey("chime_strike")) cparams.chime_strike = dict["chime_strike"];
   if (dict.containsKey("voice")) cparams.voice = dict["voice"];
+  if (dict.containsKey("amp_hi")) cparams.amp_hi = dict["amp_hi"];
   if (dict.containsKey("quiet_from")) cparams.quiet_from = dict["quiet_from"];
   if (dict.containsKey("quiet_to")) cparams.quiet_to = dict["quiet_to"];
   if (dict.containsKey("fault_hours")) cparams.fault_hours = dict["fault_hours"];
@@ -572,6 +578,7 @@ void save_config() {
   dict["gps_mode"] = cparams.gps_mode;
   dict["batt_mah"] = cparams.batt_mah;
   dict["retro"] = cparams.retro;
+  dict["amp_hi"] = cparams.amp_hi;
   dict["sweep"] = cparams.sweep;
   dict["wiggle"] = cparams.wiggle;
   dict["auto_update"] = cparams.auto_update;
@@ -1434,7 +1441,7 @@ void setup() {
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
   while (awake_jumper()) awake_window(SETTINGS_WINDOW_MS);   // bench: jumper fitted, never sleep (pull it out to sleep again)
 #endif
-  chime_amp(false);                        // never sleep with the amp on (e.g. left in SET); held low
+  chime_amp(false);                        // never sleep with the amp on (e.g. left in SET); held off
   if (!_get(VAR_LED_CPU)) { led_set(false); rtc_gpio_hold_en(bd.led); }   // the ULP re-latches it as it flashes
   power_log_write();
   if (bd.pmu) tbeam_sleep();
