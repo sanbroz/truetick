@@ -9,14 +9,14 @@ and `docs/FACTS-4.3.md`. Firmware pin map: `src/board.h` (BOARD_XTAL) and `src/u
 
 ## Circuit (crystal pin map)
 
-**Through-hole rework (2026-12-03, user's specs):** every part is through-hole except the WROOM module itself; the battery is off the board on a lead; all off-board wiring uses 2.5/2.54 mm connectors (JST XH for battery, coil and speaker; a plain 1x6 pin header for programming). The adapter-carrier version is kept in `route/adapter-final/`.
+**Through-hole rework (2026-12-03, user's specs):** every part is through-hole except the WROOM module itself (later exceptions: U2 HT7833 SOT-89 and the SOT-23 FETs Q1/Q3/Q4); the battery is off the board on a lead; all off-board wiring uses 2.5/2.54 mm connectors (JST XH for battery, coil and speaker; a plain 1x6 pin header for programming). The adapter-carrier version is kept in `route/adapter-final/`.
 
 Required:
-- U1 ESP32-WROOM-32E (4 MB, no PSRAM), soldered straight onto the board (no adapter or breakout): the only SMD part. Original ESP32 only. Antenna end at the top board edge over a copper-free keep-out.
+- U1 ESP32-WROOM-32E (4 MB, no PSRAM), soldered straight onto the board (no adapter or breakout). SMD parts on the final board: U1, U2, Q1, Q3, Q4. Original ESP32 only. Antenna end at the top board edge over a copper-free keep-out.
 - J3 battery connector (JST XH 2-pin): one Li-ion/LiPo cell (3.0-4.2 V) on a lead, net VBAT. Pin 1 +, pin 2 -. No reverse-polarity FET: the keyed XH housing covers it, so check the lead's polarity once.
-- U2 HT7833 LDO (3.3 V, 500 mA, about 4 uA quiescent per Holtek's HT78xx datasheet; SOT-89, assumed Holtek pinout 1 GND / 2 VIN / 3 VOUT, check the part bought) from VBAT to 3V3, C9 10 uF ceramic at its input; C1/C2 on its output. Added 2026-12-03 at the user's request; the second SMD part (SOT-23 FETs Q1/Q3/Q4 are the others). Regulates down to roughly 3.5-3.7 V of cell voltage at full current (dropout); a LiFePO4 cell still works but sits below 3.3 V.
-- C1 220 uF low-ESR radial bulk near J3; C2 10 uF + C3 100 nF ceramic at the WROOM 3V3 pin.
-- R1 10k + C4 1 uF reset RC on EN.
+- U2 HT7833 LDO (3.3 V, 500 mA, about 4 uA quiescent per Holtek's HT78xx datasheet; SOT-89, assumed Holtek pinout 1 GND / 2 VIN / 3 VOUT, check the part bought) from VBAT to 3V3, C9 10 uF electrolytic at its input (was ceramic until the 2026-12-04 pre-order pass); C1/C2 on its output. Added 2026-12-03 at the user's request; the second SMD part (SOT-23 FETs Q1/Q3/Q4 are the others). Regulates down to roughly 3.5-3.7 V of cell voltage at full current (dropout); a LiFePO4 cell still works but sits below 3.3 V.
+- C1 220 uF radial electrolytic bulk; C2 10 uF electrolytic + C3 100 nF ceramic disc on 3V3 (C3 at the WROOM 3V3 pin).
+- R1 10k + C4 1 uF reset RC on EN (C4 electrolytic since 2026-12-04).
 - Y1 32.768 kHz crystal, 2x6 mm cylinder (C26-LF size, CL 12.5 pF), lying flat at the IO32/IO33 pins; C5/C6 18 pF. GND pour under and around it, no other signals under it.
 - R2/R3 1M/1M + C7 100 nF battery divider from VBAT (before the LDO) -> GPIO34. Firmware thresholds for this board (supply_vlow 2900 in src/board.h) were set for LiFePO4 on 3V3 and need Li-ion values.
 - SW1 CONFIG tactile on GPIO0 to GND, R4 10k pull-up (strapping pin). Fitted: with no adapter it is the only way into the bootloader.
@@ -30,14 +30,14 @@ Optional (fit-or-not footprints on the same board):
 - SW7 pause button GPIO4 to GND (internal pull-up, no resistor).
 - J4 stay-awake jumper GPIO13 to GND (2-pin header).
 - SW2 3-position slide switch: SET -> GPIO14, OFF -> GPIO23, common GND; SW3-SW6 digit buttons H10/H1/M10/M1 -> GPIO18/19/21/22 to GND (internal pull-ups, no resistors).
-- U4 socket (1x7 2.54 mm, fitted, on the OUTWARD face so the inward side stays low) for the MAX98357A breakout (Adafruit 3006 layout, 17.8 x 19.05 mm), pins LRC BCLK DIN GAIN SD GND Vin: LRC GPIO5, BCLK GPIO26, DIN GPIO12, SD GPIO15, GAIN open (9 dB), GND, Vin 3V3; C8 10 uF near Vin. Footprint `truetick:MAX98357A_Module_Socket` adds pads 8/9 under the module's 3.5 mm speaker-terminal holes (12.95 mm from the header row, from Adafruit's board file), routed to J5 SPEAKER (JST XH 2-pin, fitted). Fit long pins or wire links through the terminal holes instead of the screw terminal. Check a clone module's terminal position before ordering. Never add a pull-up on GPIO12 (flash-voltage strap).
-- No GPS on this board.
+- U4 socket (1x7 2.54 mm, fitted; now on the same face as every other part, see below) for the MAX98357A breakout (Adafruit 3006 layout, 17.8 x 19.05 mm), pins LRC BCLK DIN GAIN SD GND Vin: LRC GPIO5, BCLK GPIO26, DIN GPIO12, SD GPIO15, GAIN open (9 dB), GND, Vin 3V3; C8 10 uF near Vin. (Superseded 2026-12-04: Vin and SD now come from AMP_VIN through Q4, AMP_EN on IO15 is active low; C8 is an electrolytic on 3V3 next to U2.) Footprint `truetick:MAX98357A_Module_Socket` adds pads 8/9 under the module's 3.5 mm speaker-terminal holes (12.95 mm from the header row, from Adafruit's board file), routed to J5 SPEAKER (JST XH 2-pin, fitted). Fit long pins or wire links through the terminal holes instead of the screw terminal. Check a clone module's terminal position before ordering. Never add a pull-up on GPIO12 (flash-voltage strap).
+- No GPS on this board. (Superseded: the GPS option J6/Q1 was added in the universal rework below.)
 - No USB-serial chip, no power LED: each draws current all day. The one regulator is the low-quiescent HT7833.
 
 ## Defaults agreed so far (ask the user before changing)
 
 - 2-layer, 1.6 mm FR4, JLCPCB design rules; ground pour both sides, stitched.
-- Through-hole parts throughout (axial resistors and diodes, ceramic disc and radial capacitors, 3 mm LED, 6x6 mm THT tactile switches); the WROOM module and the HT7833 regulator are the only SMD parts.
+- Through-hole parts throughout (axial resistors and diodes, ceramic disc 100 nF / 18 pF and radial electrolytic capacitors, 3 mm LED, 6x6 mm THT tactile switches); SMD parts: the WROOM module, the HT7833 regulator and the AO3401A FETs (SOT-23).
 - Board fits behind a standard quartz movement (64 x 56 mm); Li-ion battery off-board on the J3 lead, through the HT7833.
 - WROOM antenna end overhanging or at a copper-free board edge (no copper, no pour under the antenna keep-out).
 - Mounting: holes to suit the movement / clock case (ask the user for the movement's dimensions before fixing the outline).
@@ -66,7 +66,7 @@ every usable WROOM-32E GPIO is taken.
 | # | Option | Parts (DNP unless core) | GPIO | Sleep cost | Firmware |
 |---|--------|-------------------------|------|------------|----------|
 | 1 | Core: WROOM, crystal, reset/boot, LED, coil, J2 prog | as now | as now | ESP32 deep sleep ~10 uA | none |
-| 2a | Li-ion + LDO (default) | U2 HT7833 (SMD SOT-89), C9 | - | ~4 uA (HT7833 Iq) | Li-ion thresholds: supply_vlow 2900 is LiFePO4 |
+| 2a | Li-ion + LDO (default) | U2 HT7833 (SMD SOT-89), C9 | - | ~4 uA (HT7833 Iq) | supply_vlow 3300 (Li-ion) since 2026-12-04 |
 | 2b | LiFePO4 direct | U2 not fitted, JP1 solder jumper VBAT->3V3 closed | - | 0 | existing 2900 mV thresholds fit |
 | 2c | USB-C charging | footprint for a TP4056 USB-C module (2.54 pads, common in India), feeds VBAT | IO35 <- CHRG (opt., 100k pull-up) | a few uA drain into the module (to check on the module bought) | optional "charging" display |
 | 2d | 2xAA + boost | NOT RECOMMENDED: needs an SMD boost IC with bypass mode, adds 1-5 uA and parts | - | 1-5 uA | AA thresholds |
@@ -189,9 +189,91 @@ GPS notes:
   2 slotted lugs (1.5 x 0.7) 12.4 mm apart, body 12.8 x 4.4 mm, 4.7 mm tall plus 4 mm knob. Pads are numbered for
   KiCad's SW_SP3T symbol: the 2nd pin (common) is pad 3 = GND, the 3rd pin (middle position) is pad 2 = open (ON),
   the 1st and 4th pins are OFF (IO23) and SET (IO14). Check with a meter which end position is which before
-  soldering; firmware can swap OFF/SET if needed. Still DNP by default. The SS-13D01's drawing was not found, so
+  soldering; firmware can NOT swap OFF/SET (see the 2026-12-04 firmware note below). Still DNP by default. The SS-13D01's drawing was not found, so
   confirm its pins match before using it in place of the SS-13D07.
 - Board after these changes: DRC 0 errors / 0 unconnected / parity 0 (U1/U2 library warnings remain), ERC 0.
   Q4/R13/R14/C13 sit above U4; SW_OFF, SW_SET and HALL_IN were rerouted for the new SW2 pins, and the AMP nets
   routed new (AMP_VIN and the Q4 3V3 feed widened to 0.4 mm where clearance allows). Fab outputs, BOMs (LCSC column
   dropped), CPL, renders, schematic PDF regenerated. Backup of the state before: route/pre-ampsw.kicad_pcb / .kicad_sch.
+
+## Pre-order pass (2026-12-04)
+
+Board ready to order. See `ORDER.md` for the fab settings, the parts list with Indian sources and the checks to
+make before ordering.
+
+- **Capacitors to electrolytic (sourcing rule).** C2, C8 and C9 (10 uF) and C4 (1 uF) were unpolarised ceramic
+  discs, which broke the user's rule. They are now `Device:C_Polarized` with `CP_Radial_D5.0mm_P2.00mm` footprints
+  (5 mm can, a 4 mm can fits too; 16 V or more). Pin 1 (+) goes to +3V3, +3V3, VBAT and EN respectively.
+  New places: C2 (119.0, 107.5) beside R1, C4 (113.25, 103.75) at the top-left corner, C8 (167.5, 126.45) under
+  U2, C9 (167.35, 116.6) above U2. C2 now sits about 15 mm of track from the WROOM 3V3 pin; C3 100 nF stays at the
+  pin, and C1 220 uF is the bulk. The nets around them (CONFIG, GPS_PWR, EN, RXD0, TXD0, SW_OFF, plus short
+  +3V3/VBAT links) were rerouted with Freerouting; SW_OFF was routed again with a temporary B.Cu keep-out to
+  clear the J7 pin-2 ground thermal. The 100 nF and 18 pF parts stay ceramic discs (there is no electrolytic
+  at those values; "104" and "180" discs are stocked everywhere).
+  Backup of the state before: route/pre-elec.kicad_pcb / .kicad_sch.
+- **Checks after the change.** ERC 0 (all severities). DRC run in place: 0 errors, 0 unconnected, parity 0,
+  2 warnings (U1/U2 lib_footprint_mismatch, cosmetic). The "truetick library not enabled" warnings only appear in
+  the scratch copy.
+- **Net-by-net review.** U1 pin map agrees with BOARD_XTAL in src/board.h (coil 25/27, LED 2, CONFIG 0, PAUSE 4,
+  VBAT_SENSE 34, SET 14, OFF 23, digits 18/19/21/22, I2S 26/5/12, AMP_EN 15, AWAKE 13). GPS (J6: VCC GND TX RX
+  PPS VBCKP; TX->IO36, IO17->R7->RX, PPS->IO39, IO16->R12->Q1 gate), Hall (J7 3V3 GND SIG -> R10 -> IO35), the
+  AO3401A pin maps (1 G, 2 S, 3 D: Q1 S=3V3 D=GPS_VCC, Q3 D=BAT_IN S=VBAT G=GND, Q4 S=3V3 D=AMP_VIN), U2
+  (1 GND, 2 VIN + tab, 3 VOUT), U4 (LRC BCLK DIN GAIN SD GND Vin), LED (pad 1 = K to GND), BAT85 cathodes, J3
+  (pin 1 +), SW2 (pad 3 common = GND, pad 2 middle open) and the 6x6 tactiles (pads 6.5 mm apart joined) all check.
+  Firmware not yet matching the board: AMP_EN active low (Q4), Li-ion supply_vlow, GPS and Hall support.
+- **Height (datasheet and shop sizes, not the 3D models).** Tallest fitted parts: the electrolytics (a standard
+  220 uF 6.3 x 11 mm, 10 uF 5 x 11 mm, about 11-12 mm on their leads), the MAX98357A module on a female header
+  (about 11-12 mm; about 5-6 mm if soldered on its male header pins), R13/R14 standing (about 9 mm), SW2 with its
+  knob (8.7 mm), the 3 mm LED (about 6-8 mm), XH side-entry (about 6 mm), tactiles (4.3-5 mm). That is over the
+  8 mm target but inside the ~16 mm the movement allows, because the board sits beside the movement: nothing stands
+  behind it. Lower options if wanted: 4 x 7 / 5 x 7 mm caps, the amp soldered direct, 1/8 W resistors.
+- **Sourcing found online (2026-12-04, not ordered).** At robu.in or zbotic.in: ESP32-WROOM-32E-N4 (robu,
+  about Rs 276), SS-13D07VG4 / SS-13D01 (robu, zbotic), Adafruit MAX98357A (zbotic, about Rs 766), 32.768 kHz
+  2 x 6 mm crystal (robu LFXTAL002997, stock varies). Also at robu.in: HT7833 Holtek SOT-89-3 (about Rs 46; also
+  sharvielectronics.com about Rs 25) and AO3401A by UMW (also quartzcomponents.com and sharvielectronics.com). An
+  SOT-23-5 "HT7833" (Quartz Components) does NOT fit the SOT-89 footprint; "AO3401-ED" is a different 20 V part. JST XH right angle at probots.co.in and dnatechindia
+  (generic 2.54 mm pitch, fits the 2.5 mm footprint). BAT85 (optional) at element14 India / Tanotis.
+- **Renders regenerated** (render/): top, bottom, outward (angled view of the parts face), inward (angled view of
+  the plain back), place-top. The old inward/outward images came from the two-face board.
+- **Open risks to measure (not blocking the order).** (1) The new electrolytics sit on always-powered nets
+  (C9 on VBAT, C2/C8 on 3V3, C4 on EN through R1). By the general-purpose spec (0.01 CV or 3 uA, whichever is
+  larger) each could leak up to 3 uA, several uA in total against a ~10 uA sleep budget; real parts at 3.3-4.2 V
+  are usually far lower. Measure the sleep current; a "low leakage" series or fewer cans (C2 could be left off,
+  C1 is the bulk) are the fixes. (2) U2's output now has only electrolytics plus 100 nF ceramic. The HT7833
+  stability section was not read; Holtek's related HT75 datasheet asks for at least 2.2 uF electrolytic, which
+  C1 220 uF and C8 10 uF meet. Check the 3V3 rail for ripple at first power-up.
+
+## Amp bypass jumpers, via change, clock fit and Zbotic check (2026-12-04)
+
+- **JP4 AMP_BYPASS** (SolderJumper 2-pad, open): +3V3 to AMP_VIN. Close it only when Q4 is not fitted.
+  **JP5 AMP_SD_SEL** (SolderJumper 3-pad, 1-2 bridged by copper): pin 1 AMP_VIN, pin 2 the amp's SD pin (net
+  AMP_SD, was tied to AMP_VIN), pin 3 AMP_EN. Default 1-2: SD follows the switched supply, IO15 active low through
+  Q4. Without the switch: leave Q4, R13, R14, C13 off, close JP4, cut 1-2 and bridge 2-3, and IO15 drives SD
+  directly (active high), like the earlier boards. Placed below U4 at (190.0, 154.5) and (194.5, 154.5); the
+  AMP_VIN/+3V3 links were routed and widened to 0.4 mm. ERC 0, DRC in place 0 errors / 0 unconnected / parity 0
+  (2 cosmetic lib warnings). Backup of the state before: route/pre-ampjp.kicad_pcb / .kicad_sch.
+- **Thermal vias in U1 pad 39** went from 0.2 to 0.3 mm drill (0.6 mm pad), so the whole board now drills 0.3 mm
+  or more: every cheap fab takes it.
+- **Gerber package** now RS-274X (`--no-x2 --no-netlist`) with only the 7 layers and 2 drill files in the zip,
+  following Zbotic's file guide; paste layers dropped (hand build); drill maps are PDFs outside the zip.
+  Checked against Zbotic's 1-2 layer minimums (see ORDER.md section 6): all met; the one mask web below 0.2 mm is
+  inside JP5 and harmless.
+- **Clock fit.** A 25 cm clock back: flat about 188 mm across, rim depth 21 mm or more, movement 56 x 56 x 16 mm.
+  The biggest board beside the movement there is about 120 x 42 or 100 x 48 mm; 100 x 64 is tight in that size,
+  fits 30 cm and up. The user kept 100 x 64 mm.
+- **Firmware asked for** (parent session): AMP_EN polarity setting, about 5 ms after enable before audio, I2S pins
+  low while off, Li-ion thresholds, GPS/Hall support, SW2 swap option.
+- **Further savings not applied (suggestions):** R2/R3 1M to 2.2M saves about 1 uA (more ADC error); C2 can be left
+  off if electrolytic leakage shows up on the meter; the biggest gain is firmware tick-pulse calibration.
+
+### Firmware status (from the firmware session, 2026-12-04, not committed yet)
+- `amp_low` in board.h, true for BOARD_XTAL: IO15 low = amp on, held high while off and in deep sleep. Setting
+  `amp_hi` ("Amp switched by its SD pin", xtal board only) gives active high for the build without Q4.
+- Audio waits 20 ms after amp enable; I2S pins are released (IO26/IO5 inputs, IO12 isolated) after each sound.
+- BOARD_XTAL `supply_vlow` is now 3300 (Li-ion via HT7833: boost < 3.50 V, park < 3.45 V). LiFePO4-direct:
+  Boost 3100 / Park 3050 on the page.
+- **SW2 OFF/SET cannot be swapped in firmware:** the ULP reads SET on IO14 (RTC pin) in deep sleep; IO23 is not
+  an RTC pin. The footprint is asymmetric (pads 1/3/2/4 at -4/0/+2/+4 mm), so the switch can't be rotated. If the
+  bought switch reads the other way, label the case accordingly, or swap the SW_OFF/SW_SET tracks before ordering.
+- Still to do in firmware: GPS on J6 and the Hall sensor.
+- **SW2 footprint confirmed** against the SS-13D07VG4 drawing (LCSC C2681578, Shou Han, 2016): pin and lug positions, hole sizes and the common on the second pin all match. Test print added: fab/truetick-min-print-1to1.pdf (F.Mask + F.SilkS + Edge.Cuts, black and white, actual drill shapes, scale 1, A4).
