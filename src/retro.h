@@ -30,6 +30,7 @@ static bool retro_bad = false;                // last entry wasn't a time: wait 
 RTC_DATA_ATTR static bool retro_keyed = false;  // a digit was pressed in this SET session (kept through deep sleep)
 static int retro_dbg_set = -1;                // /debug/retro: -1 = real switch, 0/1 = simulated position
 static volatile int retro_dbg_press = 0;      // /debug/retro: one simulated press (RB_* mask)
+static bool retro_dbg_pending() { return retro_dbg_press != 0; }   // stops speech like a real press
 
 // OFF and the four digit buttons on one ADC pin (T-Beam). 470k pull-up from 3V3 to the ADC pin, 10 nF from
 // the ADC pin to GND, and each contact from the ADC pin to GND through:

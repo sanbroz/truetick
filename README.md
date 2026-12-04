@@ -27,7 +27,7 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
 - **Firmware updates:** upload a `.bin` on the settings page, or install the latest GitHub release. Optionally the clock checks once a day by itself.
 - **Battery friendly:** the ULP co-processor drives the hands while the main CPU sleeps.
 - **Crystal lock (minimum board):** with a 32.768 kHz crystal the ULP counts crystal seconds, the firmware measures and trims the crystal's drift, and the clock then checks the time once a day.
-- **LilyGO T-Beam:** rechargeable 18650 with charge %, measured current and days left (about two months on a 2900 mAh cell, measured); GPS time when WiFi or NTP fails (or GPS only); the PWR button saves the hands. The red LED gives the status codes, the blue LED shows charging.
+- **LilyGO T-Beam:** rechargeable 18650 with charge %, measured current and days left (about 7 to 9 weeks on a 2900 mAh cell, measured); GPS time when WiFi or NTP fails (or GPS only); the PWR button saves the hands. The red LED gives the status codes, the blue LED shows charging.
 
 ## Documentation
 

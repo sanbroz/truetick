@@ -129,11 +129,12 @@ Time zone; Clock details (status tiles, name, power log link); For the installer
 - T-Beam: AXP192 reports battery voltage, charge/discharge current and a coulomb counter; page shows % (resting voltage), mA, measured mAh and days left after 6 h on battery. Battery capacity setting default 2600 mAh (the bench T-Beam's cell is ~2900 mAh).
 - Power log: /power.csv, one line per wake (time, wake reason, awake ms, USB, battery mV, average mA, net mAh), rolls to /power-old.csv past 48 KB.
 - WiFi modem sleep is turned off while the settings page is open (it caused ~80% packet loss); background syncs are unaffected.
-- T-Beam battery benchmark (firmware 4.2.1, 2900 mAh 18650, 7.8 h on battery, read from the AXP192 coulomb counter): 3.5 mA
-  average, including two long settings-page sessions (about 7 and 6 minutes at 55-75 mA). In normal running: the sleeping clock
-  with the hands ticking about 1.5 mA; quarter chimes about 0.27 mA more (each chime wake about 15 s at about 15 mA); syncs about
-  0.02 mA. Steady state about 1.8 mA: roughly two months on 2900 mAh, about 2.5 months with chimes off. The T-Beam's own parts
-  (AXP192, sleeping radio, GPS backup) set most of the sleep floor. Minimum-board figures are still estimates.
+- T-Beam battery benchmark (firmware 4.3.0, 2900 mAh 18650, read from the AXP192 coulomb counter over whole stretches with no
+  settings-page sessions): asleep with the hands ticking, chimes silent (quiet hours, 8.75 h) 1.83 mA; with quarter chimes and
+  the hour strike (about 4 h over two stretches) 2.5 mA. A day with chimes 07:00-22:00 averages about 2.3 mA: about 7.5 weeks on
+  2900 mAh, about 9 weeks with chimes off. Firmware 4.2.1 measured the same way over 7.2 h of chimes: 2.6 mA (no change).
+  An earlier figure of 1.5 mA asleep was wrong: it subtracted a settings session the counter hadn't yet recorded.
+  The T-Beam's own parts (AXP192, sleeping radio, GPS backup) set most of the sleep floor. Minimum-board figures are estimates.
 
 ## Tested on hardware (2026-12-03)
 

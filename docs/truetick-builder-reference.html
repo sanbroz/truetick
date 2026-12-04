@@ -1712,7 +1712,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
     <li>DCDC3 feeds the ESP32, LDO2 the radio, LDO3 the GPS; DCDC1 stays on for the header's 3V3.</li>
     <li>The AXP192 reports battery voltage, charge and discharge current and a coulomb counter. The counter runs from power-on and is never cleared. A battery run starts at the first wake from sleep on battery, keeps its own starting count, and gives mAh used, average mA and days on the set capacity (default 2600 mAh). The result stays on the page after USB comes back.</li>
     <li>Charge % comes from the resting voltage at the start of a wake, before WiFi (about ±10%). Days left needs 6 hours of measured running.</li>
-    <li>Measured T-Beam battery life (firmware 4.2.1, 2900 mAh 18650, 7.8 h on battery, read from the AXP192 coulomb counter): 3.5 mA average, including two long settings-page sessions (about 7 and 6 minutes at 55–75 mA). In normal running the sleeping clock with the hands ticking drew about 1.5 mA; quarter chimes added about 0.27 mA (each chime wake about 15 s at about 15 mA); syncs about 0.02 mA. Steady state is about 1.8 mA: roughly two months on 2900 mAh, or about 2.5 months with chimes off. The T-Beam's own parts (AXP192, sleeping radio, GPS backup) set most of that sleep floor.</li>
+    <li>Measured T-Beam battery life (firmware 4.3.0, 2900 mAh 18650, read from the AXP192 coulomb counter over stretches with no settings-page sessions): asleep with the hands ticking and chimes silent (quiet hours, 8.75 h) 1.83 mA; with quarter chimes and the hour strike 2.5 mA. A day with chimes from 07:00 to 22:00 averages about 2.3 mA: about 7.5 weeks on 2900 mAh, or about 9 weeks with chimes off. Firmware 4.2.1 measured the same way: no change. The T-Beam's own parts (AXP192, sleeping radio, GPS backup) set most of that sleep floor.</li>
     <li>PWR: the IRQ line is narrowed to the button. The ULP reports a press once and latches until the CPU clears the power chip. Short press = config button; a long press (2 s) saves the hands; at 6 s the power chip cuts the power. If GPIO35 still reads low after clearing (no pull-up), the button isn't watched.</li>
     <li>While parked on a flat cell, the clock wakes every 10 minutes to read the battery and restarts above 3.5 V.</li>
   </ul></div>
@@ -1806,7 +1806,7 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <tr><td data-l="Area">T-Beam: 4.3 universal-firmware detection; WiFi update from 4.2.1 to the universal binary</td><td data-l="State" class="ok">tested</td><td data-l="Notes"></td></tr>
 <tr><td data-l="Area">T-Beam: SET switch on GPIO36 with 100k + 100 nF</td><td data-l="State" class="todo">not yet in 4.3</td><td data-l="Notes">Same wiring tested in 4.2.x</td></tr>
 <tr><td data-l="Area">T-Beam: spoken clips</td><td data-l="State" class="todo">not yet</td><td data-l="Notes"></td></tr>
-<tr><td data-l="Area">T-Beam: battery life, % and days left</td><td data-l="State" class="ok">tested</td><td data-l="Notes">4.2.1, 7.8 h on a 2900 mAh cell: about 1.8 mA steady, roughly two months</td></tr>
+<tr><td data-l="Area">T-Beam: battery life, % and days left</td><td data-l="State" class="ok">tested</td><td data-l="Notes">4.3.0 overnight on a 2900 mAh cell: 1.83 mA asleep, about 2.3 mA a day with chimes, about 7.5 weeks</td></tr>
 <tr><td data-l="Area">T-Beam: coil, digit-button ladder; sleep current with a meter</td><td data-l="State" class="todo">not yet</td><td data-l="Notes"></td></tr>
 </tbody></table></div>
 

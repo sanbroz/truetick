@@ -40,12 +40,13 @@ static int voice_output(bool first_setup = false) {
 
 static bool retro_set_switch();
 static int retro_buttons();
+static bool retro_dbg_pending();
 static bool retro_session = false;           // CPU-side SET handling running (retro.h; defined here for the interrupt check)
 
 // The user did something: stop talking
 static bool voice_interrupted(bool set0) {
   if (bd.cfgbtn >= 0 && digitalRead(bd.cfgbtn) == LOW) return true;
-  return retro_session && (retro_buttons() || retro_set_switch() != set0);
+  return retro_session && (retro_buttons() || retro_dbg_pending() || retro_set_switch() != set0);
 }
 
 // Speak a clip (blocks while it plays, until a button is pressed). Reuses an audio session that is already open (SET mode beeps).
