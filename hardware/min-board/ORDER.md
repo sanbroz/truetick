@@ -1,5 +1,8 @@
 # Ordering the TrueTick minimum board
 
+> **Status: v1.0 ordered (by 2026-12-05).** The v1.0 layout and fab files are frozen. Fixes found while assembling
+> and testing go to the next revision, which carries its revision on the silkscreen from the title block.
+
 Board v1.0 (silkscreen date 2026-12-04). KiCad project: `truetick-min.kicad_pro`. Checked 2026-12-04:
 ERC 0, DRC 0 errors / 0 unconnected / schematic parity 0. Two cosmetic warnings remain (U1/U2 footprint differs
 from the library copy).
