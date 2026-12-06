@@ -1,7 +1,13 @@
 /*
  * chime.h
  *
- * Westminster and Whittington quarter chimes with hour strikes, synthesised as bell tones.
+ * Clock chimes, synthesised as bell tones. Three styles (ChimeParams.chime_style):
+ *   - Melody: Westminster or Whittington quarter chimes, then the hours on the hour bell
+ *   - Strike only (petite sonnerie): 1, 2, 3 light strokes at :15, :30, :45; the hours on the hour bell
+ *   - Spoken: at the hour, the Westminster phrase or a four-bell signature, then "It's five o'clock";
+ *     at the quarters a soft bell and "It's quarter past five" (or the quarter strokes, or nothing)
+ * The hour bell is voiced for small speakers, every blow has a short hammer sound, and a soft limiter
+ * keeps the peaks clean.
  *
  * Output (chosen on the settings page), pins in ulpdefs.h:
  *   - MAX98357A I2S amplifier: BCLK = GPIO26, LRC/WS = GPIO5, DIN = GPIO12
@@ -9,7 +15,7 @@
  * Either amp's shutdown pin goes to CHIME_AMP_EN (GPIO15), so the amp is on only while it plays. Idle, a
  * PAM8302 draws about 4 mA and a MAX98357A about 2.5 mA: far more than the sleeping clock.
  *
- * Included from espclock4.cpp. Playback blocks the main CPU (up to ~40s at the hour).
+ * Included from espclock4.cpp. Playback blocks the main CPU (up to ~45 s at twelve o'clock).
  */
 
 #pragma once
@@ -44,34 +50,135 @@ static const uint8_t WT_CHANGES[5][8] = {
 static const uint8_t WT_QUARTERS[4][4] = { {0}, {1, 2}, {3, 4, 0}, {1, 2, 3, 4} };
 static const uint8_t WT_COUNT[4] = { 1, 2, 3, 4 };
 
+// Spoken style: the bell signature before the time (E4 B4 G#4 E5), and the bell that strikes the quarters
+static const float SIGNATURE[] = { 329.63f, 493.88f, 415.30f, 659.26f };
+#define QUARTER_BELL 415.30f   // G#4
+
 // ---- Bell synthesis ------------------------------------------------------------------------
-// Partials of a tuned church bell relative to the nominal note, with amplitudes and decay times
-static const float BELL_RATIO[] = { 0.5f, 1.0f, 1.2f, 1.5f, 2.0f, 2.5f, 3.0f };
-static const float BELL_AMP[]   = { 0.35f, 0.55f, 0.30f, 0.15f, 0.40f, 0.12f, 0.08f };
-static const float BELL_DECAY[] = { 4.0f, 2.5f, 1.6f, 1.2f, 1.4f, 0.6f, 0.4f };   // seconds to 1/e
-#define BELL_PARTIALS (sizeof(BELL_RATIO) / sizeof(BELL_RATIO[0]))
+// A bell is a set of decaying partials (ratio to the nominal note, amplitude, seconds to 1/e).
+// Melody bells: a tuned church bell.
+static const float MEL_RATIO[] = { 0.5f, 1.0f, 1.2f, 1.5f, 2.0f, 2.5f, 3.0f };
+static const float MEL_AMP[]   = { 0.35f, 0.55f, 0.30f, 0.15f, 0.40f, 0.12f, 0.08f };
+static const float MEL_DECAY[] = { 4.0f, 2.5f, 1.6f, 1.2f, 1.4f, 0.6f, 0.4f };
+// Hour bell: the deep pitch is carried by the upper partials (nominal, minor third, fifth, octave), which a
+// small speaker can play, with little of the hum below it that it can't. The last three are slightly
+// detuned copies of the prime, nominal and 3rd partial: the slow beat of a large bell.
+static const float HOUR_RATIO[] = { 0.5f, 1.0f, 1.19f, 1.5f, 2.0f, 2.51f, 3.0f, 4.0f, 5.03f, 6.0f, 1.00243f, 2.00546f, 3.00789f };
+static const float HOUR_AMP[]   = { 0.06f, 0.30f, 0.42f, 0.22f, 0.62f, 0.30f, 0.26f, 0.20f, 0.10f, 0.06f, 0.18f, 0.372f, 0.156f };
+static const float HOUR_DECAY[] = { 6.0f, 4.0f, 3.0f, 2.4f, 3.2f, 1.6f, 1.4f, 0.9f, 0.5f, 0.35f, 4.0f, 3.2f, 1.4f };
+struct Timbre { uint8_t n; const float* ratio; const float* amp; const float* decay; };
+static const Timbre TB_MELODY = { sizeof(MEL_RATIO) / sizeof(float), MEL_RATIO, MEL_AMP, MEL_DECAY };
+static const Timbre TB_HOUR = { sizeof(HOUR_RATIO) / sizeof(float), HOUR_RATIO, HOUR_AMP, HOUR_DECAY };
+#define MAX_PARTIALS 13
+
+// Loudness: the master leaves room for several melody bells ringing at once, so a lone strike would
+// play far quieter than the melody (about 10 dB through a small speaker). Strikes get their own gain.
+#define STRIKE_GAIN   1.9f      // hour strikes: a little louder than the melody, as on a real clock
+#define QSTRIKE_GAIN  1.5f      // quarter strokes
+#define HAMMER_MELODY 0.25f     // level of the hammer's contact sound on each blow
+#define HAMMER_HOUR   0.55f
+#define HAMMER_QUARTER 0.35f
 
 #define SINE_BITS 10
 static int16_t sine_lut[1 << SINE_BITS];
 
+// Hammer contact: a few ms of band-passed noise and a fast inharmonic ring, computed once (sine_lut scale)
+#define HAMMER_N 1323           // 60 ms
+static float hammer_tab[HAMMER_N];
+static void hammer_init() {
+  struct Bq { float b0, b1, b2, a1, a2, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    float run(float x) { float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; } };
+  auto rbj = [](float f, bool high) {                          // 2nd-order Butterworth high or low pass
+    float w = 2 * PI * f / CHIME_RATE, c = cosf(w), al = sinf(w) / (2 * 0.7071f), a0 = 1 + al;
+    Bq q;
+    if (high) { q.b0 = (1 + c) / 2 / a0; q.b1 = -(1 + c) / a0; } else { q.b0 = (1 - c) / 2 / a0; q.b1 = (1 - c) / a0; }
+    q.b2 = q.b0; q.a1 = -2 * c / a0; q.a2 = (1 - al) / a0;
+    return q;
+  };
+  Bq hp = rbj(1500, true), lp = rbj(6500, false);
+  uint32_t seed = 12345;
+  for (int i = 0; i < HAMMER_N; i++) {
+    float t = (float)i / CHIME_RATE;
+    seed = seed * 1664525u + 1013904223u;
+    float noise = ((int32_t)seed / 2147483648.0f) * 1.732f * expf(-t / 0.006f);
+    float click = lp.run(hp.run(noise)) * 0.9f;
+    float ring = 0.25f * expf(-t / 0.03f) * sinf(2 * PI * 2310 * t) + 0.18f * expf(-t / 0.022f) * sinf(2 * PI * 3170 * t)
+               + 0.12f * expf(-t / 0.015f) * sinf(2 * PI * 4420 * t);
+    hammer_tab[i] = (click + ring) * 32767.0f;
+  }
+}
+
 struct BellVoice {
   bool active;
-  uint32_t phase[BELL_PARTIALS], step[BELL_PARTIALS];
-  float amp[BELL_PARTIALS], mul[BELL_PARTIALS];
+  uint8_t n;
+  int16_t hpos;                 // position in hammer_tab, -1 = done
+  float hgain;
+  uint32_t phase[MAX_PARTIALS], step[MAX_PARTIALS];
+  float amp[MAX_PARTIALS], mul[MAX_PARTIALS];   // mul: decay over one 32-sample block
 };
 static BellVoice voices[CHIME_MAX_VOICES];
 static int next_voice = 0;
 
-static void bell_strike(float freq, float gain) {
+static void bell_strike(float freq, float gain, const Timbre& tb = TB_MELODY, float hammer = HAMMER_MELODY) {
   BellVoice& v = voices[next_voice];
   next_voice = (next_voice + 1) % CHIME_MAX_VOICES;
-  for (size_t p = 0; p < BELL_PARTIALS; p++) {
-    v.phase[p] = 0;
-    v.step[p] = (uint32_t)(freq * BELL_RATIO[p] / CHIME_RATE * 4294967296.0);
-    v.amp[p] = BELL_AMP[p] * gain;
-    v.mul[p] = expf(-1.0f / (BELL_DECAY[p] * CHIME_RATE));
+  v.n = 0;
+  for (int p = 0; p < tb.n; p++) {
+    float f = freq * tb.ratio[p];
+    if (f > CHIME_RATE / 2 - 500) continue;
+    v.phase[v.n] = 0;
+    v.step[v.n] = (uint32_t)(f / CHIME_RATE * 4294967296.0);
+    v.amp[v.n] = tb.amp[p] * gain;
+    v.mul[v.n] = expf(-32.0f / (tb.decay[p] * CHIME_RATE));
+    v.n++;
   }
+  v.hpos = hammer > 0 ? 0 : -1;
+  v.hgain = hammer * gain;
   v.active = true;
+}
+
+// ---- Speech mixed with the bells (spoken chimes) ---------------------------------------------
+// Clips are 11025 Hz 4-bit IMA ADPCM (voice_clips.h), played at 22050 Hz with linear interpolation.
+static const int8_t VOICE_IDX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+static const int16_t VOICE_STEPS[89] = {
+  7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+  107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+  876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+  5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+  27086, 29794, 32767 };
+
+static struct {
+  int ids[3], count, cur;       // clips queued back to back, e.g. "It's quarter past" + "five"
+  uint32_t nib;
+  int pred, idx, prev;
+  bool half, on;
+} speech;
+static float speech_gain = 0;
+static float duck = 1.0f, duck_to = 1.0f;                     // bell level while the voice speaks
+#define DUCK_LEVEL 0.355f                                     // -9 dB
+#define DUCK_STEP (1.0f / (0.25f * CHIME_RATE))               // 0.25 s ramps
+
+static float speech_next() {
+  if (!speech.on) return 0;
+  if (speech.half) { speech.half = false; return speech.pred; }
+  const VoiceClip* c = &VOICE_CLIPS[speech.ids[speech.cur]];
+  if (speech.nib >= c->bytes * 2) {
+    if (++speech.cur >= speech.count) { speech.on = false; return 0; }
+    c = &VOICE_CLIPS[speech.ids[speech.cur]];
+    speech.nib = 0; speech.pred = speech.prev = 0; speech.idx = 0;
+  }
+  uint8_t code = (c->data[speech.nib >> 1] >> ((speech.nib & 1) * 4)) & 0x0f;
+  speech.nib++;
+  int step = VOICE_STEPS[speech.idx];
+  int d = step >> 3;
+  if (code & 4) d += step;
+  if (code & 2) d += step >> 1;
+  if (code & 1) d += step >> 2;
+  speech.prev = speech.pred;
+  speech.pred = constrain(code & 8 ? speech.pred - d : speech.pred + d, -32768, 32767);
+  speech.idx = constrain(speech.idx + VOICE_IDX[code & 7], 0, 88);
+  speech.half = true;
+  return (speech.prev + speech.pred) * 0.5f;
 }
 
 static int chime_out_mode = CHIME_OUT_OFF;
@@ -225,32 +332,54 @@ static void chime_beep_end() {
   if (chime_out_mode != CHIME_OUT_OFF) chime_audio_end();
 }
 
-// Render and output `seconds` of the current voices
+// Soft limiter: transparent below 70 % of full scale, rounds the peaks above instead of clipping them
+static inline float chime_limit(float x) {
+  float a = fabsf(x);
+  if (a <= 0.7f) return x;
+  float u = (a - 0.7f) / 0.3f;
+  float th = u < 3.0f ? u * (27.0f + u * u) / (27.0f + 9.0f * u * u) : 1.0f;   // tanh
+  return copysignf(0.7f + 0.3f * th, x);
+}
+
+// Render and output `seconds` of the current voices (and any speech)
 static uint32_t chime_busy_us = 0, chime_samples = 0;   // synthesis time vs audio produced (load check)
 static void chime_render(float seconds, float volume) {
   static int16_t buf[256 * 2];
+  static float acc[256];
   int total = (int)(seconds * CHIME_RATE);
   chime_samples += total;
-  float master = 0.22f * volume;  // headroom for several overlapping bells
+  float master = 0.22f * volume / 32767.0f;  // headroom for several overlapping bells; output in -1..1
   while (total > 0) {
     int n = min(total, 256);
     uint32_t t0 = micros();
-    for (int i = 0; i < n; i++) {
-      float s = 0;
-      for (int k = 0; k < CHIME_MAX_VOICES; k++) {
-        BellVoice& v = voices[k];
-        if (!v.active) continue;
-        float vs = 0;
-        for (size_t p = 0; p < BELL_PARTIALS; p++) {
-          vs += v.amp[p] * sine_lut[v.phase[p] >> (32 - SINE_BITS)];
-          v.phase[p] += v.step[p];
-          v.amp[p] *= v.mul[p];
+    memset(acc, 0, sizeof(acc));
+    for (int k = 0; k < CHIME_MAX_VOICES; k++) {
+      BellVoice& v = voices[k];
+      if (!v.active) continue;
+      int live = 0;
+      for (int p = 0; p < v.n; p++) {
+        float a = v.amp[p];
+        if (a < 0.002f) continue;                 // below -68 dBFS: inaudible, stop computing it
+        live++;
+        uint32_t ph = v.phase[p], st = v.step[p];
+        for (int b = 0; b < n; b += 32) {         // the amplitude steps once per 32 samples (1.5 ms)
+          int e = min(b + 32, n);
+          for (int i = b; i < e; i++) { acc[i] += a * sine_lut[ph >> (32 - SINE_BITS)]; ph += st; }
+          a *= v.mul[p];
         }
-        if (v.amp[0] < 0.0005f && v.amp[1] < 0.0005f) v.active = false;
-        s += vs;
+        v.phase[p] = ph;
+        v.amp[p] = a;
       }
-      int32_t out = (int32_t)(s * master);
-      out = constrain(out, -32767, 32767);
+      if (v.hpos >= 0) {
+        for (int i = 0; i < n && v.hpos < HAMMER_N; i++) acc[i] += v.hgain * hammer_tab[v.hpos++];
+        if (v.hpos >= HAMMER_N) v.hpos = -1;
+      }
+      if (!live && v.hpos < 0) v.active = false;
+    }
+    for (int i = 0; i < n; i++) {
+      if (duck != duck_to) { duck += duck > duck_to ? -DUCK_STEP : DUCK_STEP; if (fabsf(duck - duck_to) <= DUCK_STEP) duck = duck_to; }
+      float x = acc[i] * master * duck + speech_next() * speech_gain;
+      int32_t out = (int32_t)(chime_limit(x) * 32767.0f);
       if (chime_out_mode == CHIME_OUT_DAC) out = (out + 32768) & 0xFF00;   // DAC: unsigned, upper 8 bits
       buf[2 * i] = buf[2 * i + 1] = (int16_t)out;
     }
@@ -261,19 +390,44 @@ static void chime_render(float seconds, float volume) {
   }
 }
 
-// Play a quarter chime. quarter: 1 = :15, 2 = :30, 3 = :45, 4 = hour (then `strikes` hour bells, 0 = none)
-bool chime_play(int mode, int tune, int quarter, int strikes, int volume_pct) {
-  if (quarter < 1 || quarter > 4) return false;
-  if (!chime_audio_begin(mode)) { debug("chime_play(): audio output %d failed to start", mode); return false; }
-  // Synthesis runs at the normal 80 MHz: an hour with strikes takes under 40% of the CPU (measured on a T-Beam).
-  // Raising the clock would cost power, and changing it with WiFi connected drops the connection.
-  chime_busy_us = chime_samples = 0;
-  float vol = constrain(volume_pct, 0, 100) / 100.0f;
+// Speak clips over the ringing bells: the bells dip 9 dB for the voice and come back after it
+static void chime_speak(const int* ids, int count, float volume) {
+  for (int i = 0; i < count; i++) if (ids[i] < 0 || ids[i] >= VOICE_COUNT) return;
+  duck_to = DUCK_LEVEL;
+  chime_render(0.25f, volume);                  // the bells dip first
+  memset(&speech, 0, sizeof(speech));
+  memcpy(speech.ids, ids, count * sizeof(int));
+  speech.count = count;
+  speech.on = true;
+  speech_gain = 0.7f * volume / 32767.0f;
+  while (speech.on) chime_render(0.02f, volume);
+  duck_to = 1.0f;
+}
+
+// ---- What plays when -----------------------------------------------------------------------
+enum { CHIME_STYLE_MELODY, CHIME_STYLE_STRIKE, CHIME_STYLE_SPOKEN };   // ChimeParams.chime_style
+enum { SPOKEN_WESTMINSTER, SPOKEN_SIGNATURE };                       // music before the spoken hour
+enum { SPOKEN_Q_SPEAK, SPOKEN_Q_STRIKE, SPOKEN_Q_SILENT };           // spoken style, at :15 :30 :45
+
+struct ChimeReq {
+  int style, tune;
+  int quarter;                  // 1 = :15, 2 = :30, 3 = :45, 4 = the hour
+  int hour;                     // 1..12: the hour just begun (at :45, the hour that is coming is hour % 12 + 1)
+  bool count;                   // melody style: strike the hours after the chime
+  int music, quarters;          // spoken style
+  int volume_pct;
+};
+
+// Does this request make any sound? (spoken style can leave the quarters silent)
+static bool chime_audible(const ChimeReq& r) {
+  return !(r.style == CHIME_STYLE_SPOKEN && r.quarter < 4 && r.quarters == SPOKEN_Q_SILENT);
+}
+
+static void play_changes(int tune, int quarter, float vol) {
   const float* bells = tune == CHIME_WHITTINGTON ? WT_BELLS : WM_BELLS;
   int notes = tune == CHIME_WHITTINGTON ? 8 : 4;
   float gap = tune == CHIME_WHITTINGTON ? 0.42f : 0.62f;   // seconds between notes
   int changes = tune == CHIME_WHITTINGTON ? WT_COUNT[quarter - 1] : WM_COUNT[quarter - 1];
-  debug("chime_play(): tune=%d quarter=%d strikes=%d volume=%d%% out=%d", tune, quarter, strikes, volume_pct, mode);
   for (int c = 0; c < changes; c++) {
     int idx = tune == CHIME_WHITTINGTON ? WT_QUARTERS[quarter - 1][c] : WM_QUARTERS[quarter - 1][c];
     for (int n = 0; n < notes; n++) {
@@ -282,13 +436,63 @@ bool chime_play(int mode, int tune, int quarter, int strikes, int volume_pct) {
       chime_render(n == notes - 1 ? gap * 1.6f : gap, vol);   // slight pause after each change
     }
   }
-  if (quarter == 4 && strikes > 0) {
-    chime_render(1.2f, vol);
-    float hour = tune == CHIME_WHITTINGTON ? WT_HOUR : WM_HOUR;
-    for (int i = 0; i < strikes; i++) {
-      bell_strike(hour, 1.3f);
-      chime_render(1.8f, vol);
+}
+
+static void play_hours(int tune, int hours, float vol) {
+  float hour = tune == CHIME_WHITTINGTON ? WT_HOUR : WM_HOUR;
+  for (int i = 0; i < hours; i++) {
+    bell_strike(hour, STRIKE_GAIN, TB_HOUR, HAMMER_HOUR);
+    chime_render(2.0f, vol);
+  }
+}
+
+// Quarter strike (petite sonnerie): 1, 2 or 3 light strokes on the higher bell
+static void play_quarter_strokes(int quarter, float vol) {
+  for (int i = 0; i < quarter; i++) {
+    bell_strike(QUARTER_BELL, QSTRIKE_GAIN, TB_MELODY, HAMMER_QUARTER);
+    chime_render(1.0f, vol);
+  }
+}
+
+bool chime_play(int mode, const ChimeReq& r) {
+  if (r.quarter < 1 || r.quarter > 4 || r.hour < 1 || r.hour > 12) return false;
+  if (!chime_audible(r)) return true;
+  static bool hammer_ready = false;
+  if (!hammer_ready) { hammer_init(); hammer_ready = true; }
+  if (!chime_audio_begin(mode)) { debug("chime_play(): audio output %d failed to start", mode); return false; }
+  // Synthesis runs at the normal 80 MHz. Raising the clock would cost power, and changing it with WiFi
+  // connected drops the connection.
+  chime_busy_us = chime_samples = 0;
+  duck = duck_to = 1.0f;
+  float vol = constrain(r.volume_pct, 0, 100) / 100.0f;
+  debug("chime_play(): style=%d tune=%d quarter=%d hour=%d count=%d music=%d quarters=%d volume=%d%% out=%d",
+        r.style, r.tune, r.quarter, r.hour, r.count, r.music, r.quarters, r.volume_pct, mode);
+  int next = r.hour % 12 + 1;
+  if (r.style == CHIME_STYLE_MELODY) {
+    play_changes(r.tune, r.quarter, vol);
+    if (r.quarter == 4 && r.count) {
+      chime_render(1.2f, vol);
+      play_hours(r.tune, r.hour, vol);
     }
+  } else if (r.style == CHIME_STYLE_STRIKE || r.quarters == SPOKEN_Q_STRIKE && r.quarter < 4) {
+    if (r.quarter < 4) play_quarter_strokes(r.quarter, vol);
+    else play_hours(CHIME_WESTMINSTER, r.hour, vol);
+  } else if (r.quarter == 4) {                                   // spoken: music, then "It's five o'clock"
+    if (r.music == SPOKEN_SIGNATURE) {
+      for (float f : SIGNATURE) { bell_strike(f, 1.0f); chime_render(0.55f, vol); }
+      chime_render(0.75f, vol);
+    } else {
+      play_changes(CHIME_WESTMINSTER, 4, vol);
+      chime_render(0.35f, vol);
+    }
+    int ids[1] = { VOICE_TIME_1 + r.hour - 1 };
+    chime_speak(ids, 1, vol);
+  } else {                                                       // spoken quarter: one soft bell, then the time
+    bell_strike(QUARTER_BELL, 0.8f, TB_MELODY, 0.2f);
+    chime_render(0.75f, vol);
+    int ids[2] = { r.quarter == 1 ? VOICE_QPAST : r.quarter == 2 ? VOICE_HPAST : VOICE_QTO,
+                   VOICE_NUM_1 + (r.quarter == 3 ? next : r.hour) - 1 };
+    chime_speak(ids, 2, vol);
   }
   chime_render(3.0f, vol);  // let the last bell ring out
   chime_audio_end();

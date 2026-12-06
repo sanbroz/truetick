@@ -11,3 +11,32 @@ SET|Set mode. With the buttons, enter the time the hands show. Then flip the swi
 SET_DONE|Thank you. The clock will now catch up to the right time.
 SET_BAD|That is not a time. Please fix it, then flip the switch again.
 SET_CANCEL|No time was entered, so nothing has changed. The clock carries on.
+
+# Spoken chimes (chime style "Spoken"). The TIME_ and NUM_ lines must stay in order 1..12.
+TIME_1|It's one o'clock.
+TIME_2|It's two o'clock.
+TIME_3|It's three o'clock.
+TIME_4|It's four o'clock.
+TIME_5|It's five o'clock.
+TIME_6|It's six o'clock.
+TIME_7|It's seven o'clock.
+TIME_8|It's eight o'clock.
+TIME_9|It's nine o'clock.
+TIME_10|It's ten o'clock.
+TIME_11|It's eleven o'clock.
+TIME_12|It's twelve o'clock.
+QPAST|{It's quarter past} seven.
+HPAST|{It's half past} seven.
+QTO|{It's quarter to} seven.
+NUM_1|It's quarter past {one}.
+NUM_2|It's quarter past {two}.
+NUM_3|It's quarter past {three}.
+NUM_4|It's quarter past {four}.
+NUM_5|It's quarter past {five}.
+NUM_6|It's quarter past {six}.
+NUM_7|It's quarter past {seven}.
+NUM_8|It's quarter past {eight}.
+NUM_9|It's quarter past {nine}.
+NUM_10|It's quarter past {ten}.
+NUM_11|It's quarter past {eleven}.
+NUM_12|It's quarter past {twelve}.

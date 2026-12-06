@@ -66,7 +66,10 @@ struct ClockParams {
   int chime_tune = 0;                  // 0 = Westminster, 1 = Whittington
   int chime_vol = 60;                  // %
   int chime_mode = CHIME_EVERY_QUARTER; // when to chime: every quarter, every half hour or on the hour (VAR_CHIME_EN)
-  bool chime_strike = true;            // strike the hours
+  bool chime_strike = true;            // strike the hours (melody style)
+  int chime_style = 0;                 // 0 = melody, 1 = strike only (quarter strokes, hour count), 2 = spoken
+  int spoken_music = 0;                // spoken style, before the hour: 0 = Westminster phrase, 1 = bell signature
+  int spoken_q = 0;                    // spoken style, at :15 :30 :45: 0 = speak the time, 1 = quarter strokes, 2 = silent
   bool voice = true;                   // spoken help through the chime speaker when buttons are pressed
   int quiet_from = 22;                 // silent from this hour (0-23) ...
   int quiet_to = 7;                    // ... until this hour; equal = never silent
@@ -342,6 +345,9 @@ void clamp_params(ClockParams& c) {
   c.chime_tune = constrain(c.chime_tune, 0, 1);
   c.chime_vol = constrain(c.chime_vol, 0, 100);
   c.chime_mode = constrain(c.chime_mode, CHIME_EVERY_QUARTER, CHIME_EVERY_HOUR);
+  c.chime_style = constrain(c.chime_style, 0, 2);
+  c.spoken_music = constrain(c.spoken_music, 0, 1);
+  c.spoken_q = constrain(c.spoken_q, 0, 2);
   c.quiet_from = constrain(c.quiet_from, 0, 23);
   c.quiet_to = constrain(c.quiet_to, 0, 23);
   if (c.fault_hours != 0 && c.fault_hours != 12 && c.fault_hours != 24 && c.fault_hours != 48) c.fault_hours = 24;
@@ -410,7 +416,9 @@ void load_and_run_ulp() {
   clamp_params(cparams);
   _set(VAR_ADC_VBOOST, supply_mv_to_adc(cparams.boost_mv));
   _set(VAR_ADC_VPARK, supply_mv_to_adc(cparams.park_mv));
-  _set(VAR_CHIME_EN, cparams.chime_out != 0 ? cparams.chime_mode : 0);   // the ULP wakes the CPU only when a chime is due
+  // The ULP wakes the CPU only when a chime is due: spoken chimes with silent quarters need only the hours
+  int when = cparams.chime_style == 2 && cparams.spoken_q == 2 ? CHIME_EVERY_HOUR : cparams.chime_mode;
+  _set(VAR_CHIME_EN, cparams.chime_out != 0 ? when : 0);
   _set(VAR_RETRO_EN, cparams.retro);
   if (!cparams.retro) _set(VAR_SET_SW, 0);
   // Seconds from the crystal: a fresh lock notes the phase first; a running lock (ULP reload) carries on,
@@ -502,6 +510,9 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("chime_mode")) cparams.chime_mode = dict["chime_mode"];
   else if (dict.containsKey("chime_quarters")) cparams.chime_mode = dict["chime_quarters"] ? CHIME_EVERY_QUARTER : CHIME_EVERY_HOUR;   // older firmware
   if (dict.containsKey("chime_strike")) cparams.chime_strike = dict["chime_strike"];
+  if (dict.containsKey("chime_style")) cparams.chime_style = dict["chime_style"];
+  if (dict.containsKey("spoken_music")) cparams.spoken_music = dict["spoken_music"];
+  if (dict.containsKey("spoken_q")) cparams.spoken_q = dict["spoken_q"];
   if (dict.containsKey("voice")) cparams.voice = dict["voice"];
   if (dict.containsKey("amp_hi")) cparams.amp_hi = dict["amp_hi"];
   if (dict.containsKey("quiet_from")) cparams.quiet_from = dict["quiet_from"];
@@ -571,6 +582,9 @@ void save_config() {
   dict["chime_vol"] = cparams.chime_vol;
   dict["chime_mode"] = cparams.chime_mode;
   dict["chime_strike"] = cparams.chime_strike;
+  dict["chime_style"] = cparams.chime_style;
+  dict["spoken_music"] = cparams.spoken_music;
+  dict["spoken_q"] = cparams.spoken_q;
   dict["voice"] = cparams.voice;
   dict["quiet_from"] = cparams.quiet_from;
   dict["quiet_to"] = cparams.quiet_to;
@@ -1248,7 +1262,7 @@ bool retro_chimes_off();
 void handle_chime(bool force_quarter, int forced) {
   if (cparams.chime_out == CHIME_OUT_OFF) return;
   if (!force_quarter && retro_chimes_off()) { debug("handle_chime(): switch at OFF"); return; }   // a test from the page always plays
-  int quarter, strikes;
+  int quarter;
   if (force_quarter) {
     quarter = forced;
   } else {
@@ -1264,8 +1278,16 @@ void handle_chime(bool force_quarter, int forced) {
     if (in_quiet_hours(hour24)) { debug("handle_chime(): quiet hours"); return; }
   }
   int hh = _get(VAR_NET_HH);
-  strikes = (quarter == 4 && cparams.chime_strike) ? (hh == 0 ? 12 : hh) : 0;
-  chime_play(cparams.chime_out, cparams.chime_tune, quarter, strikes, cparams.chime_vol);
+  ChimeReq r;
+  r.style = cparams.chime_style;
+  r.tune = cparams.chime_tune;
+  r.quarter = quarter;
+  r.hour = hh == 0 ? 12 : hh;
+  r.count = cparams.chime_strike;
+  r.music = cparams.spoken_music;
+  r.quarters = cparams.spoken_q;
+  r.volume_pct = cparams.chime_vol;
+  chime_play(cparams.chime_out, r);
 }
 
 #include "ota.h"

@@ -199,7 +199,8 @@ static String config_json() {
        ",\"allow_rev\":" + (c.allow_rev ? 1 : 0) + ",\"boost_pct\":" + c.boost_pct + ",\"boost_mv\":" + c.boost_mv +
        ",\"park_mv\":" + c.park_mv + ",\"chime_out\":" + c.chime_out + ",\"chime_tune\":" + c.chime_tune +
        ",\"chime_vol\":" + c.chime_vol + ",\"chime_mode\":" + c.chime_mode +
-       ",\"chime_strike\":" + (c.chime_strike ? 1 : 0) + ",\"voice\":" + (c.voice ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
+       ",\"chime_strike\":" + (c.chime_strike ? 1 : 0) + ",\"chime_style\":" + c.chime_style +
+       ",\"spoken_music\":" + c.spoken_music + ",\"spoken_q\":" + c.spoken_q + ",\"voice\":" + (c.voice ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
        ",\"fault_hours\":" + c.fault_hours + ",\"sweep\":" + (c.sweep ? 1 : 0) + ",\"wiggle\":" + (c.wiggle ? 1 : 0) +
        ",\"gps_mode\":" + c.gps_mode + ",\"batt_mah\":" + c.batt_mah + ",\"retro\":" + (c.retro ? 1 : 0) + ",\"amp_hi\":" + (c.amp_hi ? 1 : 0) +
        ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host);
@@ -317,15 +318,27 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <label><input type="radio" name="chime_out" value="1">I2S amp</label>
   <label id="sdac"><input type="radio" name="chime_out" value="2">DAC amp</label></div>
  <div class="hint">The amplifier fitted inside the clock (MAX98357A = I2S, PAM8302 = DAC). Off if there&rsquo;s no speaker.</div>
- <label>Tune</label><div class="seg">
+ <label>Style</label><div class="seg">
+  <label><input type="radio" name="chime_style" value="0">Melody</label>
+  <label><input type="radio" name="chime_style" value="1">Strike only</label>
+  <label><input type="radio" name="chime_style" value="2">Spoken</label></div>
+ <div class="hint" id="hstyle"></div>
+ <div data-style="0"><label>Tune</label><div class="seg">
   <label><input type="radio" name="chime_tune" value="0">Westminster</label>
-  <label><input type="radio" name="chime_tune" value="1">Whittington</label></div>
+  <label><input type="radio" name="chime_tune" value="1">Whittington</label></div></div>
+ <div data-style="2"><label>Before the hour</label><div class="seg">
+  <label><input type="radio" name="spoken_music" value="0">Westminster</label>
+  <label><input type="radio" name="spoken_music" value="1">Bell signature</label></div>
+ <label>At the quarters</label><div class="seg">
+  <label><input type="radio" name="spoken_q" value="0">Speak</label>
+  <label><input type="radio" name="spoken_q" value="1">Strike</label>
+  <label><input type="radio" name="spoken_q" value="2">Silent</label></div></div>
  <label for="chime_vol">Volume <span id="volv" class="mute"></span></label><input type="range" id="chime_vol" name="chime_vol" min="0" max="100" step="5">
  <label>Chime</label><div class="seg">
   <label><input type="radio" name="chime_mode" value="1">Every quarter</label>
   <label><input type="radio" name="chime_mode" value="2">Every half hour</label>
   <label><input type="radio" name="chime_mode" value="3">On the hour</label></div>
- <div class="sw"><div><b>Count the hours</b><span>Ring the hour bell after the chime</span></div><label class="tog"><input type="checkbox" name="chime_strike"><i></i></label></div>
+ <div class="sw" data-style="0"><div><b>Count the hours</b><span>Ring the hour bell after the chime</span></div><label class="tog"><input type="checkbox" name="chime_strike"><i></i></label></div>
  <div class="sw"><div><b>Spoken help</b><span>Short spoken tips when you press the buttons</span></div><label class="tog"><input type="checkbox" name="voice"><i></i></label></div>
  <div class="two"><div><label for="quiet_from">Quiet from</label><select id="quiet_from" name="quiet_from"></select></div>
  <div><label for="quiet_to">until</label><select id="quiet_to" name="quiet_to"></select></div></div>
@@ -455,7 +468,9 @@ let lastMsg=0,cfg={},st={},step=0,wizPaused=false;
 function toast(t,err){const e=$('toast');e.textContent=t;e.className='show'+(err?' err':'');clearTimeout(e._t);e._t=setTimeout(()=>e.className='',3800)}
 function ago(s){if(s<0)return'not yet';if(s<90)return s+' s ago';if(s<5400)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
 function dur(s){if(s<90)return s+' s';if(s<5400)return Math.round(s/60)+' min';return (s/3600).toFixed(1)+' h'}
-function segs(){for(const l of Q('.seg label'))l.classList.toggle('on',l.querySelector('input').checked)}
+function segs(){for(const l of Q('.seg label'))l.classList.toggle('on',l.querySelector('input').checked);
+ const st=(Q('[name=chime_style]:checked')[0]||{}).value||'0';for(const d of Q('[data-style]'))d.hidden=d.dataset.style!=st;
+ $('hstyle').textContent=['The tune at the quarters, then the hours on the hour bell.','1, 2 or 3 light strokes at quarter past, half past and quarter to; the hours on the hour bell.','Music, then the time spoken: “It’s five o’clock”. At the quarters a soft bell and “It’s quarter past five”, the quarter strokes, or nothing.'][st]}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function post(url,data,quiet){
  try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});
@@ -604,6 +619,9 @@ static void handle_config(AsyncWebServerRequest* req) {
   c.chime_vol = int_param(req, "chime_vol", c.chime_vol);
   c.chime_mode = int_param(req, "chime_mode", c.chime_mode);
   c.chime_strike = int_param(req, "chime_strike", c.chime_strike);
+  c.chime_style = int_param(req, "chime_style", c.chime_style);
+  c.spoken_music = int_param(req, "spoken_music", c.spoken_music);
+  c.spoken_q = int_param(req, "spoken_q", c.spoken_q);
   c.voice = int_param(req, "voice", c.voice);
   c.quiet_from = int_param(req, "quiet_from", c.quiet_from);
   c.quiet_to = int_param(req, "quiet_to", c.quiet_to);

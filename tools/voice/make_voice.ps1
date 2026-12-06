@@ -14,11 +14,28 @@ $fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(11025, [System
 $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $s.SelectVoice($Voice)
 $s.Rate = $Rate
+# A line may mark the part to keep with braces: "QPAST|{It's quarter past} seven." The whole sentence is
+# spoken (so the kept words have their natural intonation) and make_voice.py cuts it at the word starts
+# the voice reports, written to <id>.cut as "start_ms end_ms" (end -1 = to the end).
+$global:words = @()
+$s.add_SpeakProgress({ param($o, $e) $global:words += , @($e.CharacterPosition, $e.AudioPosition.TotalMilliseconds) })
 foreach ($line in Get-Content (Join-Path $here 'lines.txt')) {
   if ($line -match '^\s*(#|$)') { continue }
   $id, $text = $line -split '\|', 2
+  $a = $text.IndexOf('{'); $b = $text.IndexOf('}')
+  $plain = $text -replace '[{}]', ''
+  $global:words = @()
   $s.SetOutputToWaveFile((Join-Path $wavs "$id.wav"), $fmt)
-  $s.Speak($text)
+  $s.Speak($plain)
+  $s.SetOutputToNull()
+  $cut = Join-Path $wavs "$id.cut"
+  if ($a -ge 0 -and $b -gt $a) {
+    $end = $b - 1                                              # span end in the plain text
+    $start = if ($a -eq 0) { 0 } else { ($global:words | Where-Object { $_[0] -ge $a } | Select-Object -First 1)[1] }
+    $next = $global:words | Where-Object { $_[0] -ge $end } | Select-Object -First 1
+    $stop = if ($next) { $next[1] } else { -1 }
+    "$start $stop" | Set-Content $cut
+  } elseif (Test-Path $cut) { Remove-Item $cut }
 }
 $s.SetOutputToNull()
 $s.Dispose()
