@@ -733,43 +733,61 @@ static bool last_sync_ok = false;
 static bool ntp_rx_fresh = false;
 static uint64_t ntp_rx_rtc = 0;
 static int64_t ntp_rx_utc_ms = 0;
+static uint32_t ntp_rx_millis = 0;   // millis() when ntp_rx_utc_ms was the time
 
-bool ntp_query(const char* host, uint32_t timeout_ms, time_t& utc) {
+// One NTP server: up to 4 exchanges, keeping the one with the shortest round trip. The time is taken as
+// the server's send time plus half the round trip, which is only right when both directions take as long:
+// the quickest exchange leaves the least room for one direction being held up (busy WiFi, a slow hop).
+struct NtpSample { int64_t utc_ms; uint32_t at_millis, rtt; uint64_t rtc; };   // UTC in ms at millis() == at_millis
+bool ntp_query(const char* host, uint32_t timeout_ms, NtpSample& out) {
   IPAddress ip;
   if (!WiFi.hostByName(host, ip)) return false;
   WiFiUDP udp;
   if (!udp.begin(0)) return false;
-  uint8_t pkt[48] = {0};
-  pkt[0] = 0x23; // LI=0, VN=4, Mode=3 (client)
-  uint32_t t0 = millis();
-  bool ok = false;
-  if (udp.beginPacket(ip, 123) && udp.write(pkt, sizeof(pkt)) == sizeof(pkt) && udp.endPacket()) {
-    while (millis() - t0 < timeout_ms) {
+  uint32_t best_rtt = UINT32_MAX, best_millis = 0;
+  int64_t best_ms = 0;
+  uint64_t best_rtc = 0;
+  for (uint8_t k = 1; k <= 4 && best_rtt > 25; k++) {
+    uint8_t pkt[48] = {0};
+    pkt[0] = 0x23;                      // LI=0, VN=4, Mode=3 (client)
+    pkt[47] = k;                        // our transmit time: the server echoes it, so a late reply isn't taken for this one
+    uint32_t t0 = millis();
+    if (!udp.beginPacket(ip, 123) || udp.write(pkt, sizeof(pkt)) != sizeof(pkt) || !udp.endPacket()) break;
+    uint32_t wait = k == 1 ? timeout_ms : 500;
+    while (millis() - t0 < wait) {
       if (udp.parsePacket() >= 48) {
+        uint32_t t1 = millis();
+        uint64_t rtc1 = rtc_time_get();
         udp.read(pkt, sizeof(pkt));
         uint8_t mode = pkt[0] & 0x07, stratum = pkt[1];
+        if (pkt[31] != k) continue;     // a reply to an earlier exchange
         uint32_t secs = ((uint32_t)pkt[40] << 24) | ((uint32_t)pkt[41] << 16) | ((uint32_t)pkt[42] << 8) | pkt[43];
         uint32_t frac = ((uint32_t)pkt[44] << 24) | ((uint32_t)pkt[45] << 16) | ((uint32_t)pkt[46] << 8) | pkt[47];
-        if (mode == 4 && stratum >= 1 && stratum <= 15 && secs != 0) {
+        if (mode == 4 && stratum >= 1 && stratum <= 15 && secs != 0 && t1 - t0 < best_rtt) {
           uint32_t frac_ms = (uint32_t)(((uint64_t)frac * 1000) >> 32);
-          uint32_t ms = frac_ms + (millis() - t0) / 2 + 500; // add half RTT, round to nearest second
-          utc = (time_t)(secs - 2208988800UL) + ms / 1000;  // NTP epoch (1900) -> Unix epoch (1970)
-          ntp_rx_rtc = rtc_time_get();
-          ntp_rx_utc_ms = (int64_t)(secs - 2208988800UL) * 1000 + frac_ms + (millis() - t0) / 2;
-          ntp_rx_fresh = true;
-          ok = true;
+          best_rtt = t1 - t0;
+          best_millis = t1;
+          best_rtc = rtc1;
+          best_ms = (int64_t)(secs - 2208988800UL) * 1000 + frac_ms + best_rtt / 2;   // NTP epoch (1900) -> Unix epoch
         }
         break;
       }
-      delay(10);
+      delay(1);
     }
+    if (best_rtt == UINT32_MAX) break;  // no reply to the first: try the next server
   }
   udp.stop();
-  return ok;
+  if (best_rtt == UINT32_MAX) return false;
+  out.utc_ms = best_ms;
+  out.at_millis = best_millis;
+  out.rtt = best_rtt;
+  out.rtc = best_rtc;
+  debug("ntp_query(): %s, round trip %u ms", host, (unsigned)best_rtt);
+  return true;
 }
 
 bool get_nettime_ntp();
-void apply_utc(time_t utc);
+void apply_utc(time_t utc, int64_t utc_ms = -1, uint32_t at_ms = 0);
 static void xtal_trim_update();
 
 // Record where the time came from, for the status page
@@ -811,34 +829,107 @@ bool get_nettime_ntp() {
 
   // Query servers directly with short timeouts. (lwIP's SNTP client waits ~15s before
   // retrying a lost packet, which made syncs fail whenever one UDP reply was dropped.)
+  // Two servers must agree within a second: pool.ntp.org hands out volunteer servers, and now and then
+  // one is seconds off (a T-Beam once set its hands 10 s fast from one). On a disagreement the next
+  // server decides; with no two agreeing the sync fails rather than set a wrong time. A lone answer
+  // (only one server reachable) is still used, as before.
   const char* servers[] = { ntp_server, NTP_FALLBACKS[0], NTP_FALLBACKS[1], NTP_FALLBACKS[2] };
-  const char* used = NULL;
-  int used_i = 0;
-  time_t utc = 0;
-  for (int attempt = 0; attempt < 2 && !used; attempt++) {
-    for (size_t i = 0; i < sizeof(servers)/sizeof(servers[0]) && !used; i++) {
-      if (i > 0 && strcmp(servers[i], ntp_server) == 0) continue;
-      if (ntp_query(servers[i], 2000, utc)) { used = servers[i]; used_i = i; }
-      else debug("get_nettime(): no reply from %s (attempt %d)", servers[i], attempt + 1);
+  const int NS = sizeof(servers) / sizeof(servers[0]);
+  NtpSample got[NS];
+  bool have[NS] = {};
+  int pick = -1, answers = 0;
+  for (int attempt = 0; attempt < 2 && pick < 0; attempt++) {
+    for (int i = 0; i < NS && pick < 0; i++) {
+      if (have[i] || (i > 0 && strcmp(servers[i], ntp_server) == 0)) continue;
+      if (!ntp_query(servers[i], 2000, got[i])) { debug("get_nettime(): no reply from %s (attempt %d)", servers[i], attempt + 1); continue; }
+      have[i] = true;
+      answers++;
+      for (int k = 0; k < NS && pick < 0; k++) {
+        if (k == i || !have[k]) continue;
+        int64_t d = (got[i].utc_ms - (int64_t)got[i].at_millis) - (got[k].utc_ms - (int64_t)got[k].at_millis);
+        if (d < 0) d = -d;
+        if (d <= 1000) pick = got[i].rtt <= got[k].rtt ? i : k;          // agree: the quicker exchange is the better one
+        else debug("get_nettime(): %s and %s differ by %lld ms", servers[i], servers[k], (long long)d);
+      }
     }
   }
-  if (!used) {
-    debug("get_nettime(): NTP sync failed on all servers");
+  if (pick < 0 && answers == 1) for (int i = 0; i < NS; i++) if (have[i]) pick = i;
+  if (pick < 0) {
+    debug(answers ? "get_nettime(): the servers disagree, time not set" : "get_nettime(): NTP sync failed on all servers");
     return false;
   }
+  const char* used = servers[pick];
+  int used_i = pick;
+  ntp_rx_utc_ms = got[pick].utc_ms;
+  ntp_rx_millis = got[pick].at_millis;
+  ntp_rx_rtc = got[pick].rtc;
+  ntp_rx_fresh = true;
+  time_t utc = (time_t)((got[pick].utc_ms + (int32_t)(millis() - got[pick].at_millis) + 500) / 1000);
 
-  apply_utc(utc);
+  apply_utc(utc, ntp_rx_utc_ms, ntp_rx_millis);
   debug("get_nettime(): server=%s, tz=%s (%s)", used, param_tz, posix_tz);
   xtal_trim_update();     // crystal drift: from the RTC counter and this NTP reply alone
   note_time_source(TIME_SRC_NTP, used_i);
   return true;
 }
 
-// Set the system clock to a UTC time (from NTP or GPS) and make the local time the network time (12-hr)
-void apply_utc(time_t utc) {
+// Line the ULP's second up with the real one. The ULP counts a second every 8 runs (125 ms apart); the
+// run that starts a second ticks the hand and steps the network time. A sync used to set whole seconds
+// only, so the hands could tick anywhere within the real second: up to about a second off, different
+// after every sync. Here: wait for the ULP's own second step, then (in the gap before its next run)
+// choose which of the next 8 runs starts the second, and set the network time to match.
+// utc_ms is the UTC time in ms at millis() == at_ms. Internal RC timing only: with the crystal lock the
+// seconds come from the RTC counter, which this doesn't move.
+#define ALIGN_STEP_MS 60        // the network second steps this long into its run, after the tick pulse
+static bool align_ulp_second(int64_t utc_ms, uint32_t at_ms) {
+  if (_get(VAR_XLOCK) || _get(VAR_PAUSE_CLOCK) || _get(VAR_JOG)) return false;
+  for (int attempt = 0; attempt < 3; attempt++) {
+    int s0 = _get(VAR_NET_SS);
+    uint32_t start = millis(), last = start, te = 0, gap = 0;
+    while (millis() - start < 1300) {
+      uint32_t now = millis();
+      gap = now - last;
+      last = now;
+      if (_get(VAR_NET_SS) != s0) { te = now; break; }
+    }
+    if (!te) { debug("align_ulp_second(): the ULP isn't counting seconds"); return false; }
+    if (gap > 2) continue;                       // this task was held up: the step time isn't exact
+    delay(10);                                   // let the run finish (it ends by advancing its run count)
+    // Real time when the run that just stepped the second started, and which next run lands on a whole second
+    int64_t run0 = utc_ms + (int32_t)(te - at_ms) - ALIGN_STEP_MS;
+    int best = 8, bestd = 1000;
+    for (int j = 1; j <= 8; j++) {
+      int f = (int)((run0 + 125 * j) % 1000);
+      int d = f < 500 ? f : 1000 - f;
+      if (d < bestd) { bestd = d; best = j; }
+    }
+    if (millis() - te > 40) continue;            // missed the gap before the next run
+    time_t sec = (time_t)((run0 + 125 * best + 500) / 1000);   // the second run `best` begins
+    time_t before = sec - 1;
+    struct tm lt;
+    localtime_r(&before, &lt);
+    _set(VAR_ULP_CALL_COUNT, (1 - best) & 7);    // run `best` sees count 0: it starts the next second
+    _set(VAR_NET_HH, lt.tm_hour % 12);
+    _set(VAR_NET_MM, lt.tm_min);
+    _set(VAR_NET_SS, lt.tm_sec);
+    debug("align_ulp_second(): second starts %d run(s) ahead, %d ms from the real second", best, bestd);
+    return true;
+  }
+  debug("align_ulp_second(): no clean measurement, whole seconds only");
+  return false;
+}
+
+// Set the system clock to a UTC time (from NTP or GPS) and make the local time the network time (12-hr).
+// With utc_ms (the time in ms at millis() == at_ms, from NTP) the ULP's second is lined up as well.
+void apply_utc(time_t utc, int64_t utc_ms, uint32_t at_ms) {
   char posix_tz[64];
   if (!lookup_posix_tz(param_tz, posix_tz, sizeof(posix_tz))) strlcpy(posix_tz, "UTC0", sizeof(posix_tz));
   struct timeval tv = { utc, 0 };
+  if (utc_ms >= 0) {
+    int64_t now_ms = utc_ms + (int32_t)(millis() - at_ms);
+    tv.tv_sec = (time_t)(now_ms / 1000);
+    tv.tv_usec = (suseconds_t)(now_ms % 1000) * 1000;
+  }
   settimeofday(&tv, NULL);
   setenv("TZ", posix_tz, 1);
   tzset();
@@ -846,6 +937,7 @@ void apply_utc(time_t utc) {
   localtime_r(&utc, &now);
   debug("apply_utc(): local=%02d:%02d:%02d", now.tm_hour, now.tm_min, now.tm_sec);
   _set(VAR_DEBUG, 0);
+  if (utc_ms >= 0 && align_ulp_second(utc_ms, at_ms)) return;
   _set(VAR_NET_HH, now.tm_hour % 12);
   _set(VAR_NET_MM, now.tm_min);
   _set(VAR_NET_SS, now.tm_sec);
@@ -1335,7 +1427,7 @@ void awake_window(uint32_t duration_ms) {
   awake_until_ms = duration_ms ? millis() + duration_ms : 0;
   led_attended = true;
   bool settings_started = false;
-  uint32_t last_report = millis(), last_wifi_try = 0;
+  uint32_t window_start = millis(), last_report = millis(), last_wifi_try = 0;
   while (duration_ms == 0 || (int32_t)(awake_until_ms - millis()) > 0) {
     if (ulp_wake_pending()) {
       open_settings_window = false;
@@ -1376,6 +1468,13 @@ void awake_window(uint32_t duration_ms) {
   // Don't lose a one-shot wake request raised just before going to sleep
   if (ulp_wake_pending()) service_ulp_wake();
   awake_until_ms = 0;
+  // Awake, the ULP's internal-RC timing runs about 0.8 % slow (measured on a T-Beam): a 5-minute settings
+  // window loses about 2 s, which the tuning (made over mostly-asleep hours) can't allow for. WiFi is still
+  // up, so sync once more and the hands go back to sleep on time.
+  if (millis() - window_start > 60000 && WiFi.isConnected() && !_get(VAR_XLOCK) && !_get(VAR_PAUSE_CLOCK) && !_get(VAR_JOG)) {
+    bool ok = get_nettime();
+    debug("awake_window(): sync before sleep %s", ok ? "done" : "failed");
+  }
   if (led_cpu_mode == 3) led_cpu(0);
   server.end();
   WiFi.disconnect(true);
