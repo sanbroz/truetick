@@ -20,6 +20,7 @@
 #include "board.h"
 #include "voice_clips.h"
 void voice_say(int id, bool first_setup = false);   // spoken help (voice.h)
+void voice_say2(int a, int b);                      // two clips in one audio session (voice.h)
 static bool voice_poweron = false;                   // power-on: say how the first sync went
 static bool voice_button = false;                    // config button: say the settings page is open (or why not)
 #include <rom/ets_sys.h>
@@ -65,7 +66,7 @@ struct ClockParams {
   int chime_out = 0;                   // 0 = off, 1 = MAX98357A I2S amp, 2 = DAC GPIO26 (PAM8302)
   int chime_tune = 0;                  // 0 = Westminster, 1 = Whittington
   int chime_vol = 60;                  // %
-  int chime_mode = CHIME_EVERY_QUARTER; // when to chime: every quarter, every half hour or on the hour (VAR_CHIME_EN)
+  int chime_mode = CHIME_EVERY_QUARTER; // when to chime: never (announcements only), every quarter, half hour or hour (VAR_CHIME_EN)
   bool chime_strike = true;            // strike the hours (melody style)
   int chime_style = 0;                 // 0 = melody, 1 = strike only (quarter strokes, hour count), 2 = spoken
   int spoken_music = 0;                // spoken style, before the hour: 0 = Westminster phrase, 1 = bell signature
@@ -73,6 +74,16 @@ struct ClockParams {
   bool voice = true;                   // spoken help through the chime speaker when buttons are pressed
   int quiet_from = 22;                 // silent from this hour (0-23) ...
   int quiet_to = 7;                    // ... until this hour; equal = never silent
+  bool qmarks = true;                  // melody style: tell the quarters apart (longer pauses, then 1-3 quarter strokes)
+  // Voice and sun times (sun.h, voice_pack.h)
+  int lang = 0;                        // spoken time: 0 = English, 1 = Punjabi, 2 = Gurmukhi (voice pack)
+  bool sun_en = false;                 // English: "The sun has risen" / "The sun has set"
+  bool pehars = true;                  // Punjabi, Gurmukhi: announce each pehar as it begins
+  bool amrit = true;                   // Gurmukhi: amrit vela (start of the last night pehar), even in quiet hours
+  bool rehras = true;                  // Gurmukhi: So Dar Rehras at sunset
+  bool sohila = true;                  // Gurmukhi: Kirtan Sohila at bedtime
+  int sohila_min = 21 * 60 + 30;       //   bedtime, minutes after midnight
+  float lat = 0, lon = 0;              // location for the sun times (0, 0 = not set)
   // Status shown with the hands
   int fault_hours = 24;                // hold hands at :55 (no WiFi) / :50 (no time server) after this long without a sync; 0 = off
   bool sweep = true;                   // startup self-test: step the second hand 5 times at power-on
@@ -205,6 +216,7 @@ void init_vars() {
   _set(VAR_ULP_TIMERH, HI_WORD(DEF_ULP_TIMER));
   _set(VAR_ULP_TIMERL, LO_WORD(DEF_ULP_TIMER));
   _set(VAR_STACK_PTR, VAR_STACK_REGION);
+  _set(VAR_EVT_HH, EVT_NONE);
   _set(VAR_ADC_VDDH, 4095);
   for (uint16_t adc=1000; adc<4096; adc++) {
     uint32_t v = adc_to_voltage(adc);
@@ -344,12 +356,15 @@ void clamp_params(ClockParams& c) {
   if (!bd.dac && c.chime_out == 2) c.chime_out = 1;   // no DAC pin on this board: the I2S amp
   c.chime_tune = constrain(c.chime_tune, 0, 1);
   c.chime_vol = constrain(c.chime_vol, 0, 100);
-  c.chime_mode = constrain(c.chime_mode, CHIME_EVERY_QUARTER, CHIME_EVERY_HOUR);
+  c.chime_mode = constrain(c.chime_mode, CHIME_NEVER, CHIME_EVERY_HOUR);   // never: announcements only
   c.chime_style = constrain(c.chime_style, 0, 2);
   c.spoken_music = constrain(c.spoken_music, 0, 1);
   c.spoken_q = constrain(c.spoken_q, 0, 2);
   c.quiet_from = constrain(c.quiet_from, 0, 23);
   c.quiet_to = constrain(c.quiet_to, 0, 23);
+  c.lang = constrain(c.lang, 0, 2);
+  c.sohila_min = constrain(c.sohila_min, 0, 1439);
+  if (!(c.lat >= -66 && c.lat <= 66) || !(c.lon >= -180 && c.lon <= 180)) c.lat = c.lon = 0;   // NaN too; no pehars past the polar circles
   if (c.fault_hours != 0 && c.fault_hours != 12 && c.fault_hours != 24 && c.fault_hours != 48) c.fault_hours = 24;
   c.gps_mode = constrain(c.gps_mode, 0, 2);
   c.batt_mah = constrain(c.batt_mah, 100, 20000);
@@ -412,20 +427,25 @@ bool patch_ulp_placeholders(size_t size) {
   return ok;
 }
 
+// When the ULP wakes the CPU for chimes (VAR_CHIME_EN): spoken chimes with silent quarters need only the hours
+static int chime_when() {
+  if (cparams.chime_out == 0) return 0;
+  return cparams.chime_mode != CHIME_NEVER && cparams.chime_style == 2 && cparams.spoken_q == 2 ? CHIME_EVERY_HOUR : cparams.chime_mode;
+}
+static void chime_arm();   // after sun.h
+
 void load_and_run_ulp() {
   clamp_params(cparams);
   _set(VAR_ADC_VBOOST, supply_mv_to_adc(cparams.boost_mv));
   _set(VAR_ADC_VPARK, supply_mv_to_adc(cparams.park_mv));
-  // The ULP wakes the CPU only when a chime is due: spoken chimes with silent quarters need only the hours
-  int when = cparams.chime_style == 2 && cparams.spoken_q == 2 ? CHIME_EVERY_HOUR : cparams.chime_mode;
-  _set(VAR_CHIME_EN, cparams.chime_out != 0 ? when : 0);
+  chime_arm();
   _set(VAR_RETRO_EN, cparams.retro);
   if (!cparams.retro) _set(VAR_SET_SW, 0);
   // Seconds from the crystal: a fresh lock notes the phase first; a running lock (ULP reload) carries on,
   // so a second that passes during the reload is still counted
   if (!slowclk_lock_wanted()) _set(VAR_XLOCK, 0);
   else if (_get(VAR_XLOCK) == 0) _set(VAR_XLOCK, 1);
-  ulp_set_wakeup_period(0, VAR_ULP_TIMER());
+  ULP_SET_PERIODS(VAR_ULP_TIMER());
   size_t size = bd.ulp_words;
   int rc = patched_ulp_process_macros_and_load(ULP_PROG_START, bd.ulp, &size);
   if (rc != ESP_OK) {
@@ -481,9 +501,13 @@ void apply_timezone() {
 
 // Read config parameters from flash
 #define SKIP_RTC_VARS 1
+#define CONFIG_JSON_SIZE 2048            // all settings with room to spare: an overflow drops the keys saved last (time zone, hands)
+static bool config_has_hands = true;     // false: the settings file has no hand position (load_config)
+static bool config_bad = false;          // the settings file couldn't be read: don't write defaults over it
+static bool config_loaded = false;       // cparams hold the saved settings on this wake (not the defaults)
 void load_config(int whichvars = 0) {
   // Read JSON as string
-  if (!FILESYS.exists(CONFIG_FILE)) return;
+  if (!FILESYS.exists(CONFIG_FILE)) { config_loaded = true; return; }
   File file = FILESYS.open(CONFIG_FILE, FILE_READ);
   if (!file) fatal_error();
   String json; 
@@ -492,8 +516,15 @@ void load_config(int whichvars = 0) {
   // debug("load_config(): json = %s", json.c_str());
   if (json.length() == 0) return;
   // Parse JSON
-  DynamicJsonDocument dict(1024);
-  deserializeJson(dict, json);
+  DynamicJsonDocument dict(CONFIG_JSON_SIZE);
+  DeserializationError err = deserializeJson(dict, json);
+  if (err) {
+    debug("load_config(): settings file unreadable (%s), %u bytes", err.c_str(), (unsigned)json.length());
+    config_bad = true;
+    config_has_hands = false;
+    return;
+  }
+  config_loaded = true;
   if (dict.containsKey("norm_ms")) cparams.norm_ms = dict["norm_ms"];
   if (dict.containsKey("norm_duty")) cparams.norm_duty = dict["norm_duty"];
   if (dict.containsKey("fwd_ms")) cparams.fwd_ms = dict["fwd_ms"];
@@ -517,6 +548,16 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("amp_hi")) cparams.amp_hi = dict["amp_hi"];
   if (dict.containsKey("quiet_from")) cparams.quiet_from = dict["quiet_from"];
   if (dict.containsKey("quiet_to")) cparams.quiet_to = dict["quiet_to"];
+  if (dict.containsKey("qmarks")) cparams.qmarks = dict["qmarks"];
+  if (dict.containsKey("lang")) cparams.lang = dict["lang"];
+  if (dict.containsKey("sun_en")) cparams.sun_en = dict["sun_en"];
+  if (dict.containsKey("pehars")) cparams.pehars = dict["pehars"];
+  if (dict.containsKey("amrit")) cparams.amrit = dict["amrit"];
+  if (dict.containsKey("rehras")) cparams.rehras = dict["rehras"];
+  if (dict.containsKey("sohila")) cparams.sohila = dict["sohila"];
+  if (dict.containsKey("sohila_min")) cparams.sohila_min = dict["sohila_min"];
+  if (dict.containsKey("lat")) cparams.lat = dict["lat"];
+  if (dict.containsKey("lon")) cparams.lon = dict["lon"];
   if (dict.containsKey("fault_hours")) cparams.fault_hours = dict["fault_hours"];
   if (dict.containsKey("gps_mode")) cparams.gps_mode = dict["gps_mode"];
   if (dict.containsKey("batt_mah")) cparams.batt_mah = dict["batt_mah"];
@@ -529,8 +570,9 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("upd_checked")) upd_checked = dict["upd_checked"];
   if (dict.containsKey("slowclk")) saved_slowclk = dict["slowclk"];
   clamp_params(cparams);
-  strncpy(param_tz, dict["tz"], sizeof(param_tz)-1);
-  strncpy(param_url, dict["url"], sizeof(param_url)-1);
+  if (dict.containsKey("tz")) strlcpy(param_tz, dict["tz"] | "", sizeof(param_tz));
+  if (dict.containsKey("url")) strlcpy(param_url, dict["url"] | "", sizeof(param_url));
+  config_has_hands = dict.containsKey("hh") && dict.containsKey("mm") && dict.containsKey("ss");
   // Configs saved by older firmware hold an HTTP time-script URL; NTP replaced it
   if (param_url[0] == 0 || strncmp(param_url, "http", 4) == 0) strlcpy(param_url, DEFAULT_NTP_SERVER, sizeof(param_url));
   if (whichvars != SKIP_RTC_VARS) {
@@ -566,7 +608,7 @@ void load_config(int whichvars = 0) {
 
 // Write config parameters to flash
 void save_config() {
-  DynamicJsonDocument dict(1024);
+  DynamicJsonDocument dict(CONFIG_JSON_SIZE);
   dict["norm_ms"] = cparams.norm_ms;
   dict["norm_duty"] = cparams.norm_duty;
   dict["fwd_ms"] = cparams.fwd_ms;
@@ -588,6 +630,16 @@ void save_config() {
   dict["voice"] = cparams.voice;
   dict["quiet_from"] = cparams.quiet_from;
   dict["quiet_to"] = cparams.quiet_to;
+  dict["qmarks"] = cparams.qmarks;
+  dict["lang"] = cparams.lang;
+  dict["sun_en"] = cparams.sun_en;
+  dict["pehars"] = cparams.pehars;
+  dict["amrit"] = cparams.amrit;
+  dict["rehras"] = cparams.rehras;
+  dict["sohila"] = cparams.sohila;
+  dict["sohila_min"] = cparams.sohila_min;
+  dict["lat"] = cparams.lat;
+  dict["lon"] = cparams.lon;
   dict["fault_hours"] = cparams.fault_hours;
   dict["gps_mode"] = cparams.gps_mode;
   dict["batt_mah"] = cparams.batt_mah;
@@ -660,8 +712,42 @@ const char* clock_host() {
 }
 
 // Connect to WiFi using WiFiManager
+// The access point last joined (kept in RTC memory through deep sleep): a scheduled sync goes straight to its
+// channel and BSSID instead of scanning every channel, about a second less with the radio on.
+RTC_DATA_ATTR static uint8_t wifi_bssid[6];
+RTC_DATA_ATTR static uint8_t wifi_channel = 0;   // 0 = not known
+
+static bool wifi_fast_connect() {
+  if (!wifi_channel) return false;
+  wifi_config_t conf;
+  WiFi.mode(WIFI_STA);
+  if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK || !conf.sta.ssid[0]) return false;
+  char ssid[33], pass[65];
+  strlcpy(ssid, (const char*)conf.sta.ssid, sizeof(ssid));
+  strlcpy(pass, (const char*)conf.sta.password, sizeof(pass));
+  // The channel and BSSID go into RAM only: saved, they would tie every later connect to this one access point
+  esp_wifi_set_storage(WIFI_STORAGE_RAM);
+  uint32_t t0 = millis();
+  WiFi.begin(ssid, pass[0] ? pass : nullptr, wifi_channel, wifi_bssid);
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 4000) delay(20);
+  bool ok = WiFi.status() == WL_CONNECTED;
+  if (ok) debug("wifi_fast_connect(): %lu ms on channel %d", (unsigned long)(millis() - t0), wifi_channel);
+  else {
+    debug("wifi_fast_connect(): no connection on channel %d, scanning", wifi_channel);
+    wifi_channel = 0;
+    WiFi.disconnect(false);
+    esp_wifi_set_config(WIFI_IF_STA, &conf);         // back to the saved settings (any channel) for the normal connect
+  }
+  esp_wifi_set_storage(WIFI_STORAGE_FLASH);
+  return ok;
+}
+
 bool init_wifi(int timeout = 10) {
   WiFi.setHostname(clock_host());   // DHCP name (applies when the station interface starts)
+  if (!led_attended && FILESYS.exists(CONFIG_FILE) && wifi_fast_connect()) {   // a background sync: nobody watching
+    WiFi.setAutoReconnect(true);
+    return true;
+  }
   wifimgr.setDebugOutput(false);
   wifimgr.setCustomHeadElement(jscript);
   wifimgr.addParameter(&form_clockTime);
@@ -691,6 +777,7 @@ bool init_wifi(int timeout = 10) {
 
   debug("init_wifi(): ssid=%s, ip=%s, gw=%s, rssi=%d dBm, mac=%s", WiFi.SSID().c_str(),
     WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str(), WiFi.RSSI(), WiFi.macAddress().c_str());
+  if (const uint8_t* b = WiFi.BSSID()) { memcpy(wifi_bssid, b, 6); wifi_channel = WiFi.channel(); }
   WiFi.setAutoReconnect(true);
   WiFi.persistent(true);
 
@@ -788,6 +875,10 @@ bool ntp_query(const char* host, uint32_t timeout_ms, NtpSample& out) {
 
 bool get_nettime_ntp();
 void apply_utc(time_t utc, int64_t utc_ms = -1, uint32_t at_ms = 0);
+// System time (UTC) when the network time was last set from a time source: the stretch the next tune
+// measures over. The ULP's interval count isn't it: a failed sync restarts the count, and syncs from the
+// settings page come between scheduled ones. Kept in RTC memory through deep sleep; 0 = not known.
+RTC_DATA_ATTR static time_t net_set_at = 0;
 static void xtal_trim_update();
 
 // Record where the time came from, for the status page
@@ -919,6 +1010,35 @@ static bool align_ulp_second(int64_t utc_ms, uint32_t at_ms) {
   return false;
 }
 
+// Crystal lock: the ULP steps the second when RTC counter bit XLOCK_BIT flips, at some point in the real
+// second. Set the network time so the second it steps to at the next flip is the real one then (within
+// half a second, less the ULP's run latency), and clear the drift trim's leftovers: this sync has already
+// corrected the drift they hold. Written well clear of the flip, while the ULP leaves these alone.
+#define XLOCK_STEP_MS 62        // the flip is seen by the next run (0-125 ms later)
+static bool xlock_align_second(int64_t utc_ms, uint32_t at_ms) {
+  if (XLOCK_BIT != 15 || !_get(VAR_XLOCK) || _get(VAR_PAUSE_CLOCK) || _get(VAR_JOG)) return false;
+  const uint32_t period = 1UL << XLOCK_BIT;      // 32768 cycles of the 32.768 kHz crystal: one second
+  for (int attempt = 0; attempt < 4; attempt++) {
+    uint64_t rtc = rtc_time_get();
+    uint32_t m = millis();
+    int to_flip = (int)((uint64_t)(period - (uint32_t)(rtc & (period - 1))) * 1000 / period);   // ms
+    if (to_flip < 250 || to_flip > 800) { delay(to_flip < 250 ? to_flip + 250 : to_flip - 700); continue; }   // clear of the once-a-second run
+    int64_t flip = utc_ms + (int32_t)(m - at_ms) + to_flip + XLOCK_STEP_MS;   // real time the second steps
+    time_t before = (time_t)((flip + 500) / 1000) - 1;
+    struct tm lt;
+    localtime_r(&before, &lt);
+    _set(VAR_NET_HH, lt.tm_hour % 12);
+    _set(VAR_NET_MM, lt.tm_min);
+    _set(VAR_NET_SS, lt.tm_sec);
+    _set(VAR_TRIM_DIV, 0);
+    _set(VAR_TRIM_ACC, 0x8000);
+    _set(VAR_TRIM_PEND, 0);
+    debug("xlock_align_second(): next flip in %d ms, %d ms from the real second", to_flip, (int)((flip % 1000 + 1500) % 1000) - 500);
+    return true;
+  }
+  return false;
+}
+
 // Set the system clock to a UTC time (from NTP or GPS) and make the local time the network time (12-hr).
 // With utc_ms (the time in ms at millis() == at_ms, from NTP) the ULP's second is lined up as well.
 void apply_utc(time_t utc, int64_t utc_ms, uint32_t at_ms) {
@@ -937,7 +1057,8 @@ void apply_utc(time_t utc, int64_t utc_ms, uint32_t at_ms) {
   localtime_r(&utc, &now);
   debug("apply_utc(): local=%02d:%02d:%02d", now.tm_hour, now.tm_min, now.tm_sec);
   _set(VAR_DEBUG, 0);
-  if (utc_ms >= 0 && align_ulp_second(utc_ms, at_ms)) return;
+  net_set_at = utc;
+  if (utc_ms >= 0 && (align_ulp_second(utc_ms, at_ms) || xlock_align_second(utc_ms, at_ms))) return;
   _set(VAR_NET_HH, now.tm_hour % 12);
   _set(VAR_NET_MM, now.tm_min);
   _set(VAR_NET_SS, now.tm_sec);
@@ -1034,7 +1155,7 @@ static void xtal_trim_update() {
     double xs = (double)(ntp_rx_rtc - a_rtc) / (double)(1ULL << XLOCK_BIT);
     double ppm = (xs - dt) / dt * 1e6;
     debug("xtal_trim_update(): crystal %+.2f ppm over %.0f s", ppm, dt);
-    if (fabs(ppm) < 500000) {
+    if (fabs(ppm) < 200) {                  // a crystal is within ~50 ppm: anything bigger is a bad reading
       int n = _get(VAR_XT_N);
       xtal_trim_ppm_set(n ? (xtal_trim_ppm_get() + ppm) / 2 : ppm);   // follows temperature changes, damps noise
       _set(VAR_XT_N, min(n + 1, 1000));
@@ -1061,6 +1182,7 @@ int sync_interval() {
 
 void tune_ulp_timer() {
   int nethh = _get(VAR_NET_HH), netmm = _get(VAR_NET_MM), netss = _get(VAR_NET_SS), old_sleep_count = _get(VAR_SLEEP_COUNT);
+  time_t t_before = time(NULL), set_before = net_set_at;   // system clock: off by well under 1% since the last sync
   if (!sync_time()) {
     debug("tune_ulp_timer() failed: ct=%02d:%02d:%02d, nt=%02d:%02d:%02d, tune_level=%d, ulp_sleep=%d, vlow=%d, vhigh=%d, vdd=%d", 
       _get(VAR_CLK_HH), _get(VAR_CLK_MM), _get(VAR_CLK_SS), _get(VAR_NET_HH), _get(VAR_NET_MM), _get(VAR_NET_SS), _get(VAR_TUNE_LEVEL), VAR_ULP_TIMER(), 
@@ -1068,13 +1190,21 @@ void tune_ulp_timer() {
     return;
   }
   int offset = _get(VAR_SLEEP_COUNT) - old_sleep_count;
-  time_t diff = ((nethh * 3600L) + (netmm * 60L) + (netss + offset)) - ((_get(VAR_NET_HH) * 3600L) + (_get(VAR_NET_MM) * 60L) + _get(VAR_NET_SS));
-  if (abs(diff) > 60) {
+  long diff = ((nethh * 3600L) + (netmm * 60L) + (netss + offset)) - ((_get(VAR_NET_HH) * 3600L) + (_get(VAR_NET_MM) * 60L) + _get(VAR_NET_SS));
+  diff = ((diff % 43200) + 43200 + 21600) % 43200 - 21600;   // across 12:00
+  long elapsed = set_before && t_before > set_before ? (long)(t_before - set_before) : 0;
+  if (elapsed < 240 || elapsed > 4L * 86400) {
+    debug("tune_ulp_timer(): %ld s off, no known stretch since the last sync (%ld s): not tuned", diff, elapsed);
+    _set(VAR_SLEEP_INTERVAL, sync_interval());      // back from a failure's retry interval
+    return;
+  }
+  if (abs(diff) > 60 && abs(diff) * 100 > elapsed * 3) {     // over 3%: not drift (DST change, hands set by hand)
     char prefix[512]; 
     sprintf(prefix, "tune_ulp_timer() aborted (mac=%s, old_nt=%02d:%02d:%02d, offset=%d, diff=%d)", 
       WiFi.macAddress().c_str(), nethh, netmm, netss, offset, diff);
     debug_vars(prefix);
-    return; // Do not adjust timer if net time is off by > 60secs
+    _set(VAR_SLEEP_INTERVAL, sync_interval());
+    return;
   }
   if (_get(VAR_XLOCK)) {
     // Seconds come from the crystal: the ULP timer only paces the runs, nothing to tune. Log the drift.
@@ -1085,26 +1215,28 @@ void tune_ulp_timer() {
     _set(VAR_SLEEP_INTERVAL, sync_interval());
     return;
   }
-  float multipler = (float)(_get(VAR_SLEEP_INTERVAL) + diff) / (_get(VAR_SLEEP_INTERVAL));
+  // The whole run period (the timer plus the ~60 ms the run itself takes) has to stretch by the error ratio,
+  // not just the timer: scaling only the timer corrected about half the error per sync.
+  float multipler = constrain((float)(elapsed + diff) / elapsed, 0.98f, 1.02f);
   int old_timer = VAR_ULP_TIMER();
-  int new_timer = old_timer * multipler;
+  int new_timer = old_timer + (int)lroundf((multipler - 1) * (old_timer + MAX_PULSE_MS * 1000));
   {
     char prefix[512]; 
-    sprintf(prefix, "tune_ulp_timer() update (mac=%s, old_nt=%02d:%02d:%02d, offset=%d, diff=%d, multiplier=%f, old_ulp_sleep=%d, new_ulp_sleep=%d)", 
-      WiFi.macAddress().c_str(), nethh, netmm, netss, offset, diff, multipler, old_timer, new_timer);
+    sprintf(prefix, "tune_ulp_timer() update (old_nt=%02d:%02d:%02d, offset=%d, diff=%ld over %ld s, multiplier=%f, old_ulp_sleep=%d, new_ulp_sleep=%d)", 
+      nethh, netmm, netss, offset, diff, elapsed, multipler, old_timer, new_timer);
     debug_vars(prefix);
   }
+  // Longer intervals once it's close; back a step when it's well off (temperature change, bad tune)
   int tune_level = _get(VAR_TUNE_LEVEL);
-  if (tune_level < (sizeof(TUNE_INTERVALS)/sizeof(int))-1) {
-    tune_level += 1;
-    _set(VAR_TUNE_LEVEL, tune_level);
-    _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[tune_level]);
-  }
-  if (abs(diff) <= 5) return; // Do not adjust ULP timer if net time is off by <= 5secs
+  if (abs(diff) >= 3 && abs(diff) * 1000 > elapsed * 2 && tune_level > 0) tune_level--;   // over 0.2% (and over the 1 s reading)
+  else if (tune_level < (int)(sizeof(TUNE_INTERVALS)/sizeof(int)) - 1) tune_level++;
+  _set(VAR_TUNE_LEVEL, tune_level);
+  _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[tune_level]);
+  if (abs(diff) <= 1 || abs(diff) * 10000 <= elapsed * 3) return;   // within 0.03% (2 s in 2 h): leave it
   _set(VAR_ULP_TIMERH, HI_WORD(new_timer));
   _set(VAR_ULP_TIMERL, LO_WORD(new_timer));
   if (old_timer != new_timer) { 
-    ulp_set_wakeup_period(0, VAR_ULP_TIMER());
+    ULP_SET_PERIODS(VAR_ULP_TIMER());
   }
 }
 
@@ -1161,6 +1293,13 @@ void startup() {
       skip_startup_sweep = true;
       save_config();
       debug("startup(): no settings file, WiFi '%s' kept: paused, waiting for hand position", saved_wifi_ssid().c_str());
+    } else if (FILESYS.exists(CONFIG_FILE) && !config_has_hands) {
+      // Settings saved without the hand position (4.5.0 test builds overflowed the file): don't guess where the
+      // hands are. Paused until their position is entered on the settings page.
+      _set(VAR_PAUSE_CLOCK, 2);
+      skip_startup_sweep = true;
+      if (!config_bad) save_config();      // an unreadable file stays until the page saves (it may be read by a fix)
+      debug("startup(): no hand position in the settings: paused, waiting for it");
     } else if (!FILESYS.exists(CONFIG_FILE)) {
       init_wifi();
       debug("startup(): factory reset");
@@ -1185,6 +1324,8 @@ static bool awake_jumper() {
 }
 static bool in_quiet_hours(int hour);
 #include "voice.h"
+#include "sun.h"
+#include "voice_pack.h"
 
 // Quarter-hour chime (woken by the ULP at net time mm:00 with mm = 0/15/30/45)
 void handle_chime(bool force_quarter = false, int forced = 0);
@@ -1208,7 +1349,7 @@ void wakeup_ulp() {
   // If VDD is below minimum level, save config to flash and fall back to deep sleep
   load_config(SKIP_RTC_VARS);
   if (_get(VAR_ADC_VDD) < _get(VAR_ADC_VDDL)) {
-    save_config();
+    if (!config_bad) save_config();
     return;
   }
 
@@ -1248,7 +1389,16 @@ void wakeup_ulp() {
       }
       note_sync_result(rc, WiFi.isConnected() ? SYNC_FAIL_TIME : SYNC_FAIL_WIFI);
       save_config();
-      if (voice_poweron) voice_say(rc ? VOICE_SYNCED : WiFi.isConnected() ? VOICE_NOTIME : VOICE_NOWIFI);
+      if (voice_poweron) {
+        if (!rc) voice_say(WiFi.isConnected() ? VOICE_NOTIME : VOICE_NOWIFI);
+        else {
+          // Say where the hands really stand: on time, about to correct (fast-forward or wait), or stopped
+          long d = (_get(VAR_NET_HH) * 3600L + _get(VAR_NET_MM) * 60L + _get(VAR_NET_SS))
+                 - (_get(VAR_CLK_HH) * 3600L + _get(VAR_CLK_MM) * 60L + _get(VAR_CLK_SS));
+          d = ((d % 43200) + 43200 + 21600) % 43200 - 21600;
+          voice_say2(VOICE_CONNECTED, _get(VAR_PAUSE_CLOCK) ? VOICE_HANDS_STOPPED : labs(d) < cparams.tol ? VOICE_HANDS_OK : VOICE_HANDS_FIX);
+        }
+      }
       voice_poweron = false;
       if (rc) maybe_auto_update();
       break;
@@ -1343,6 +1493,24 @@ void wakeup_ulp() {
 }
 
 // Is the hour (0-23) inside the quiet period? quiet_from == quiet_to means never quiet.
+// Chime wakes on, unless the next chime falls in quiet hours: then off, and sun_schedule() wakes the CPU
+// when they end (EV_QUIET_END), which turns them back on. Saves the night's quarter wakes that play nothing.
+static void chime_arm() {
+  if (!config_loaded) return;                        // a wake that didn't read the settings: leave it as it is
+  int when = chime_when();
+  if (when && time(NULL) >= 1600000000L) {
+    int now_min;
+    sun_now_noon(now_min);
+    int step = when == CHIME_EVERY_HOUR ? 60 : when == CHIME_EVERY_HALF ? 30 : 15;
+    int next = (now_min / step + 1) * step;          // the next chime's minute (net time)
+    if (in_quiet_hours(next / 60 % 24)) {
+      debug("chime_arm(): quiet hours from %02d:%02d: chime wakes off", next / 60 % 24, next % 60);
+      when = 0;
+    }
+  }
+  _set(VAR_CHIME_EN, when);
+}
+
 static bool in_quiet_hours(int hour) {
   int f = cparams.quiet_from, t = cparams.quiet_to;
   if (f == t || hour < 0) return false;
@@ -1351,34 +1519,55 @@ static bool in_quiet_hours(int hour) {
 
 bool retro_chimes_off();
 
+// Chime wake (a quarter, or a sun-time announcement at EVT_HH:EVT_MM), or a test from the page
+// (forced: 1..4 = a quarter, 10 + EV_* = an announcement)
 void handle_chime(bool force_quarter, int forced) {
   if (cparams.chime_out == CHIME_OUT_OFF) return;
-  if (!force_quarter && retro_chimes_off()) { debug("handle_chime(): switch at OFF"); return; }   // a test from the page always plays
-  int quarter;
+  if (!force_quarter && retro_chimes_off()) { debug("handle_chime(): switch at OFF"); sun_schedule(); return; }   // a test from the page always plays
+  int quarter = 0, event = EV_NONE;
+  time_t now = time(NULL);
+  struct tm lt;
+  localtime_r(&now, &lt);
+  int hour24 = lt.tm_year >= 120 ? lt.tm_hour : -1;   // only trust the system clock once it has been synced
+  int hh = _get(VAR_NET_HH);
   if (force_quarter) {
-    quarter = forced;
+    if (forced >= 10) event = forced - 10; else quarter = forced;
   } else {
     int mm = _get(VAR_NET_MM);
     quarter = mm == 15 ? 1 : mm == 30 ? 2 : mm == 45 ? 3 : mm == 0 ? 4 : 0;
-    if (quarter == 0) return;
-    if (quarter != 4 && cparams.chime_mode == CHIME_EVERY_HOUR) return;
-    if ((quarter == 1 || quarter == 3) && cparams.chime_mode == CHIME_EVERY_HALF) return;
-    time_t now = time(NULL);
-    struct tm lt;
-    localtime_r(&now, &lt);
-    int hour24 = lt.tm_year >= 120 ? lt.tm_hour : -1;   // only trust the system clock once it has been synced
-    if (in_quiet_hours(hour24)) { debug("handle_chime(): quiet hours"); return; }
+    if (cparams.chime_mode == CHIME_NEVER) quarter = 0;
+    if (quarter != 4 && cparams.chime_mode == CHIME_EVERY_HOUR) quarter = 0;
+    if ((quarter == 1 || quarter == 3) && cparams.chime_mode == CHIME_EVERY_HALF) quarter = 0;
+    if (cparams.chime_style == CHIME_STYLE_SPOKEN && cparams.spoken_q == SPOKEN_Q_SILENT && quarter < 4) quarter = 0;
+    event = sun_event_now();
+    if (hour24 >= 0) hour24 = sun_net_hour24();      // net time decides the hour (the system clock drifts in sleep)
+    if (in_quiet_hours(hour24)) {
+      quarter = 0;
+      bool amrit = cparams.lang == LANG_GU && cparams.amrit && event == EV_NIGHT1 + 3;
+      if (!amrit) event = EV_NONE;                    // amrit vela is announced even in quiet hours
+      debug("handle_chime(): quiet hours%s", amrit ? ", amrit vela" : "");
+    }
+    sun_schedule();
+    if (!quarter && !event) return;
   }
-  int hh = _get(VAR_NET_HH);
   ChimeReq r;
   r.style = cparams.chime_style;
   r.tune = cparams.chime_tune;
   r.quarter = quarter;
-  r.hour = hh == 0 ? 12 : hh;
+  r.hour = hh % 12 == 0 ? 12 : hh % 12;
+  r.hour24 = hour24;                                  // -1 before the first sync: said without the part of the day
   r.count = cparams.chime_strike;
   r.music = cparams.spoken_music;
   r.quarters = cparams.spoken_q;
   r.volume_pct = cparams.chime_vol;
+  r.qmarks = cparams.qmarks;
+  r.lang = cparams.lang;
+  r.punjabi = cparams.lang != LANG_EN && vp_ready();
+  r.event = event;
+  r.event_voice = cparams.lang != LANG_EN && vp_ready();
+  r.event_strokes = cparams.pehars && event >= EV_DAY1 && event < EV_SOHILA;
+  if (cparams.lang == LANG_EN && event != EV_DAY1 && event != EV_NIGHT1) r.event = EV_NONE;
+  if (cparams.lang != LANG_EN && !r.event_strokes && !r.event_voice) r.event = EV_NONE;   // nitnem with no pack: nothing to say
   chime_play(cparams.chime_out, r);
 }
 
@@ -1491,6 +1680,7 @@ void setup() {
 
   // This function is called either due to initial powerup or ULP wakeup
   wake_cause = esp_sleep_get_wakeup_cause();
+  WRITE_PERI_REG(RTC_CNTL_INT_CLR_REG, RTC_CNTL_SAR_INT_CLR);   // this wake's request: later ones are served before sleeping
   led_attended = wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED;
   debug("setup(): reset_reason=%d, wake_cause=%d", esp_reset_reason(), wake_cause);
   board_detect();
@@ -1501,6 +1691,11 @@ void setup() {
     debug("setup(): ULP program check: %s (%u words at %d, %d free)", rc == 0 ? "ok" : "FAILED", (unsigned)size,
       ULP_PROG_START, 2048 - ULP_PROG_START - (int)size);
     if (rc) debug("setup(): ULP load error %d (0x%x)", rc, rc);
+    // RTC_DATA_ATTR variables share RTC slow memory with the ULP: after its variables and stack, before its program
+    extern int _rtc_data_start, _rtc_bss_end;
+    int rtc_from = ((uintptr_t)&_rtc_data_start - (uintptr_t)RTC_SLOW_MEM) / 4, rtc_to = ((uintptr_t)&_rtc_bss_end - (uintptr_t)RTC_SLOW_MEM) / 4;
+    debug("setup(): RTC data words %d-%d (ULP variables end at %d, program at %d): %s", rtc_from, rtc_to, VAR_STACK_REGION + 32, ULP_PROG_START,
+      rtc_from >= VAR_STACK_REGION + 32 && rtc_to <= ULP_PROG_START ? "ok" : "OVERLAP");
   }
 #endif
   if (bd.pmu) {
@@ -1562,7 +1757,13 @@ void setup() {
   if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED || open_settings_window) awake_window(SETTINGS_WINDOW_MS);
   while (awake_jumper()) awake_window(SETTINGS_WINDOW_MS);   // bench: jumper fitted, never sleep (pull it out to sleep again)
 #endif
+  for (int i = 0; i < 3 && ulp_wake_pending(); i++) {     // asked for while busy (a chime during a sync, a sync during a chime)
+    service_ulp_wake();
+    if (open_settings_window) awake_window(SETTINGS_WINDOW_MS);
+  }
   chime_amp(false);                        // never sleep with the amp on (e.g. left in SET); held off
+  chime_arm();                             // quarter wakes off in quiet hours
+  sun_schedule();                          // the next pehar or sunrise for the ULP (time and settings may have changed)
   if (!_get(VAR_LED_CPU)) { led_set(false); rtc_gpio_hold_en(bd.led); }   // the ULP re-latches it as it flashes
   power_log_write();
   if (bd.pmu) tbeam_sleep();

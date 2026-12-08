@@ -331,11 +331,12 @@ const ulp_insn_t ULP_CODE_NAME[] = {
   // Perform tick action
   /////////////////////////////////////////////////////////////////////////////////
   M_LABEL(LBL_DO_TICK_ACTION),
-    // Only proceed if VAR_TICK_DELAY == 0; otherwise decrement delay counter, execute filler delay and halt
+    // Only tick if VAR_TICK_DELAY == 0; otherwise decrement delay counter and run the filler delay. The
+    // second is still counted (a delay of 4-8 runs always spans the once-a-second run).
     X_RTC_BEQI(LBL_DO_TICK_ACTION+LBL_NEXT, VAR_TICK_DELAY, 0),
     X_RTC_DEC(VAR_TICK_DELAY),
     X_DELAY_MS(MAX_PULSE_MS),
-    M_BX(LBL_COMMON_HALT), 
+    M_BX(LBL_DO_TICK_ACTION+LBL_NEXT*6),
     // Decide which tick action to perform
   M_LABEL(LBL_DO_TICK_ACTION+LBL_NEXT),
     X_RTC_BEQI(LBL_DO_TICK_ACTION+LBL_NEXT*5, VAR_FAULT_HELD, 1),   // Hands held to show a fault
@@ -365,6 +366,8 @@ const ulp_insn_t ULP_CODE_NAME[] = {
     X_CALL(LBL_FN_REV_TICKB),                                     // Generate tick pulse
     M_BX(LBL_DO_TICK_ACTION+LBL_NEXT*6),
     // Filler delay
+  // (A busy wait: skipping it on idle runs and sleeping on a second, longer wake period instead made the clock run
+  // about 1.65x fast on the T-Beam, 4.5.0-test2. The ULP timer evidently doesn't honour I_SLEEP_CYCLE_SEL as expected.)
   M_LABEL(LBL_DO_TICK_ACTION+LBL_NEXT*5),
     X_DELAY_MS(MAX_PULSE_MS),
     // If 1 second has passed, we need to update some counters and increment network time
@@ -409,10 +412,22 @@ const ulp_insn_t ULP_CODE_NAME[] = {
     X_STACK_PUSHI(VAR_NET_SS), X_STACK_PUSHI(VAR_NET_MM), X_STACK_PUSHI(VAR_NET_HH), X_CALL(LBL_FN_INC_CLOCK),
   M_LABEL(LBL_TRIM+LBL_NEXT*8),                                   // Crystal fast: this second's step dropped
 #else
-    X_MASK_BNE(LBL_DO_TICK_ACTION+LBL_NEXT*9, NORM_COUNT_MASK), 
+    X_MASK_BNE(LBL_TRIM+LBL_NEXT*6, NORM_COUNT_MASK),             // Relative branch: reaches only +/-127 words,
+    M_BX(LBL_TRIM),                                               //   so the jump past the chime code goes
+  M_LABEL(LBL_TRIM+LBL_NEXT*6),                                   //   through an absolute one (as above)
+    M_BX(LBL_DO_TICK_ACTION+LBL_NEXT*9),
+  M_LABEL(LBL_TRIM),
     X_STACK_PUSHI(VAR_NET_SS), X_STACK_PUSHI(VAR_NET_MM), X_STACK_PUSHI(VAR_NET_HH), X_CALL(LBL_FN_INC_CLOCK),
 #endif
     X_RTC_INC(VAR_SLEEP_COUNT),
+    // Sun-time announcement due (net time EVT_HH:EVT_MM:00): wake main CPU, which also plays a quarter due now
+    X_RTC_BNEI(LBL_CHIME+LBL_NEXT*3, VAR_NET_SS, 0),
+    X_RTC_BLV(LBL_CHIME+LBL_NEXT*3, VAR_NET_HH, VAR_EVT_HH),
+    X_RTC_BLV(LBL_CHIME+LBL_NEXT*3, VAR_EVT_HH, VAR_NET_HH),
+    X_RTC_BLV(LBL_CHIME+LBL_NEXT*3, VAR_NET_MM, VAR_EVT_MM),
+    X_RTC_BLV(LBL_CHIME+LBL_NEXT*3, VAR_EVT_MM, VAR_NET_MM),
+    M_BX(LBL_CHIME+LBL_NEXT),
+  M_LABEL(LBL_CHIME+LBL_NEXT*3),
     // Quarter hour (net time mm:00 with mm in 0/15/30/45): wake main CPU to chime
     X_RTC_BEQI(LBL_CHIME+LBL_NEXT*9, VAR_CHIME_EN, 0),
     X_RTC_BNEI(LBL_CHIME+LBL_NEXT*9, VAR_NET_SS, 0),

@@ -118,7 +118,7 @@ extern "C" void __wrap_esp_clk_init(void) {
   // Crystal stopped: stay on RC, count seconds from ULP runs again, and convert the ULP timer period
   // to RC cycles so the clock keeps time
   RTC_SLOW_MEM[VAR_XLOCK] = 0;
-  ulp_set_wakeup_period(0, MAKE_INT(RTC_SLOW_MEM[VAR_ULP_TIMERH] & 0xffff, RTC_SLOW_MEM[VAR_ULP_TIMERL] & 0xffff));
+  ULP_SET_PERIODS(MAKE_INT(RTC_SLOW_MEM[VAR_ULP_TIMERH] & 0xffff, RTC_SLOW_MEM[VAR_ULP_TIMERL] & 0xffff));
 }
 
 // Cold boot: choose the slow clock source before the ULP timer is programmed.

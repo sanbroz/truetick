@@ -86,6 +86,7 @@ static bool gps_field(const char* line, int n, char* out, int size) {
 }
 
 struct GpsFix { bool valid; time_t utc; uint32_t burst_ms; };
+#define GPS_BURST_MS 50     // NMEA burst start after the top of the second it reports (u-blox at 9600 baud: tens of ms)
 
 // One complete NMEA line: checks the checksum, updates the satellite counts, fills fix from RMC
 static void gps_nmea(const char* line, GpsFix& fix) {
@@ -215,7 +216,8 @@ bool gps_get_time(bool apply = true, int timeout_s = GPS_TIMEOUT_S) {
       time_t utc = fix.utc + leap_fix + (age + 500) / 1000;
       int ttff = (int)((millis() - t0) / 1000);
       if (apply) {
-        apply_utc(utc);
+        // The burst starts a little after the second it reports (GPS_BURST_MS): enough to line the ULP's second up
+        apply_utc(utc, (int64_t)(fix.utc + leap_fix) * 1000 + GPS_BURST_MS, fix.burst_ms);
         note_time_source(TIME_SRC_GPS);
         gps_set_status("time from GPS after %d s, %d satellites, %s", ttff, gps_sats_used, leap_note);
       } else {

@@ -11,7 +11,9 @@
  *   POST /sync          sync time now
  *   POST /config        any subset of the movement / chime / indicator settings
  *   POST /hands         a = pause | resume | jog | jogstop | plus | minus | zero
- *   POST /chime/test    q = 1..4 (quarter; 4 = hour)
+ *   POST /chime/test    q = 1..4 (quarter; 4 = hour), 20 = the next pehar or sun-time announcement
+ *   POST /voice/get     download the voice pack for the chosen voice from the GitHub release
+ *   POST /voice/upload  voice pack file (.pak) from the browser
  *
  * HTTP handlers run in the async_tcp task, so they only queue work; settings_poll()
  * applies it from the main loop. Results are reported through status.json "msg".
@@ -28,6 +30,10 @@ static volatile bool pending_fw_check = false, pending_fw_install = false, pendi
 static char pending_repo[sizeof(param_repo)];
 static char pending_host[sizeof(param_host)];
 static char upload_error[64] = "";
+static volatile bool pending_vp_get = false, pending_vp_install = false, vp_busy = false;   // vp_busy: a download or upload is running
+static char vp_state[64] = "";
+static File vp_upload;
+static volatile bool vp_upload_got = false;   // the upload's last chunk arrived
 static size_t upload_bytes = 0;
 static MD5Builder upload_md5;
 static char pending_tz[sizeof(param_tz)], pending_ntp[sizeof(param_url)], pending_clock[16];
@@ -139,6 +145,16 @@ static String status_json() {
   j += String("\"jog\":") + (_get(VAR_JOG) > 0 ? "true" : "false") + ",";
   j += String("\"chime\":") + (cparams.chime_out ? "true" : "false") + ",\"chime_mode\":" + cparams.chime_mode + ",";
   j += String("\"quiet_now\":") + (tvalid && in_quiet_hours(lt.tm_hour) ? "true" : "false") + ",";
+  {
+    int rise, set;
+    char b[96] = "null";
+    if (sun_today(rise, set)) snprintf(b, sizeof(b), "{\"rise\":\"%02d:%02d\",\"set\":\"%02d:%02d\"}", rise / 60, rise % 60, set / 60, set % 60);
+    j += String("\"sun\":") + b + ",";
+    if (sun_next_min >= 0) snprintf(b, sizeof(b), "\"%02d:%02d\"", sun_next_min / 60, sun_next_min % 60); else strcpy(b, "null");
+    j += String("\"sun_next\":") + b + ",\"sun_next_kind\":" + sun_next_kind + ",";
+  }
+  if (vp_lang == -2) vp_check();
+  j += String("\"vpack\":") + vp_lang + ",\"vpack_kb\":" + (int)(vp_size / 1024) + ",\"vp_state\":" + json_str(vp_state) + ",";
   j += "\"ssid\":" + json_str(WiFi.SSID().c_str()) + ",\"ip\":\"" + WiFi.localIP().toString() + "\",";
   j += String("\"rssi\":") + WiFi.RSSI() + ",";
   j += String("\"window_s\":") + (awake_until_ms ? (long)(awake_until_ms - millis()) / 1000 : -1L) + ",";
@@ -203,6 +219,10 @@ static String config_json() {
        ",\"spoken_music\":" + c.spoken_music + ",\"spoken_q\":" + c.spoken_q + ",\"voice\":" + (c.voice ? 1 : 0) + ",\"quiet_from\":" + c.quiet_from + ",\"quiet_to\":" + c.quiet_to +
        ",\"fault_hours\":" + c.fault_hours + ",\"sweep\":" + (c.sweep ? 1 : 0) + ",\"wiggle\":" + (c.wiggle ? 1 : 0) +
        ",\"gps_mode\":" + c.gps_mode + ",\"batt_mah\":" + c.batt_mah + ",\"retro\":" + (c.retro ? 1 : 0) + ",\"amp_hi\":" + (c.amp_hi ? 1 : 0) +
+       ",\"qmarks\":" + (c.qmarks ? 1 : 0) + ",\"lang\":" + c.lang + ",\"sun_en\":" + (c.sun_en ? 1 : 0) + ",\"pehars\":" + (c.pehars ? 1 : 0) +
+       ",\"amrit\":" + (c.amrit ? 1 : 0) + ",\"rehras\":" + (c.rehras ? 1 : 0) + ",\"sohila\":" + (c.sohila ? 1 : 0) +
+       ",\"sohila_t\":\"" + (c.sohila_min / 600) + (c.sohila_min / 60 % 10) + ":" + (c.sohila_min % 60 / 10) + (c.sohila_min % 10) + "\"" +
+       ",\"loc\":\"" + (sun_location_set() ? String(c.lat, 4) + ", " + String(c.lon, 4) : String("")) + "\"" +
        ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host);
   return j + "}";
 }
@@ -260,14 +280,14 @@ details>summary:after{content:"+";font:700 26px/1 var(--mono);color:var(--rust)}
 details>.in{padding:0 16px 16px}
 details details.card{box-shadow:none;margin:12px 0}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--field)}
-.seg label{margin:0;text-align:center;padding:12px 4px;cursor:pointer;font-size:15px;border-left:2px solid var(--ink)}
+.seg label{margin:0;text-align:center;padding:10px 4px;cursor:pointer;font-size:15px;line-height:1.2;border-left:2px solid var(--ink);display:flex;align-items:center;justify-content:center;min-height:48px;min-width:0;overflow-wrap:anywhere}
 .seg label:first-child{border-left:0}.seg input{position:absolute;opacity:0;pointer-events:none}.seg label.on{background:var(--ink);color:var(--paper)}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:2px dashed #cbb994;margin-top:10px}
-.sw b{display:block}.sw span{color:var(--mute);font-size:14px}
-.tog{position:relative;flex:none;width:58px;height:32px;margin:0}.tog input{opacity:0;width:0;height:0;position:absolute}
+label.sw{font-weight:400;margin:10px 0 0;cursor:pointer;min-height:56px}.sw b{display:block}.sw div span{color:var(--mute);font-size:14px}
+.tog{display:block;position:relative;flex:none;width:58px;height:32px;margin:0}.tog input{opacity:0;width:0;height:0;position:absolute}
 .tog i{position:absolute;inset:0;background:#d9caa8;border:2px solid var(--ink);border-radius:999px;transition:.15s}
 .tog i:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:var(--field);border:2px solid var(--ink);border-radius:50%;transition:.15s;box-sizing:border-box}
-.tog input:checked+i{background:var(--teal)}.tog input:checked+i:before{transform:translateX(26px)}
+.tog input:focus-visible+i{outline:3px solid var(--mustard);outline-offset:2px}.vp{border:2px dashed #cbb994;border-radius:12px;padding:10px 12px;margin-top:12px}.vp button{margin-top:10px}button.dirty{outline:3px solid var(--mustard);outline-offset:2px}.tog input:checked+i{background:var(--teal)}.tog input:checked+i:before{transform:translateX(26px)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stat{border:2px solid var(--ink);border-radius:10px;padding:8px 10px;background:var(--field);min-width:0}
 .stat span{display:block;color:var(--mute);font-size:13px}.stat b{display:block;font-size:16px;overflow-wrap:anywhere}.stat b.sm{font-size:13px;line-height:1.3;font-weight:600}
@@ -308,55 +328,79 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="status"><i class="lamp" id="lamp"></i><span id="state">Connecting&hellip;</span></div>
  <div class="digital" id="local">--:--:--</div>
  <div class="mute small" id="date">&nbsp;</div>
- <div class="mini"><div><span>Battery</span><b id="mbat">-</b></div><div><span>Last sync</span><b id="msync">-</b></div><div><span>Chimes</span><b id="mchime">-</b></div></div>
+ <div class="mini"><div><span>Battery</span><b id="mbat">-</b></div><div><span>Time checked</span><b id="msync">-</b></div><div><span>Chimes</span><b id="mchime">-</b></div></div>
  <div class="btns two"><button class="pri" id="bwiz">Set the hands</button><button class="go" id="bsync">Get the time</button></div>
+ <div class="note small" id="win">&nbsp;</div>
 </section>
 
-<details class="card"><summary>Chimes</summary><div class="in"><form id="fchime" data-cfg>
- <label>Speaker</label><div class="seg">
-  <label><input type="radio" name="chime_out" value="0">Off</label>
-  <label><input type="radio" name="chime_out" value="1">I2S amp</label>
-  <label id="sdac"><input type="radio" name="chime_out" value="2">DAC amp</label></div>
- <div class="hint">The amplifier fitted inside the clock (MAX98357A = I2S, PAM8302 = DAC). Off if there&rsquo;s no speaker.</div>
- <label>Style</label><div class="seg">
+<details class="card" id="cchime"><summary>Chimes</summary><div class="in"><form id="fchime" data-cfg>
+ <p class="hint" id="nospk" hidden>No speaker chosen yet: <b>For the installer &rsaquo; Speaker</b>.</p>
+ <label>Chime</label><div class="seg" role="radiogroup" aria-label="Chime">
+  <label><input type="radio" name="chime_mode" value="0">Off</label>
+  <label><input type="radio" name="chime_mode" value="1">Quarters</label>
+  <label><input type="radio" name="chime_mode" value="2">Half hours</label>
+  <label><input type="radio" name="chime_mode" value="3">Hours</label></div>
+ <div data-on><label>Style</label><div class="seg" role="radiogroup" aria-label="Style">
   <label><input type="radio" name="chime_style" value="0">Melody</label>
-  <label><input type="radio" name="chime_style" value="1">Strike only</label>
+  <label><input type="radio" name="chime_style" value="1">Strike</label>
   <label><input type="radio" name="chime_style" value="2">Spoken</label></div>
  <div class="hint" id="hstyle"></div>
- <div data-style="0"><label>Tune</label><div class="seg">
+ <div data-style="0"><label>Tune</label><div class="seg" role="radiogroup" aria-label="Tune">
   <label><input type="radio" name="chime_tune" value="0">Westminster</label>
   <label><input type="radio" name="chime_tune" value="1">Whittington</label></div></div>
- <div data-style="2"><label>Before the hour</label><div class="seg">
+ <div data-style="2"><label>Before the hour</label><div class="seg" role="radiogroup" aria-label="Before the hour">
   <label><input type="radio" name="spoken_music" value="0">Westminster</label>
-  <label><input type="radio" name="spoken_music" value="1">Bell signature</label></div>
- <label>At the quarters</label><div class="seg">
+  <label><input type="radio" name="spoken_music" value="1">Bells</label></div>
+ <label>At the quarters</label><div class="seg" role="radiogroup" aria-label="At the quarters">
   <label><input type="radio" name="spoken_q" value="0">Speak</label>
   <label><input type="radio" name="spoken_q" value="1">Strike</label>
   <label><input type="radio" name="spoken_q" value="2">Silent</label></div></div>
+ <label class="sw" data-style="0"><div><b>Count the hours</b><span>Ring the hour bell after the tune</span></div><span class="tog"><input type="checkbox" name="chime_strike"><i></i></span></label>
+ <label class="sw" data-style="0"><div><b>Quarters you can tell apart</b><span>Longer pauses in the tune, then 1, 2 or 3 strokes</span></div><span class="tog"><input type="checkbox" name="qmarks"><i></i></span></label>
+ </div>
  <label for="chime_vol">Volume <span id="volv" class="mute"></span></label><input type="range" id="chime_vol" name="chime_vol" min="0" max="100" step="5">
- <label>Chime</label><div class="seg">
-  <label><input type="radio" name="chime_mode" value="1">Every quarter</label>
-  <label><input type="radio" name="chime_mode" value="2">Every half hour</label>
-  <label><input type="radio" name="chime_mode" value="3">On the hour</label></div>
- <div class="sw" data-style="0"><div><b>Count the hours</b><span>Ring the hour bell after the chime</span></div><label class="tog"><input type="checkbox" name="chime_strike"><i></i></label></div>
- <div class="sw"><div><b>Spoken help</b><span>Short spoken tips when you press the buttons</span></div><label class="tog"><input type="checkbox" name="voice"><i></i></label></div>
  <div class="two"><div><label for="quiet_from">Quiet from</label><select id="quiet_from" name="quiet_from"></select></div>
- <div><label for="quiet_to">until</label><select id="quiet_to" name="quiet_to"></select></div></div>
- <div class="hint">No chimes at night. Pick the same hour twice to chime all night.</div>
- <div class="btns"><button class="pri" type="submit">Save chimes</button><div class="two"><button type="button" data-test="1">Play a quarter</button><button type="button" data-test="4">Play the hour</button></div></div>
+ <div><label for="quiet_to">Until</label><select id="quiet_to" name="quiet_to"></select></div></div>
+ <div class="hint">No chimes or announcements at night (amrit vela still plays). The same hour twice: never quiet.</div>
+ <div class="btns"><button class="pri" type="submit">Save</button><div class="two" data-on><button type="button" data-test="1">Hear a quarter</button><button type="button" data-test="4">Hear the hour</button></div></div>
+</form></div></details>
+
+<details class="card" id="cann"><summary>Announcements</summary><div class="in"><form id="fann" data-cfg>
+ <label>Language</label><div class="seg" role="radiogroup" aria-label="Language">
+  <label><input type="radio" name="lang" value="0">English</label>
+  <label><input type="radio" name="lang" value="1">&#2602;&#2672;&#2588;&#2622;&#2604;&#2624;</label>
+  <label><input type="radio" name="lang" value="2">&#2583;&#2625;&#2608;&#2606;&#2625;&#2582;&#2624;</label></div>
+ <div class="hint" id="hlang"></div>
+ <div data-lang="12" class="vp"><div id="vpst"></div><button type="button" id="bvpg">Get the voice</button></div>
+ <label for="city">Your location <span class="mute">(for sunrise and sunset)</span></label>
+ <select id="city"><option value="">Not set</option><option value="31.6340, 74.8723">Amritsar</option><option value="30.9010, 75.8573">Ludhiana</option>
+ <option value="31.3260, 75.5762">Jalandhar</option><option value="30.3398, 76.3869">Patiala</option><option value="30.7333, 76.7794">Chandigarh</option>
+ <option value="30.2110, 74.9455">Bathinda</option><option value="31.5143, 75.9115">Hoshiarpur</option><option value="28.6139, 77.2090">Delhi</option><option value="other">Other place&hellip;</option></select>
+ <div id="locw" hidden><input id="loc" name="loc" placeholder="31.6340, 74.8723" inputmode="decimal" style="margin-top:8px" aria-label="Latitude, longitude">
+ <div class="hint">In Google Maps, press and hold the spot, then copy the two numbers here.</div></div>
+ <div class="hint" id="hsun"></div>
+ <label class="sw" data-lang="0"><div><b>Sunrise and sunset</b><span>&ldquo;The sun has risen&rdquo;, &ldquo;The sun has set&rdquo;</span></div><span class="tog"><input type="checkbox" name="sun_en"><i></i></span></label>
+ <label class="sw" data-lang="12"><div><b>Pehars</b><span>As each pehar begins: its number on the bell, then the voice</span></div><span class="tog"><input type="checkbox" name="pehars"><i></i></span></label>
+ <label class="sw" data-lang="2"><div><b>Amrit vela</b><span>As the last pehar of the night begins, even in quiet hours</span></div><span class="tog"><input type="checkbox" name="amrit"><i></i></span></label>
+ <label class="sw" data-lang="2"><div><b>So Dar Rehras</b><span>At sunset</span></div><span class="tog"><input type="checkbox" name="rehras"><i></i></span></label>
+ <label class="sw" data-lang="2"><div><b>Kirtan Sohila</b><span>At bedtime</span></div><span class="tog"><input type="checkbox" name="sohila" id="sohila"><i></i></span></label>
+ <div data-lang="2" id="sohw"><label for="sohila_t">Bedtime</label><input type="time" id="sohila_t" name="sohila_t"></div>
+ <div class="hint" id="hann"></div>
+ <div class="btns"><button class="pri" type="submit">Save</button><button type="button" data-test="20">Hear the next announcement</button></div>
+ <details><summary class="mute small">Install a voice file from this phone</summary><input type="file" id="vpfile" accept=".pak"><div class="btns"><button type="button" id="bvpu">Upload</button></div></details>
 </form></div></details>
 
 <details class="card"><summary>Time zone</summary><div class="in"><form id="ftime">
  <p class="mute small">The clock sets itself from the internet. It only needs to know where you are. Summer time changes by itself.</p>
  <label for="tz">Time zone</label><input id="tz" name="tz" autocomplete="off" autocapitalize="off" spellcheck="false">
- <div class="btns"><button type="button" class="sun" id="btzb">Use this phone&rsquo;s time zone</button><button class="pri" type="submit">Save time zone</button></div>
+ <div class="btns"><button type="button" class="sun" id="btzb">Use this phone&rsquo;s time zone</button><button class="pri" type="submit">Save</button></div>
 </form></div></details>
 
 <details class="card"><summary>Clock details</summary><div class="in"><div class="grid">
  <div class="stat"><span>Hands show</span><b id="hands">-</b></div>
  <div class="stat"><span>Correct time</span><b id="net">-</b></div>
- <div class="stat"><span>Last time check</span><b id="sync">-</b></div>
- <div class="stat"><span>Next time check</span><b id="nsync">-</b></div>
+ <div class="stat"><span>Time checked</span><b id="sync">-</b></div>
+ <div class="stat"><span>Next check</span><b id="nsync">-</b></div>
  <div class="stat"><span>Battery</span><b id="batt">-</b></div>
  <div class="stat"><span>WiFi</span><b id="wifi">-</b></div>
  <div class="stat"><span>Board</span><b id="board">-</b></div>
@@ -369,9 +413,9 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <form id="fname" data-cfg><label for="host">This clock&rsquo;s name</label>
  <input id="host" name="host" maxlength="31" autocomplete="off" autocapitalize="off" spellcheck="false">
  <div class="hint">Give each clock in the house its own name, like <b>kitchen</b>. Open this one at <b id="hosturl">-</b></div>
- <div class="btns"><button class="pri" type="submit">Save name</button></div></form>
- <p class="small">Power log, one line per wake: <a href="/power.csv">power.csv</a> &middot; <a href="/power-old.csv">older</a></p>
- <h2 style="margin-top:18px;font-size:18px">Changing the battery</h2>
+ <div class="btns"><button class="pri" type="submit">Save</button></div></form>
+ <details class="card"><summary>Help: battery and the light</summary><div class="in">
+ <h2 style="font-size:18px">Changing the battery</h2>
  <p class="small">Hold the button on the clock for 3 seconds until the light blinks fast, then let go. After three long flashes the hands stop where they are and it&rsquo;s safe to take the battery out. With the new battery in, the clock carries on from there and catches up by itself. Changed your mind? Press the button once to start the hands again.</p>
  <h2 style="margin-top:18px;font-size:18px">What the light on the board means</h2><div class="legend">
  <div><span class="led"></span>Off: all fine</div>
@@ -381,11 +425,22 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div><span class="led f"></span>Fast blinking: connecting to WiFi after you pressed the button, or button held 3 s (let go to prepare for a battery change)</div>
  <div><span class="led l"></span>Three long flashes after letting go: safe to change the battery</div>
  <div><span class="led on"></span>Steady: WiFi setup &ndash; join the TrueTick network</div>
- </div>
+ </div></div></details>
+ <p class="small mute">Power log, one line per wake: <a href="/power.csv">power.csv</a> &middot; <a href="/power-old.csv">older</a></p>
 </div></details>
 
 <details class="card"><summary>For the installer</summary><div class="in">
  <p class="mute small">Settings for whoever built the clock. You won&rsquo;t normally need these.</p>
+
+ <details class="card"><summary>Speaker</summary><div class="in"><form id="fspk" data-cfg>
+  <label>Amplifier</label><div class="seg" role="radiogroup" aria-label="Amplifier">
+   <label><input type="radio" name="chime_out" value="0">None</label>
+   <label><input type="radio" name="chime_out" value="1">I2S amp</label>
+   <label id="sdac"><input type="radio" name="chime_out" value="2">DAC amp</label></div>
+  <div class="hint">The amplifier fitted inside the clock: MAX98357A is I2S, PAM8302 is DAC. None turns all sound off.</div>
+  <label class="sw"><div><b>Spoken help</b><span>Short spoken tips when you press the buttons</span></div><span class="tog"><input type="checkbox" name="voice"><i></i></span></label>
+  <label class="sw" id="ramp" hidden><div><b>Amp switched by its SD pin</b><span>Only for a minimum board built without Q4 (JP4 and JP5 set the other way). Leave off for the standard build</span></div><span class="tog"><input type="checkbox" name="amp_hi"><i></i></span></label>
+  <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
 
  <details class="card"><summary>Time server</summary><div class="in"><form id="fntp">
   <label for="ntp">NTP server</label><input id="ntp" name="ntp" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -401,8 +456,8 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
    <label><input type="radio" name="fwd_rate" value="2">2/s</label><label><input type="radio" name="fwd_rate" value="4">4/s</label><label><input type="radio" name="fwd_rate" value="8">8/s</label></div>
   <div class="hint">Slower if fast-forward skips or stutters.</div>
   <label for="tol">Correct the hands when off by (s)</label><input type="number" id="tol" name="tol" min="1" max="59" inputmode="numeric">
-  <div class="sw"><div><b>Run backwards when ahead</b><span>Off: stop and wait (recommended)</span></div><label class="tog"><input type="checkbox" name="allow_rev"><i></i></label></div>
-  <div class="btns"><button class="pri" type="submit">Apply</button></div></form></div></details>
+  <label class="sw"><div><b>Run backwards when ahead</b><span>Off: stop and wait (recommended)</span></div><span class="tog"><input type="checkbox" name="allow_rev"><i></i></span></label>
+  <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
 
  <details class="card"><summary>Battery &amp; warning hands</summary><div class="in"><form id="fstat" data-cfg>
   <div class="two"><div><label for="boost_mv">Boost below (mV)</label><input type="number" id="boost_mv" name="boost_mv" min="0" max="6000" inputmode="numeric"></div>
@@ -412,8 +467,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <label for="fault_hours">Show lost time signal with the hands after</label>
   <select id="fault_hours" name="fault_hours"><option value="0">Never</option><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option></select>
   <div class="hint">Hands stop at <b>:55</b> with no WiFi, or <b>:50</b> with no time server, and catch up when it&rsquo;s back.</div>
-  <div class="sw" id="rretro" hidden><div><b>Hand-set controls fitted</b><span>SET switch and digit buttons. Leave off if they aren&rsquo;t wired: loose pins read as SET or OFF</span></div><label class="tog"><input type="checkbox" name="retro"><i></i></label></div>
-  <div class="sw" id="ramp" hidden><div><b>Amp switched by its SD pin</b><span>Only for a minimum board built without Q4 (JP4 and JP5 set the other way). Leave off for the standard build</span></div><label class="tog"><input type="checkbox" name="amp_hi"><i></i></label></div>
+  <label class="sw" id="rretro" hidden><div><b>Hand-set controls fitted</b><span>SET switch and digit buttons. Leave off if they aren&rsquo;t wired: loose pins read as SET or OFF</span></div><span class="tog"><input type="checkbox" name="retro"><i></i></span></label>
   <div class="btns"><button class="pri" type="submit">Save</button></div></form></div></details>
 
  <details class="card" id="cpwr" hidden><summary>Power &amp; GPS</summary><div class="in"><form id="fpwr" data-cfg>
@@ -431,7 +485,8 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
   <div class="btns two"><button type="button" id="bfwc">Check for updates</button><button type="button" class="pri" id="bfwi" disabled>Install</button></div>
   <form id="fupd" data-cfg>
   <label for="repo">GitHub repository</label><input id="repo" name="repo" placeholder="owner/truetick" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <div class="sw"><div><b>Update automatically</b><span>Once a day, after a time check</span></div><label class="tog"><input type="checkbox" name="auto_update"><i></i></label></div>
+  <div class="hint">Also where the Punjabi and Gurmukhi voices are downloaded from.</div>
+  <label class="sw"><div><b>Update automatically</b><span>Once a day, after a time check</span></div><span class="tog"><input type="checkbox" name="auto_update"><i></i></span></label>
   <div class="btns"><button class="pri" type="submit">Save</button></div></form>
   <label for="fwfile">Install from a file</label><input type="file" id="fwfile" accept=".bin">
   <div class="btns"><button type="button" id="bupl">Upload</button></div>
@@ -439,7 +494,6 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  </div></details>
 </div></details>
 
-<div class="note" id="win">&nbsp;</div>
 </div>
 
 <section class="card" id="wiz" hidden>
@@ -469,14 +523,26 @@ function toast(t,err){const e=$('toast');e.textContent=t;e.className='show'+(err
 function ago(s){if(s<0)return'not yet';if(s<90)return s+' s ago';if(s<5400)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
 function dur(s){if(s<90)return s+' s';if(s<5400)return Math.round(s/60)+' min';return (s/3600).toFixed(1)+' h'}
 function segs(){for(const l of Q('.seg label'))l.classList.toggle('on',l.querySelector('input').checked);
- const st=(Q('[name=chime_style]:checked')[0]||{}).value||'0';for(const d of Q('[data-style]'))d.hidden=d.dataset.style!=st;
- $('hstyle').textContent=['The tune at the quarters, then the hours on the hour bell.','1, 2 or 3 light strokes at quarter past, half past and quarter to; the hours on the hour bell.','Music, then the time spoken: “It’s five o’clock”. At the quarters a soft bell and “It’s quarter past five”, the quarter strokes, or nothing.'][st]}
+ const v=n=>(Q('[name='+n+']:checked')[0]||{}).value||'0';
+ const sty=v('chime_style'),lg=v('lang'),on=v('chime_mode')!='0';
+ for(const d of Q('[data-style]'))d.hidden=!on||d.dataset.style!=sty;
+ for(const d of Q('[data-on]'))d.hidden=!on;
+ for(const d of Q('[data-lang]'))d.hidden=!d.dataset.lang.includes(lg);
+ if(lg=='2'&&!$('sohila').checked)$('sohw').hidden=true;
+ $('locw').hidden=$('city').value!='other';
+ $('nospk').hidden=cfg.chime_out!==0;
+ $('hlang').textContent=['Spoken time in English.','Punjabi time, as people say it: “ਦੁਪਹਿਰ ਦੇ ਸਵਾ ਦੋ ਵੱਜੇ ਨੇ”, and the eight pehars from sunrise and sunset.','Time in Gurmukhi with Gurbani words, the eight pehars, and reminders for amrit vela, Rehras and Sohila.'][lg];
+ $('hstyle').textContent=['The tune at the quarters, then the hours on the hour bell.','1, 2 or 3 light strokes at the quarters, the hours on the hour bell.','Music, then the time spoken: “It’s five o’clock”. At the quarters a soft bell and “It’s quarter past five”, the quarter strokes, or nothing.'][sty]}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function post(url,data,quiet){
+async function post(url,data,quiet,btn){
+ if(btn){if(btn.disabled)return false;btn.disabled=true}
  try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});
   const j=await r.json().catch(()=>({ok:r.ok}));if(!r.ok||!j.ok){toast(j.error||'That didn\'t work, please try again',1);return false}
   if(j.msg&&!quiet)toast(j.msg);setTimeout(refresh,600);return true}
- catch(e){toast('Can\'t reach the clock',1);return false}}
+ catch(e){toast('Can\'t reach the clock',1);return false}
+ finally{if(btn)btn.disabled=false}}
+function defined(o){for(const k in o)if(o[k]===undefined)delete o[k];return o}
+function dirty(f,on){const b=f.querySelector('[type=submit]');if(b){b.classList.toggle('dirty',on);b.textContent=on?'Save changes':'Save'}f._dirty=on}
 (function(){let t='';for(let i=0;i<60;i++){const a=i*6*Math.PI/180,r1=i%5?82:76,w=i%5?1.5:3.5;
  t+=`<line x1="${100+r1*Math.sin(a)}" y1="${100-r1*Math.cos(a)}" x2="${100+86*Math.sin(a)}" y2="${100-86*Math.cos(a)}" stroke="#2b2118" stroke-width="${w}"/>`}$('ticks').innerHTML=t})();
 function setHands(s){const p=(s||'').split(':').map(Number);if(p.length<3||p.some(isNaN))return;
@@ -507,11 +573,17 @@ async function refresh(){
    j.battery_mv!=null?(j.battery_mv/1000).toFixed(2)+' V':'-';
   const sy=j.last_sync_s>=0?j.last_sync_s:j.time_source_age_s;   // last_sync_s restarts with each wake; the time source's age doesn't
   $('msync').textContent=sy<0?'not yet':(j.last_sync_s>=0&&!j.last_sync_ok?'failed, ':'')+ago(sy);
-  $('mchime').textContent=!j.chime?'Off':j.quiet_now?'Quiet now':['','Quarters','Half hours','Hours'][j.chime_mode]||'On';
+  $('mchime').textContent=!j.chime||!j.chime_mode?'Off':j.quiet_now?'Quiet now':['','Quarters','Half hours','Hours'][j.chime_mode]||'On';
+  const vl=+((Q('[name=lang]:checked')[0]||{}).value||0);
+  const have=j.vpack==vl;
+  $('vpst').textContent=j.vp_state||(have?'Voice installed ('+j.vpack_kb+' KB).':j.vpack>0?'The other Punjabi voice is installed. Get this one to replace it.':'This voice needs a download of about 100 KB.');
+  $('bvpg').textContent=have?'Download it again':'Get the voice';$('bvpg').classList.toggle('pri',!have);
+  $('hsun').textContent=j.sun?'Today: sunrise '+j.sun.rise+', sunset '+j.sun.set+'.':'';
+  $('hann').textContent=j.sun_next?'Next announcement at '+j.sun_next+'.':vl>0||cfg.sun_en?(j.sun?'':'Choose your location to hear these.'):'';
   $('tsrc').textContent=j.time_source+(j.time_source_age_s>=0?', '+ago(j.time_source_age_s):'');
   $('gps').textContent=j.gps||'-';
   $('board').textContent=j.board_name||j.board||'-';
-  $('pwrst').hidden=j.power==null;$('rretro').hidden=j.retro==null;$('ramp').hidden=j.board!=='xtal';$('sdac').hidden=j.dac===false;$('cpwr').hidden=j.power==null;
+  $('pwrst').hidden=j.power==null;$('rretro').hidden=j.board=='tbeam';$('ramp').hidden=j.board!=='xtal';$('sdac').hidden=j.dac===false;$('cpwr').hidden=j.power==null;
   if(j.power!=null)$('pwr').textContent=(j.power=='usb'?'USB':'Battery')+(j.charging?', charging '+Math.abs(j.battery_ma)+' mA':
    j.battery_ma==null?', no battery':j.battery_ma<0?', using '+(-j.battery_ma)+' mA from the battery':j.power=='usb'?', battery full':', '+j.battery_ma+' mA');
   $('xtst').hidden=!j.xtal_trim;if(j.xtal_trim)$('xt').textContent=j.xtal_trim;
@@ -520,38 +592,53 @@ async function refresh(){
   $('hosturl').textContent='http://'+j.host+'.local';if(!cfg.host)$('host').placeholder=j.host;
   $('wifi').textContent=j.ssid?(j.ssid+(j.rssi>-67?' (good)':j.rssi>-80?' (fair)':' (weak)')):'-';
   $('win').innerHTML=j.window_s<0?'This page is always on (test build).':j.jumper?'Stay-awake jumper fitted: the clock doesn\'t sleep and this page stays on. Remove it to save the battery.':
-   '&#128161; To save battery this page closes in <b>'+dur(Math.max(0,j.window_s))+'</b>. To open it again, press the '+(j.board=='tbeam'?'<b>middle button</b> on the board.':'<b>config button</b> on the clock (BOOT on the board).');
+   'This page closes in <b>'+dur(Math.max(0,j.window_s))+'</b> to save the battery. To open it again, press the '+(j.board=='tbeam'?'<b>middle button</b> on the board.':'<b>config button</b> on the clock (BOOT on the board).');
   $('fwv').textContent=j.version+' ('+j.variant+')';$('fwl').textContent=j.fw_latest||'-';$('fws').textContent=j.fw_state;$('bfwi').disabled=!j.fw_available;
   $('foot').textContent='TrueTick v'+j.version+' · '+j.profile+' · '+(j.timebase||'')+' · '+j.ip;
   document.querySelectorAll('.stat b').forEach(b=>b.classList.toggle('sm',b.textContent.length>18));  // long values: smaller, wrapped
   if(lastMsg&&j.msg_id!=lastMsg&&j.msg&&$('wiz').hidden)toast(j.msg,/fail/i.test(j.msg));lastMsg=j.msg_id;
  }catch(e){$('state').textContent='Can\'t reach the clock';$('lamp').className='lamp bad'}}
 function fill(){
- for(const f of Q('form[data-cfg]'))for(const el of f.elements){if(!el.name||!(el.name in cfg))continue;
+ for(const f of Q('form[data-cfg]')){if(f._dirty)continue;for(const el of f.elements){if(!el.name||!(el.name in cfg))continue;
   if(el.type=='checkbox')el.checked=!!cfg[el.name];else if(el.type=='radio')el.checked=String(cfg[el.name])==el.value;else el.value=cfg[el.name]}
- if(document.activeElement!=$('tz'))$('tz').value=cfg.tz;if(document.activeElement!=$('ntp'))$('ntp').value=cfg.ntp;
- $('volv').textContent=cfg.chime_vol+'%';segs()}
-async function loadCfg(){try{cfg=await(await fetch('/config.json',{cache:'no-store'})).json();fill()}catch(e){}}
+  if(f.id=='fann'){const c=$('city');c.value=[...c.options].some(o=>o.value==cfg.loc)?cfg.loc:cfg.loc?'other':''}}
+ if(!$('ftime')._dirty&&cfg.tz!=null)$('tz').value=cfg.tz;if(!$('fntp')._dirty&&cfg.ntp!=null)$('ntp').value=cfg.ntp;
+ $('volv').textContent=$('chime_vol').value+'%';segs()}
+async function loadCfg(n=0){try{const r=await fetch('/config.json',{cache:'no-store'});if(!r.ok)throw 0;cfg=await r.json();fill()}catch(e){if(n<5)setTimeout(()=>loadCfg(n+1),2000)}}
 for(const s of ['quiet_from','quiet_to']){const e=$(s);for(let h=0;h<24;h++)e.add(new Option((h%12||12)+(h<12?' am':' pm'),h))}
 for(let h=1;h<=12;h++)$('wh').add(new Option(h,h));for(let m=0;m<60;m++){$('wm').add(new Option(String(m).padStart(2,'0'),m));$('ws').add(new Option(String(m).padStart(2,'0'),m))}
 $('chime_vol').oninput=e=>$('volv').textContent=e.target.value+'%';
-document.addEventListener('change',e=>{if(e.target.type=='radio')segs()});
-$('btzb').onclick=()=>{try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;$('tz').value=z;toast(z+' – now press Save')}catch(e){toast('Not available on this phone',1)}};
-for(const f of Q('form[data-cfg]'))f.onsubmit=async e=>{e.preventDefault();const d={};
- for(const el of f.elements){if(!el.name)continue;if(el.type=='checkbox')d[el.name]=el.checked?1:0;else if(el.type=='radio'){if(el.checked)d[el.name]=el.value}else d[el.name]=el.value}
- if(await post('/config',d))setTimeout(loadCfg,900)};
-$('ftime').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:$('tz').value.trim(),ntp:cfg.ntp}))setTimeout(loadCfg,900)};
-$('fntp').onsubmit=async e=>{e.preventDefault();if(await post('/time',{tz:cfg.tz,ntp:$('ntp').value.trim()}))setTimeout(loadCfg,900)};
-$('bsync').onclick=()=>post('/sync',{});
-$('bfwc').onclick=()=>post('/fw/check',{});
-$('bfwi').onclick=()=>{if(confirm('Install the update now? The clock restarts and then catches up.'))post('/fw/install',{})};
-$('bupl').onclick=()=>{const f=$('fwfile').files[0];if(!f){toast('Choose a .bin file first',1);return}
- const x=new XMLHttpRequest(),fd=new FormData();fd.append('firmware',f,f.name);
+document.addEventListener('change',e=>{if(e.target.type=='radio'||e.target.type=='checkbox')segs()});
+for(const f of Q('form'))f.addEventListener('input',e=>{if(e.target.type!='file')dirty(f,true)});
+$('btzb').onclick=()=>{try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;$('tz').value=z;dirty($('ftime'),true);toast(z+' – now press Save')}catch(e){toast('Not available on this phone',1)}};
+async function saveForm(f,quiet){const d={};
+ for(const el of f.elements){if(!el.name||el.type=='file')continue;if(el.type=='checkbox')d[el.name]=el.checked?1:0;else if(el.type=='radio'){if(el.checked)d[el.name]=el.value}else d[el.name]=el.value}
+ if(!await post('/config',d,quiet,f.querySelector('[type=submit]')))return false;dirty(f,false);setTimeout(loadCfg,900);return true}
+for(const f of Q('form[data-cfg]'))f.onsubmit=e=>{e.preventDefault();saveForm(f)};
+async function saveTime(f,d){if(await post('/time',defined(d),0,f.querySelector('[type=submit]'))){dirty(f,false);setTimeout(loadCfg,900)}}
+$('ftime').onsubmit=e=>{e.preventDefault();saveTime($('ftime'),{tz:$('tz').value.trim()})};
+$('fntp').onsubmit=e=>{e.preventDefault();saveTime($('fntp'),{ntp:$('ntp').value.trim()})};
+$('bsync').onclick=e=>post('/sync',{},0,e.currentTarget);
+$('bfwc').onclick=e=>post('/fw/check',{},0,e.currentTarget);
+$('bfwi').onclick=e=>{if(confirm('Install the update now? The clock restarts and then catches up.'))post('/fw/install',{},0,e.currentTarget)};
+$('bupl').onclick=e=>{const f=$('fwfile').files[0],b=e.currentTarget;if(!f){toast('Choose a .bin file first',1);return}if(b.disabled)return;b.disabled=true;
+ const x=new XMLHttpRequest(),fd=new FormData();fd.append('firmware',f,f.name);x.onloadend=()=>b.disabled=false;
  x.upload.onprogress=e=>{if(e.lengthComputable)$('uplp').textContent='Uploading '+Math.round(100*e.loaded/e.total)+'%'};
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}if(x.status==200&&j.ok){$('uplp').textContent='Installed. Restarting – reload in 20 s';toast('Firmware installed, restarting')}else{$('uplp').textContent='Upload failed';toast(j.error||'Upload failed',1)}};
  x.onerror=()=>toast('Upload failed',1);x.open('POST','/update');x.send(fd)};
-for(const b of Q('[data-hand]'))b.onclick=()=>post('/hands',{a:b.dataset.hand},!$('wiz').hidden);
-for(const b of Q('[data-test]'))b.onclick=()=>post('/chime/test',{q:b.dataset.test});
+for(const b of Q('[data-hand]'))b.onclick=()=>post('/hands',{a:b.dataset.hand},!$('wiz').hidden,b);
+// Hear: unsaved changes in the card are saved first, so what plays is what's on the screen
+for(const b of Q('[data-test]'))b.onclick=async()=>{const f=b.form;if(b.disabled)return;
+ if(f&&f._dirty){b.disabled=true;const ok=await saveForm(f,1);if(ok)await sleep(1500);b.disabled=false;if(!ok)return}
+ post('/chime/test',{q:b.dataset.test},0,b)};
+$('city').onchange=e=>{const v=e.target.value;if(v=='other'){$('locw').hidden=false;$('loc').focus()}else $('loc').value=v;segs()};
+$('bvpu').onclick=e=>{const f=$('vpfile').files[0],b=e.currentTarget;if(!f){toast('Choose a .pak file first',1);return}if(b.disabled)return;b.disabled=true;
+ const x=new XMLHttpRequest(),fd=new FormData();fd.append('voice',f,f.name);
+ x.upload.onprogress=e=>{if(e.lengthComputable)b.textContent='Uploading '+Math.round(100*e.loaded/e.total)+'%'};
+ x.onloadend=()=>{b.disabled=false;b.textContent='Upload'};
+ x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}toast(x.status==200&&j.ok?(j.msg||'Installing the voice...'):(j.error||'Upload failed'),!(x.status==200&&j.ok));refresh()};
+ x.onerror=()=>toast('Upload failed',1);x.open('POST','/voice/upload');x.send(fd)};
+$('bvpg').onclick=e=>post('/voice/get',{lang:(Q('[name=lang]:checked')[0]||{}).value||0},0,e.currentTarget);
 // Set-the-hands wizard
 function show(n){step=n;Q('#wiz .step').forEach((s,i)=>s.classList.toggle('on',i==n));Q('#dots i').forEach((d,i)=>d.classList.toggle('on',i<=n));
  $('wcancel').hidden=n>=2;$('dots').hidden=n>=2;scrollTo(0,0)}
@@ -562,7 +649,7 @@ for(const b of Q('[data-cancel]'))b.onclick=async()=>{if(wizPaused)await post('/
 Q('[data-go=pause]')[0].onclick=async()=>{if(await post('/hands',{a:'pause'},1)){wizPaused=true;show(1)}};
 Q('[data-go=start]')[0].onclick=async()=>{
  const p2=v=>String(v).padStart(2,'0'),c=p2(+$('wh').value%12)+p2($('wm').value)+p2($('ws').value);
- if(!await post('/time',{tz:cfg.tz,ntp:cfg.ntp,clock:c},1))return;
+ if(!await post('/time',{clock:c},1))return;
  await sleep(1200);
  if(!await post('/hands',{a:'resume'},1))return;
  wizPaused=false;show(2)};
@@ -601,6 +688,102 @@ static void handle_time(AsyncWebServerRequest* req) {
   send_ok(req, clk.length() ? "Setting the hands..." : "Saving...");
 }
 
+// ---- Voice pack: download from the GitHub release, or upload --------------------------------
+#define VOICE_PACK_TMP "/voice.tmp"
+static volatile int vp_want = LANG_PA;
+
+// Room for a new pack of `len` bytes (0 = unknown), once its header has been checked: the old pack's space
+// counts as free (it is replaced), then the power log goes as needed (the file system is 192 KB). Nothing is
+// deleted unless the new one then fits with POWER_LOG_RESERVE left over.
+static bool vp_make_room(size_t len) {
+  FILESYS.remove(VOICE_PACK_TMP);
+  auto size_of = [](const char* p) { File f = FILESYS.open(p, "r"); size_t n = f ? f.size() : 0; if (f) f.close(); return n; };
+  size_t pack = size_of(VOICE_PACK), olog = size_of(POWER_LOG_OLD), log = size_of(POWER_LOG);
+  size_t used = FILESYS.usedBytes(), total = FILESYS.totalBytes(), need = len + 8192 + POWER_LOG_RESERVE;
+  debug("vp_make_room(): %u bytes wanted, %u of %u used (pack %u, logs %u + %u)", (unsigned)len, (unsigned)used, (unsigned)total,
+        (unsigned)pack, (unsigned)log, (unsigned)olog);
+  if (len && used - pack - olog - log + need > total) return false;     // won't fit even with the logs gone
+  vp_lang = -1; vp_rate = 0; vp_size = 0;
+  FILESYS.remove(VOICE_PACK);
+  if (len && used - pack + need > total) FILESYS.remove(POWER_LOG_OLD);
+  if (len && used - pack - olog + need > total) FILESYS.remove(POWER_LOG);
+  return true;
+}
+
+// Check the uploaded or downloaded file and put it in place (main loop only)
+static bool vp_install_tmp() {
+  File f = FILESYS.open(VOICE_PACK_TMP, "r");
+  VpHeader h;
+  bool ok = f && f.read((uint8_t*)&h, sizeof(h)) == sizeof(h) && vp_header_ok(h) && f.size() >= sizeof(h) + h.count * 8UL;
+  if (f) f.close();
+  if (!ok) { FILESYS.remove(VOICE_PACK_TMP); vp_check(); return false; }
+  FILESYS.remove(VOICE_PACK);
+  FILESYS.rename(VOICE_PACK_TMP, VOICE_PACK);
+  vp_check();
+  debug("voice pack: language %d, %u bytes, %d Hz", vp_lang, (unsigned)vp_size, vp_rate);
+  if (vp_lang < 0) FILESYS.remove(VOICE_PACK);
+  return vp_lang >= 0;
+}
+
+static void vp_download(int lang) {
+  vp_state[0] = 0;
+  vp_busy = true;
+  struct Done { ~Done() { vp_busy = false; } } done;
+  if (!valid_repo(param_repo)) { strlcpy(vp_state, "Set the GitHub repository first (Firmware)", sizeof(vp_state)); set_msg(vp_state); return; }
+  if (!WiFi.isConnected()) { strlcpy(vp_state, "No WiFi", sizeof(vp_state)); set_msg(vp_state); return; }
+  String url = String("https://github.com/") + param_repo + "/releases/latest/download/voice-" + (lang == LANG_GU ? "gu" : "pa") + ".pak";
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (!http.begin(client, url)) { strlcpy(vp_state, "Can't reach GitHub", sizeof(vp_state)); set_msg(vp_state); return; }
+  http.setUserAgent("TrueTick-clock");
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(15000);
+  int rc = http.GET();
+  int len = http.getSize();
+  debug("vp_download(): %s -> %d, %d bytes", url.c_str(), rc, len);
+  if (rc != 200 || len <= 0) {
+    snprintf(vp_state, sizeof(vp_state), rc == 404 ? "This voice isn't in the latest release yet" : "Download failed (HTTP %d)", rc);
+    http.end(); set_msg(vp_state); return;
+  }
+  WiFiClient* stream = http.getStreamPtr();
+  static uint8_t buf[1024];
+  // The header first: nothing on the clock is touched for a reply that isn't a voice pack
+  VpHeader h;
+  uint32_t last = millis();
+  int hn = 0;
+  while (hn < (int)sizeof(h) && millis() - last < 15000) {
+    if (stream->available()) hn += stream->readBytes((uint8_t*)&h + hn, sizeof(h) - hn);
+    else if (!stream->connected()) break;
+    else delay(5);
+  }
+  if (hn != (int)sizeof(h) || !vp_header_ok(h)) { strlcpy(vp_state, "The downloaded file isn't a voice", sizeof(vp_state)); http.end(); set_msg(vp_state); return; }
+  if (!vp_make_room(len)) { strlcpy(vp_state, "Not enough space for the voice", sizeof(vp_state)); http.end(); set_msg(vp_state); return; }
+  File f = FILESYS.open(VOICE_PACK_TMP, "w");
+  if (!f || f.write((uint8_t*)&h, sizeof(h)) != sizeof(h)) { if (f) f.close(); strlcpy(vp_state, "Can't write the file", sizeof(vp_state)); http.end(); set_msg(vp_state); return; }
+  int got = sizeof(h);
+  last = millis();
+  const char* fail = nullptr;
+  while (got < len) {
+    size_t avail = stream->available();
+    if (avail) {
+      size_t n = stream->readBytes(buf, min(avail, sizeof(buf)));
+      if (f.write(buf, n) != n) { fail = "not enough space"; break; }
+      got += n;
+      last = millis();
+      snprintf(vp_state, sizeof(vp_state), "Getting the voice: %d%%", got * 100 / len);
+    } else if (!stream->connected()) { fail = "connection closed"; break; }
+    else if (millis() - last > 20000) { fail = "download stalled"; break; }
+    else delay(2);
+  }
+  f.close();
+  http.end();
+  if (fail) { FILESYS.remove(VOICE_PACK_TMP); snprintf(vp_state, sizeof(vp_state), "Download failed: %s", fail); }
+  else if (!vp_install_tmp()) strlcpy(vp_state, "The downloaded file isn't a voice", sizeof(vp_state));
+  else strlcpy(vp_state, vp_lang == cparams.lang ? "Voice installed" : "Voice installed. Choose it and press Save", sizeof(vp_state));
+  set_msg(vp_state);
+}
+
 static void handle_config(AsyncWebServerRequest* req) {
   if (pending_params) { send_err(req, 503, "Busy, try again"); return; }
   ClockParams c = cparams;
@@ -633,6 +816,25 @@ static void handle_config(AsyncWebServerRequest* req) {
   c.sweep = int_param(req, "sweep", c.sweep);
   c.wiggle = int_param(req, "wiggle", c.wiggle);
   c.auto_update = int_param(req, "auto_update", c.auto_update);
+  c.qmarks = int_param(req, "qmarks", c.qmarks);
+  c.lang = int_param(req, "lang", c.lang);
+  c.sun_en = int_param(req, "sun_en", c.sun_en);
+  c.pehars = int_param(req, "pehars", c.pehars);
+  c.amrit = int_param(req, "amrit", c.amrit);
+  c.rehras = int_param(req, "rehras", c.rehras);
+  c.sohila = int_param(req, "sohila", c.sohila);
+  if (req->hasParam("sohila_t", true)) {
+    int h, m;
+    if (sscanf(req->getParam("sohila_t", true)->value().c_str(), "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60) c.sohila_min = h * 60 + m;
+  }
+  if (req->hasParam("loc", true)) {
+    String v = req->getParam("loc", true)->value();
+    v.trim();
+    float la, lo;
+    if (v.length() == 0) c.lat = c.lon = 0;
+    else if (sscanf(v.c_str(), "%f , %f", &la, &lo) == 2 && la >= -66 && la <= 66 && lo >= -180 && lo <= 180 && (la != 0 || lo != 0)) { c.lat = la; c.lon = lo; }
+    else { send_err(req, 400, "Location: two numbers, like 31.634, 74.872"); return; }
+  }
   String repo = req->hasParam("repo", true) ? req->getParam("repo", true)->value() : String(param_repo);
   repo.trim();
   if (repo.length() && (!valid_chars(repo, "-_./", sizeof(pending_repo)) || repo.indexOf('/') < 1)) { send_err(req, 400, "Repository must look like owner/name"); return; }
@@ -728,10 +930,51 @@ void settings_begin() {
       if (!Update.end(true)) strlcpy(upload_error, Update.errorString(), sizeof(upload_error));
     }
   });
+  server.on("/voice/get", HTTP_POST, [](AsyncWebServerRequest* req) {
+    int l = int_param(req, "lang", cparams.lang);
+    if (l != LANG_PA && l != LANG_GU) { send_err(req, 400, "English is built in"); return; }
+    if (vp_busy || pending_vp_get || pending_vp_install) { send_err(req, 503, "Already getting the voice"); return; }
+    vp_want = l;
+    pending_vp_get = true;
+    send_ok(req, "Getting the voice...");
+  });
+  // Upload: the file is streamed to /voice.tmp here; checking and installing it is left to the main loop
+  // (settings_poll), which also plays the chimes that read the pack
+  server.on("/voice/upload", HTTP_POST, [](AsyncWebServerRequest* req) {
+    if (upload_error[0]) { send_err(req, 400, upload_error); return; }
+    if (!vp_upload_got) { send_err(req, 400, "No voice file received"); return; }
+    send_ok(req, "Installing the voice...");
+  }, [](AsyncWebServerRequest* req, String filename, size_t index, uint8_t* data, size_t len, bool final) {
+    if (index == 0) {
+      upload_error[0] = 0;
+      vp_upload_got = false;
+      if (vp_upload) vp_upload.close();
+      if (vp_busy || pending_vp_get || pending_vp_install) { strlcpy(upload_error, "Busy getting the voice, try again", sizeof(upload_error)); return; }
+      if (len < sizeof(VpHeader) || !vp_header_ok(*(const VpHeader*)data)) { strlcpy(upload_error, "That isn't a TrueTick voice file", sizeof(upload_error)); return; }
+      size_t total = req->contentLength();
+      vp_busy = true;
+      bool room = vp_make_room(total > 1024 ? total - 1024 : 0);
+      if (room) vp_upload = FILESYS.open(VOICE_PACK_TMP, "w");
+      if (!room || !vp_upload) { vp_busy = false; strlcpy(upload_error, room ? "Can't write the file" : "Not enough space for the voice", sizeof(upload_error)); return; }
+    }
+    if (upload_error[0] || !vp_upload) return;
+    if (vp_upload.write(data, len) != len) {
+      strlcpy(upload_error, "Not enough space for the voice", sizeof(upload_error));
+      vp_upload.close(); FILESYS.remove(VOICE_PACK_TMP); vp_busy = false; return;
+    }
+    if (final) {
+      vp_upload.close();
+      vp_busy = false;
+      vp_upload_got = true;
+      pending_vp_install = true;
+    }
+  });
   server.on("/chime/test", HTTP_POST, [](AsyncWebServerRequest* req) {
     int q = int_param(req, "q", 0);
-    if (q < 1 || q > 4) { send_err(req, 400, "q=1..4"); return; }
-    if (cparams.chime_out == CHIME_OUT_OFF) { send_err(req, 400, "Choose a speaker and press Save first"); return; }
+    if ((q < 1 || q > 4) && q != 20) { send_err(req, 400, "q=1..4 or 20"); return; }
+    if (q == 20) q = 10 + (sun_next_kind ? sun_next_kind : EV_DAY1);
+    if (q == 10 + EV_DAY1 && cparams.lang == LANG_EN && !sun_location_set()) { send_err(req, 400, "Choose your location and press Save first"); return; }
+    if (cparams.chime_out == CHIME_OUT_OFF) { send_err(req, 400, "No speaker set: For the installer, Speaker"); return; }
     pending_chime_test = q;
     send_ok(req, "Chiming...");
   });
@@ -852,8 +1095,15 @@ static void sync_wiggle() {
 
 // Call regularly from the main loop. Returns true if a change from the page was applied.
 bool settings_poll() {
-  bool active = pending_save || pending_sync || pending_params || pending_hand || pending_chime_test || pending_fw_check || pending_fw_install;
-  if (Update.isRunning()) active = true;   // a firmware upload is coming in: don't let the window close under it
+  bool active = pending_save || pending_sync || pending_params || pending_hand || pending_chime_test || pending_fw_check || pending_fw_install || pending_vp_get || pending_vp_install;
+  if (pending_vp_get) { vp_busy = true; pending_vp_get = false; vp_download(vp_want); }
+  if (pending_vp_install) {
+    bool ok = vp_install_tmp();
+    pending_vp_install = false;
+    strlcpy(vp_state, !ok ? "That isn't a TrueTick voice file" : vp_lang == cparams.lang ? "Voice installed" : "Voice installed. Choose it and press Save", sizeof(vp_state));
+    set_msg(vp_state);
+  }
+  if (Update.isRunning() || vp_busy) active = true;   // a firmware upload is coming in: don't let the window close under it
   if (pending_restart) { delay(800); restart_keeping_hands(); }
   if (pending_fw_check) { pending_fw_check = false; ota_check(param_repo); set_msg(ota_state); }
   if (pending_fw_install) { pending_fw_install = false; set_msg("Installing update, the clock will restart"); ota_install(); set_msg(ota_state); }
@@ -875,6 +1125,7 @@ bool settings_poll() {
   }
   if (pending_params) {
     bool chime_changed = pending_cparams.chime_out != cparams.chime_out;
+    if (pending_cparams.lang != cparams.lang) vp_state[0] = 0;   // a message about the other voice
     cparams = pending_cparams;
     strlcpy(param_repo, pending_repo, sizeof(param_repo));
     bool host_changed = strcmp(param_host, pending_host) != 0;
@@ -883,6 +1134,7 @@ bool settings_poll() {
     pending_params = false;
     save_config();
     reload_ulp();
+    sun_schedule();
     set_msg(chime_changed && cparams.chime_out ? "Saved. Chimes on" : "Saved");
   }
   if (pending_hand) {
@@ -894,7 +1146,7 @@ bool settings_poll() {
     int q = pending_chime_test;
     pending_chime_test = 0;
     handle_chime(true, q);
-    set_msg("Chime finished");
+    set_msg(q >= 10 && cparams.lang != LANG_EN && !vp_ready() ? "Bells only: get the voice to hear it spoken" : "Chime finished");
   }
   return active;
 }

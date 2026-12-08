@@ -24,6 +24,19 @@
 #define POWER_LOG       "/power.csv"
 #define POWER_LOG_OLD   "/power-old.csv"
 #define POWER_LOG_MAX   49152
+#define POWER_LOG_RESERVE 16384          // file system space always left free (settings, saved hands)
+
+// Size at which the log starts a new file: POWER_LOG_MAX, or less when a voice pack (voice_pack.h) leaves
+// too little room for two files of that size
+static size_t power_log_limit() {
+  size_t logs = 0;
+  for (const char* n : { POWER_LOG, POWER_LOG_OLD }) {
+    File f = FILESYS.open(n, FILE_READ);
+    if (f) { logs += f.size(); f.close(); }
+  }
+  long room = (long)FILESYS.totalBytes() - (long)(FILESYS.usedBytes() - logs) - POWER_LOG_RESERVE;
+  return constrain(room / 2, 4096L, (long)POWER_LOG_MAX);
+}
 #define POWER_LOG_HEAD  "time,wake,awake_ms,usb,batt_mv,batt_ma,net_mah\n"
 
 static int power_wake = -2;              // -1 = power-on, else VAR_WAKE_REASON at the wake (-2 = not set)
@@ -85,7 +98,7 @@ void power_log_write() {
     size_t size = f ? f.size() : 0;
     String head = f ? f.readStringUntil('\n') + "\n" : String(POWER_LOG_HEAD);
     if (f) f.close();
-    if (size > POWER_LOG_MAX || head != POWER_LOG_HEAD) {    // full, or written by firmware with other columns
+    if ((size > 4096 && size > power_log_limit()) || head != POWER_LOG_HEAD) {    // full (the limit is never below 4 KB), or other columns
       FILESYS.remove(POWER_LOG_OLD);
       FILESYS.rename(POWER_LOG, POWER_LOG_OLD);
     }

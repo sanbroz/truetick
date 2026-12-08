@@ -1,0 +1,51 @@
+# Traditional Punjabi voice pack (voice-pa.pak). One slot per line, "SLOT|text"; the slots and their order
+# are fixed by src/voice_pack.h. An empty text leaves the slot silent. Build: python make_pack.py pack-pa.txt
+# Time is said with the part of the day first: [POD] [ਸਵਾ / ਸਾਢੇ / ਪੌਣੇ] [hour] [ਵੱਜੇ ਨੇ].
+LANG|pa
+NUM_1|ਇੱਕ
+NUM_2|ਦੋ
+NUM_3|ਤਿੰਨ
+NUM_4|ਚਾਰ
+NUM_5|ਪੰਜ
+NUM_6|ਛੇ
+NUM_7|ਸੱਤ
+NUM_8|ਅੱਠ
+NUM_9|ਨੌਂ
+NUM_10|ਦਸ
+NUM_11|ਗਿਆਰਾਂ
+NUM_12|ਬਾਰਾਂ
+SAVA|ਸਵਾ
+SADHE|ਸਾਢੇ
+PAUNE|ਪੌਣੇ
+PAUNA|ਪੌਣਾ
+DEDH|ਡੇਢ
+DHAI|ਢਾਈ
+VAJA|ਵੱਜਾ ਹੈ।
+VAJE|ਵੱਜੇ ਨੇ।
+# Part of the day before ਵੱਜਾ (DA) and ਵੱਜੇ (DE): early morning, morning, afternoon, evening, night
+POD_DA_AMRIT|ਤੜਕੇ ਦਾ
+POD_DA_MORNING|ਸਵੇਰ ਦਾ
+POD_DA_NOON|ਦੁਪਹਿਰ ਦਾ
+POD_DA_EVENING|ਸ਼ਾਮ ਦਾ
+POD_DA_NIGHT|ਰਾਤ ਦਾ
+POD_DE_AMRIT|ਤੜਕੇ ਦੇ
+POD_DE_MORNING|ਸਵੇਰ ਦੇ
+POD_DE_NOON|ਦੁਪਹਿਰ ਦੇ
+POD_DE_EVENING|ਸ਼ਾਮ ਦੇ
+POD_DE_NIGHT|ਰਾਤ ਦੇ
+# Pehars: [line] [ਦਿਨ ਦਾ / ਰਾਤ ਦਾ] [ਪਹਿਲਾ..ਚੌਥਾ] [ਪਹਿਰ ਸ਼ੁਰੂ ਹੋ ਗਿਆ ਹੈ]
+DIN_DA|ਦਿਨ ਦਾ
+RAAT_DA|ਰਾਤ ਦਾ
+ORD_1|ਪਹਿਲਾ
+ORD_2|ਦੂਜਾ
+ORD_3|ਤੀਜਾ
+ORD_4|ਚੌਥਾ
+PEHAR|ਪਹਿਰ ਸ਼ੁਰੂ ਹੋ ਗਿਆ ਹੈ।
+LINE_SUNRISE|ਸੂਰਜ ਚੜ੍ਹ ਪਿਆ ਹੈ।
+LINE_NOON|ਦੁਪਹਿਰ ਹੋ ਗਈ ਹੈ।
+LINE_SUNSET|ਸੰਝ ਪੈ ਗਈ ਹੈ।
+LINE_MIDNIGHT|ਅੱਧੀ ਰਾਤ ਹੋ ਗਈ ਹੈ।
+LINE_LAST|ਰਾਤ ਦਾ ਪਿਛਲਾ ਪਹਿਰ ਹੈ।
+AMRIT|
+REHRAS|
+SOHILA|

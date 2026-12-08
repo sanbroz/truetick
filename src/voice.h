@@ -87,3 +87,14 @@ void voice_say(int id, bool first_setup) {
   }
   if (own) chime_audio_end();
 }
+
+// Two clips back to back in one audio session (no amplifier click between them); a button press skips the second
+void voice_say2(int a, int b) {
+  int mode = voice_output();
+  if (mode == CHIME_OUT_OFF) return;
+  bool own = chime_out_mode == CHIME_OUT_OFF;
+  if (own && !chime_audio_begin(mode)) return;
+  voice_say(a, false);
+  if (!voice_interrupted(retro_session && retro_set_switch())) voice_say(b, false);
+  if (own) chime_audio_end();
+}

@@ -8,6 +8,7 @@
 release/
 
 tools/voice/wav/
+tools/voice/wav-*/
 
 # KiCad: lock files, local history, per-user view state, and the PCB session's backup copies
 hardware/**/~*.lck
@@ -15,3 +16,6 @@ hardware/**/.history/
 hardware/**/*.kicad_prl
 hardware/**/fp-info-cache
 hardware/min-board/route/
+tools/voice/samples/
+tools/voice/preview/
+tools/voice/__pycache__/

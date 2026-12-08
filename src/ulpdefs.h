@@ -150,6 +150,8 @@ enum {
   VAR_XT_PPML,
   VAR_XT_N,               //   number of measurements (0 = not trimmed yet)
   VAR_VDD_EN,             // Main CPU: 1 = a battery divider is fitted (the ULP reads it); 0 = supply counts as full
+  VAR_EVT_HH,             // Main CPU: wake for a sun-time announcement (pehar, sunrise, nitnem) at net time
+  VAR_EVT_MM,             //   EVT_HH:EVT_MM:00 (WAKE_CHIME); EVT_HH = EVT_NONE = none
   VAR_BOARD,              // Main CPU: detected board (BOARD_* in board.h), valid when VAR_BOARD_MAGIC == BOARD_MAGIC
   VAR_BOARD_MAGIC,
   VAR_STACK_PTR,          // Pointer to stack that begins at VAR_LAST
@@ -172,8 +174,10 @@ enum {
   WAKE_POWER_KEY,         // T-Beam: the AXP192 power button (PWR) was pressed; the CPU reads which press
 };
 
+#define EVT_NONE 99
+
 // When to chime (VAR_CHIME_EN, 0 = never)
-enum { CHIME_EVERY_QUARTER = 1, CHIME_EVERY_HALF = 2, CHIME_EVERY_HOUR = 3 };
+enum { CHIME_NEVER = 0, CHIME_EVERY_QUARTER = 1, CHIME_EVERY_HALF = 2, CHIME_EVERY_HOUR = 3 };
 
 // Time sources (VAR_TIME_SRC)
 enum { TIME_SRC_NONE, TIME_SRC_NTP, TIME_SRC_HAND, TIME_SRC_GPS };

@@ -27,6 +27,8 @@
 #define CHIME_MAX_VOICES    8
 
 enum { CHIME_OUT_OFF, CHIME_OUT_I2S, CHIME_OUT_DAC };
+enum { LANG_EN, LANG_PA, LANG_GU };
+enum { EV_NONE = 0, EV_DAY1 = 1, EV_NIGHT1 = 5, EV_SOHILA = 9, EV_QUIET_END = 10 };   // EV_DAY1..4 = 1..4, EV_NIGHT1..4 = 5..8; QUIET_END: silent wake (sun.h)
 enum { CHIME_WESTMINSTER, CHIME_WHITTINGTON };
 
 // ---- Tunes -------------------------------------------------------------------------------
@@ -147,25 +149,33 @@ static const int16_t VOICE_STEPS[89] = {
   5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
   27086, 29794, 32767 };
 
+// Clips may come from the built-in English set (11025 Hz) or a voice pack (voice_pack.h, usually 8000 Hz):
+// any rate is resampled to the chime rate with linear interpolation. A short pause separates the clips.
+struct SpeechClip { const uint8_t* data; uint32_t bytes; };
+#define SPEECH_MAX 8
+#define SPEECH_GAP_S 0.06f
 static struct {
-  int ids[3], count, cur;       // clips queued back to back, e.g. "It's quarter past" + "five"
-  uint32_t nib;
+  SpeechClip clips[SPEECH_MAX];  // clips queued back to back, e.g. "It's quarter past" + "five"
+  int count, cur, gap;
+  uint32_t nib, rate, ph;
   int pred, idx, prev;
-  bool half, on;
+  bool on;
 } speech;
 static float speech_gain = 0;
 static float duck = 1.0f, duck_to = 1.0f;                     // bell level while the voice speaks
 #define DUCK_LEVEL 0.355f                                     // -9 dB
 #define DUCK_STEP (1.0f / (0.25f * CHIME_RATE))               // 0.25 s ramps
 
-static float speech_next() {
-  if (!speech.on) return 0;
-  if (speech.half) { speech.half = false; return speech.pred; }
-  const VoiceClip* c = &VOICE_CLIPS[speech.ids[speech.cur]];
+// Next source sample of the queued clips; false when they have all played
+static bool speech_decode() {
+  speech.prev = speech.pred;
+  if (speech.gap > 0) { speech.gap--; return true; }
+  const SpeechClip* c = &speech.clips[speech.cur];
   if (speech.nib >= c->bytes * 2) {
-    if (++speech.cur >= speech.count) { speech.on = false; return 0; }
-    c = &VOICE_CLIPS[speech.ids[speech.cur]];
+    if (++speech.cur >= speech.count) return false;
     speech.nib = 0; speech.pred = speech.prev = 0; speech.idx = 0;
+    speech.gap = (int)(speech.rate * SPEECH_GAP_S);
+    return true;
   }
   uint8_t code = (c->data[speech.nib >> 1] >> ((speech.nib & 1) * 4)) & 0x0f;
   speech.nib++;
@@ -174,11 +184,19 @@ static float speech_next() {
   if (code & 4) d += step;
   if (code & 2) d += step >> 1;
   if (code & 1) d += step >> 2;
-  speech.prev = speech.pred;
   speech.pred = constrain(code & 8 ? speech.pred - d : speech.pred + d, -32768, 32767);
   speech.idx = constrain(speech.idx + VOICE_IDX[code & 7], 0, 88);
-  speech.half = true;
-  return (speech.prev + speech.pred) * 0.5f;
+  return true;
+}
+
+static float speech_next() {
+  if (!speech.on) return 0;
+  speech.ph += speech.rate;
+  while (speech.ph >= CHIME_RATE) {
+    speech.ph -= CHIME_RATE;
+    if (!speech_decode()) { speech.on = false; return 0; }
+  }
+  return speech.prev + (speech.pred - speech.prev) * (float)speech.ph / CHIME_RATE;
 }
 
 static int chime_out_mode = CHIME_OUT_OFF;
@@ -391,17 +409,31 @@ static void chime_render(float seconds, float volume) {
 }
 
 // Speak clips over the ringing bells: the bells dip 9 dB for the voice and come back after it
-static void chime_speak(const int* ids, int count, float volume) {
-  for (int i = 0; i < count; i++) if (ids[i] < 0 || ids[i] >= VOICE_COUNT) return;
+static void chime_speak_clips(const SpeechClip* clips, int count, int rate, float volume) {
+  if (count <= 0 || rate < 1000) return;
+  count = min(count, SPEECH_MAX);
   duck_to = DUCK_LEVEL;
   chime_render(0.25f, volume);                  // the bells dip first
   memset(&speech, 0, sizeof(speech));
-  memcpy(speech.ids, ids, count * sizeof(int));
+  memcpy(speech.clips, clips, count * sizeof(SpeechClip));
   speech.count = count;
+  speech.rate = rate;
   speech.on = true;
   speech_gain = 0.7f * volume / 32767.0f;
-  while (speech.on) chime_render(0.02f, volume);
+  for (int t = 0; speech.on && t < 30 * 50; t++) chime_render(0.02f, volume);   // 30 s at most (a bad pack)
+  speech.on = false;
   duck_to = 1.0f;
+}
+
+// Built-in English clips (voice_clips.h)
+static void chime_speak(const int* ids, int count, float volume) {
+  SpeechClip c[SPEECH_MAX];
+  count = min(count, SPEECH_MAX);
+  for (int i = 0; i < count; i++) {
+    if (ids[i] < 0 || ids[i] >= VOICE_COUNT) return;
+    c[i] = { VOICE_CLIPS[ids[i]].data, VOICE_CLIPS[ids[i]].bytes };
+  }
+  chime_speak_clips(c, count, 11025, volume);
 }
 
 // ---- What plays when -----------------------------------------------------------------------
@@ -411,19 +443,29 @@ enum { SPOKEN_Q_SPEAK, SPOKEN_Q_STRIKE, SPOKEN_Q_SILENT };           // spoken s
 
 struct ChimeReq {
   int style, tune;
-  int quarter;                  // 1 = :15, 2 = :30, 3 = :45, 4 = the hour
+  int quarter;                  // 1 = :15, 2 = :30, 3 = :45, 4 = the hour; 0 = none (only an announcement)
   int hour;                     // 1..12: the hour just begun (at :45, the hour that is coming is hour % 12 + 1)
   bool count;                   // melody style: strike the hours after the chime
   int music, quarters;          // spoken style
   int volume_pct;
+  bool qmarks;                  // melody style: longer pauses between the phrases, then 1-3 quarter strokes
+  int hour24;                   // 0-23, for the part of the day in Punjabi
+  bool punjabi;                 // speak the time from the voice pack (Punjabi or Gurmukhi)
+  int event;                    // sun-time announcement (EV_*, sun.h); 0 = none
+  bool event_voice;             // ... spoken from the voice pack (else only the bells)
+  bool event_strokes;           // a pehar begins: strike its number (1-4) first
+  int lang;
 };
 
+static bool vp_say_time(int quarter, int hour, int hour24, float vol);   // voice_pack.h
+static bool vp_say_event(int kind, float vol);
+
 // Does this request make any sound? (spoken style can leave the quarters silent)
-static bool chime_audible(const ChimeReq& r) {
-  return !(r.style == CHIME_STYLE_SPOKEN && r.quarter < 4 && r.quarters == SPOKEN_Q_SILENT);
+static bool chime_quarter_audible(const ChimeReq& r) {
+  return r.quarter >= 1 && !(r.style == CHIME_STYLE_SPOKEN && r.quarter < 4 && r.quarters == SPOKEN_Q_SILENT);
 }
 
-static void play_changes(int tune, int quarter, float vol) {
+static void play_changes(int tune, int quarter, float vol, bool qmarks = false) {
   const float* bells = tune == CHIME_WHITTINGTON ? WT_BELLS : WM_BELLS;
   int notes = tune == CHIME_WHITTINGTON ? 8 : 4;
   float gap = tune == CHIME_WHITTINGTON ? 0.42f : 0.62f;   // seconds between notes
@@ -433,7 +475,7 @@ static void play_changes(int tune, int quarter, float vol) {
     for (int n = 0; n < notes; n++) {
       int bell = (tune == CHIME_WHITTINGTON ? WT_CHANGES[idx][n] : WM_CHANGES[idx][n]) - 1;
       bell_strike(bells[bell], 1.0f);
-      chime_render(n == notes - 1 ? gap * 1.6f : gap, vol);   // slight pause after each change
+      chime_render(n == notes - 1 ? (qmarks && c < changes - 1 ? 1.2f : gap * 1.6f) : gap, vol);   // pause after each change
     }
   }
 }
@@ -455,8 +497,9 @@ static void play_quarter_strokes(int quarter, float vol) {
 }
 
 bool chime_play(int mode, const ChimeReq& r) {
-  if (r.quarter < 1 || r.quarter > 4 || r.hour < 1 || r.hour > 12) return false;
-  if (!chime_audible(r)) return true;
+  if (r.quarter < 0 || r.quarter > 4 || r.hour < 1 || r.hour > 12) return false;
+  bool quarter = chime_quarter_audible(r);
+  if (!quarter && !r.event) return true;
   static bool hammer_ready = false;
   if (!hammer_ready) { hammer_init(); hammer_ready = true; }
   if (!chime_audio_begin(mode)) { debug("chime_play(): audio output %d failed to start", mode); return false; }
@@ -465,14 +508,18 @@ bool chime_play(int mode, const ChimeReq& r) {
   chime_busy_us = chime_samples = 0;
   duck = duck_to = 1.0f;
   float vol = constrain(r.volume_pct, 0, 100) / 100.0f;
-  debug("chime_play(): style=%d tune=%d quarter=%d hour=%d count=%d music=%d quarters=%d volume=%d%% out=%d",
-        r.style, r.tune, r.quarter, r.hour, r.count, r.music, r.quarters, r.volume_pct, mode);
+  debug("chime_play(): style=%d tune=%d quarter=%d hour=%d count=%d music=%d quarters=%d qmarks=%d punjabi=%d event=%d volume=%d%% out=%d",
+        r.style, r.tune, r.quarter, r.hour, r.count, r.music, r.quarters, r.qmarks, r.punjabi, r.event, r.volume_pct, mode);
   int next = r.hour % 12 + 1;
-  if (r.style == CHIME_STYLE_MELODY) {
-    play_changes(r.tune, r.quarter, vol);
+  if (!quarter) {
+  } else if (r.style == CHIME_STYLE_MELODY) {
+    play_changes(r.tune, r.quarter, vol, r.qmarks);
     if (r.quarter == 4 && r.count) {
       chime_render(1.2f, vol);
       play_hours(r.tune, r.hour, vol);
+    } else if (r.quarter < 4 && r.qmarks) {
+      chime_render(1.0f, vol);
+      play_quarter_strokes(r.quarter, vol);
     }
   } else if (r.style == CHIME_STYLE_STRIKE || r.quarters == SPOKEN_Q_STRIKE && r.quarter < 4) {
     if (r.quarter < 4) play_quarter_strokes(r.quarter, vol);
@@ -485,14 +532,34 @@ bool chime_play(int mode, const ChimeReq& r) {
       play_changes(CHIME_WESTMINSTER, 4, vol);
       chime_render(0.35f, vol);
     }
-    int ids[1] = { VOICE_TIME_1 + r.hour - 1 };
-    chime_speak(ids, 1, vol);
+    if (!(r.punjabi && vp_say_time(4, r.hour, r.hour24, vol))) {
+      int ids[1] = { VOICE_TIME_1 + r.hour - 1 };
+      chime_speak(ids, 1, vol);
+    }
   } else {                                                       // spoken quarter: one soft bell, then the time
     bell_strike(QUARTER_BELL, 0.8f, TB_MELODY, 0.2f);
     chime_render(0.75f, vol);
-    int ids[2] = { r.quarter == 1 ? VOICE_QPAST : r.quarter == 2 ? VOICE_HPAST : VOICE_QTO,
-                   VOICE_NUM_1 + (r.quarter == 3 ? next : r.hour) - 1 };
-    chime_speak(ids, 2, vol);
+    if (!(r.punjabi && vp_say_time(r.quarter, r.hour, r.hour24, vol))) {
+      int ids[2] = { r.quarter == 1 ? VOICE_QPAST : r.quarter == 2 ? VOICE_HPAST : VOICE_QTO,
+                     VOICE_NUM_1 + (r.quarter == 3 ? next : r.hour) - 1 };
+      chime_speak(ids, 2, vol);
+    }
+  }
+  if (r.event) {
+    if (quarter) chime_render(2.0f, vol);
+    if (r.lang == LANG_EN) {                                     // "The sun has risen" / "The sun has set"
+      for (float f : SIGNATURE) { bell_strike(f, 1.0f); chime_render(0.55f, vol); }
+      chime_render(0.75f, vol);
+      int ids[1] = { r.event == EV_DAY1 ? VOICE_SUNRISE : VOICE_SUNSET };
+      chime_speak(ids, 1, vol);
+    } else if (r.event != EV_SOHILA && r.event_strokes) {        // the pehar's number on the hour bell
+      play_hours(CHIME_WESTMINSTER, (r.event - 1) % 4 + 1, vol);
+      if (r.event_voice) vp_say_event(r.event, vol);
+    } else {                                                     // a nitnem time: one soft bell, then the voice
+      bell_strike(QUARTER_BELL, 0.8f, TB_MELODY, 0.2f);
+      chime_render(0.75f, vol);
+      if (r.event_voice) vp_say_event(r.event, vol);
+    }
   }
   chime_render(3.0f, vol);  // let the last bell ring out
   chime_audio_end();

@@ -56,6 +56,7 @@
 #define _set(var, value)      RTC_SLOW_MEM[var] = value
 #define DEF_ULP_TIMER         (((1000/ULP_CALL_PER_SEC)-MAX_PULSE_MS)*1000)
 #define VAR_ULP_TIMER()       MAKE_INT(_get(VAR_ULP_TIMERH), _get(VAR_ULP_TIMERL))
+#define ULP_SET_PERIODS(t)    ulp_set_wakeup_period(0, (t))   // ULP wake period (one period: see the filler delay in ulpcode.h)
 
 // Tuning intervals for ULP timer so that we get as close to 1sec/tick as possible
 // Start with: 5min, 15min, 30min, 1hr, 2hr (max)
