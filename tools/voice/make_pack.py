@@ -1,16 +1,14 @@
 """Build a Punjabi or Gurmukhi voice pack (voice-pa.pak / voice-gu.pak) for src/voice_pack.h.
 
-  python make_pack.py pack-pa.txt [--out ../../release/voice-pa.pak] [--wav DIR] [--rate HZ]
+  python make_pack.py pack-pa.txt --wav DIR [--out ../../release/voice-pa.pak] [--rate HZ] [--pause MS]
 
-Each slot's text is spoken by AI4Bharat Indic Parler-TTS (runs on this PC; the first run downloads the
-model from Hugging Face), cached as a WAV in wav-<lang>/ so a rebuild only speaks changed lines, then
-trimmed, normalised, resampled to 8000 Hz and packed as 4-bit IMA ADPCM (about 4 KB per second).
---wav DIR builds from your own recordings instead (DIR/<SLOT>.wav: WAV, 16-bit, mono or stereo, any
-rate; see RECORDING.md). Every slot with text needs a file; add --tts to have the model speak missing ones.
+Builds from recordings: DIR/<SLOT>.wav for every slot with text (WAV, 16-bit, mono or stereo, any rate; see
+RECORDING.md). Each is trimmed, normalised, resampled to 8000 Hz and packed as 4-bit IMA ADPCM (about 4 KB
+per second).
 --rate HZ packs at another sample rate (4000-22050; default 8000): 6000 fits a slow speaker in the clock's
 room at a little less clarity (about 3 KB per second). --pause MS shortens pauses inside a clip to MS.
 """
-import argparse, hashlib, os, struct, sys, wave
+import argparse, os, struct, sys, wave
 from make_voice import adpcm
 
 SLOTS = ([f'NUM_{i}' for i in range(1, 13)] + ['SAVA', 'SADHE', 'PAUNE', 'PAUNA', 'DEDH', 'DHAI', 'VAJA', 'VAJE'] +
@@ -21,9 +19,6 @@ assert len(SLOTS) == 45, len(SLOTS)   # VP_COUNT in src/voice_pack.h
 LANGS = {'pa': 1, 'gu': 2}
 RATE = 8000
 PAUSE_MS = 0
-SPEAKER = ("Divjot speaks in a calm, clear and warm voice at a moderate pace. The recording is very clear, "
-           "with no background noise.")
-
 
 def read_lines(path):
     d = {}
@@ -33,32 +28,6 @@ def read_lines(path):
             k, v = line.split('|', 1)
             d[k.strip()] = v.strip()
     return d
-
-
-class Tts:
-    def __init__(self):
-        import torch
-        from parler_tts import ParlerTTSForConditionalGeneration
-        from transformers import AutoTokenizer
-        self.torch = torch
-        name = 'ai4bharat/indic-parler-tts'
-        self.dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-        self.model = ParlerTTSForConditionalGeneration.from_pretrained(name).to(self.dev)
-        self.tok = AutoTokenizer.from_pretrained(name)
-        self.desc_tok = AutoTokenizer.from_pretrained(self.model.config.text_encoder._name_or_path)
-        self.rate = self.model.config.sampling_rate
-
-    def say(self, text, path):
-        self.torch.manual_seed(1)
-        d = self.desc_tok(SPEAKER, return_tensors='pt').to(self.dev)
-        p = self.tok(text, return_tensors='pt').to(self.dev)
-        with self.torch.no_grad():
-            a = self.model.generate(input_ids=d.input_ids, attention_mask=d.attention_mask,
-                                    prompt_input_ids=p.input_ids, prompt_attention_mask=p.attention_mask)
-        x = a.cpu().numpy().squeeze()
-        pcm = (x.clip(-1, 1) * 32767).astype('<i2').tobytes()
-        with wave.open(path, 'wb') as w:
-            w.setnchannels(1); w.setsampwidth(2); w.setframerate(self.rate); w.writeframes(pcm)
 
 
 def load(path):
@@ -113,8 +82,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('lines')
     ap.add_argument('--out')
-    ap.add_argument('--wav')
-    ap.add_argument('--tts', action='store_true')
+    ap.add_argument('--wav', required=True)
     ap.add_argument('--rate', type=int, default=8000)
     ap.add_argument('--pause', type=int, default=0)
     a = ap.parse_args()
@@ -125,29 +93,10 @@ def main():
     lang = lines.pop('LANG')
     missing = [k for k in SLOTS if k not in lines]
     if missing: sys.exit(f'missing slots: {missing}')
-    cache = os.path.join(here, f'wav-{lang}')
-    os.makedirs(cache, exist_ok=True)
     out = a.out or os.path.join(here, '..', '..', 'release', f'voice-{lang}.pak')
-    if a.wav and not a.tts:
-        need = [k for k in SLOTS if lines[k] and not os.path.exists(os.path.join(a.wav, k + '.wav'))]
-        if need: sys.exit('no recording for: ' + ', '.join(need))
-    tts = None
-    clips = []
-    for k in SLOTS:
-        text = lines[k]
-        if not text:
-            clips.append(b''); continue
-        own = a.wav and os.path.join(a.wav, k + '.wav')
-        if own and os.path.exists(own):
-            path = own
-        else:
-            path = os.path.join(cache, f'{k}-{hashlib.sha1((SPEAKER + text).encode()).hexdigest()[:8]}.wav')
-            if not os.path.exists(path):
-                if tts is None:
-                    print('loading Indic Parler-TTS...'); tts = Tts()
-                print(f'  {k}: {text}')
-                tts.say(text, path)
-        clips.append(bytes(adpcm(load(path))))
+    need = [k for k in SLOTS if lines[k] and not os.path.exists(os.path.join(a.wav, k + '.wav'))]
+    if need: sys.exit('no recording for: ' + ', '.join(need))
+    clips = [bytes(adpcm(load(os.path.join(a.wav, k + '.wav')))) if lines[k] else b'' for k in SLOTS]
     hdr = struct.pack('<4sBBHHH', b'TTVP', 1, LANGS[lang], RATE, len(SLOTS), 0)
     off = len(hdr) + 8 * len(SLOTS)
     table, data = b'', b''

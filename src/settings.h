@@ -152,6 +152,7 @@ static String status_json() {
     j += String("\"sun\":") + b + ",";
     if (sun_next_min >= 0) snprintf(b, sizeof(b), "\"%02d:%02d\"", sun_next_min / 60, sun_next_min % 60); else strcpy(b, "null");
     j += String("\"sun_next\":") + b + ",\"sun_next_kind\":" + sun_next_kind + ",";
+    j += String("\"ulp_chime\":") + _get(VAR_CHIME_EN) + ",\"ulp_evt\":" + (_get(VAR_EVT_HH) == EVT_NONE ? -1 : _get(VAR_EVT_HH) * 60 + _get(VAR_EVT_MM)) + ",";   // what the ULP wakes for
   }
   if (vp_lang == -2) vp_check();
   j += String("\"vpack\":") + vp_lang + ",\"vpack_kb\":" + (int)(vp_size / 1024) + ",\"vp_state\":" + json_str(vp_state) + ",";

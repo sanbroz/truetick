@@ -1,5 +1,5 @@
 # Traditional Punjabi voice pack (voice-pa.pak). One slot per line, "SLOT|text"; the slots and their order
-# are fixed by src/voice_pack.h. An empty text leaves the slot silent. Build: python make_pack.py pack-pa.txt
+# are fixed by src/voice_pack.h. An empty text leaves the slot silent. Build: python make_pack.py pack-pa.txt --wav DIR
 # Time is said with the part of the day first: [POD] [ਸਵਾ / ਸਾਢੇ / ਪੌਣੇ] [hour] [ਵੱਜੇ ਨੇ].
 LANG|pa
 NUM_1|ਇੱਕ

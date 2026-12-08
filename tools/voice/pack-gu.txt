@@ -1,5 +1,5 @@
 # Sikh Gurmukhi voice pack (voice-gu.pak): Gurbani words for the parts of the day (ਅੰਮ੍ਰਿਤ ਵੇਲਾ, ਪ੍ਰਭਾਤ,
-# ਸੰਧਿਆ, ਰੈਣਿ), the pehars, and the nitnem reminders. Same slots as pack-pa.txt. Build: python make_pack.py pack-gu.txt
+# ਸੰਧਿਆ, ਰੈਣਿ), the pehars, and the nitnem reminders. Same slots as pack-pa.txt. Build: python make_pack.py pack-gu.txt --wav DIR
 LANG|gu
 NUM_1|ਇੱਕ
 NUM_2|ਦੋ

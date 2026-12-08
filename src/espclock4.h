@@ -52,7 +52,7 @@
 #define LO_WORD(x)            ((uint16_t)((x) & 0x0000ffff))
 #define HI_WORD(x)            ((uint16_t)(((x) & 0xffff0000) >> 16))
 #define MAKE_INT(hi, lo)      (((uint32_t)(hi) << 16) | (uint32_t)(lo))
-#define _get(var)             (RTC_SLOW_MEM[var] & 0xffff)
+#define _get(var)             ((int)(RTC_SLOW_MEM[var] & 0xffff))   // int: net-time sums go negative (sun_now_noon)
 #define _set(var, value)      RTC_SLOW_MEM[var] = value
 #define DEF_ULP_TIMER         (((1000/ULP_CALL_PER_SEC)-MAX_PULSE_MS)*1000)
 #define VAR_ULP_TIMER()       MAKE_INT(_get(VAR_ULP_TIMERH), _get(VAR_ULP_TIMERL))
