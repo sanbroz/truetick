@@ -12,10 +12,31 @@ BATT_CHANGE|The hands are saved. You can change the battery now.
 BATT_RESUME|Battery change cancelled. The hands will start again.
 SET|Set mode. With the buttons, enter the time the hands show. Then flip the switch back.
 SET_DONE|Thank you. The clock will now catch up to the right time.
-SET_BAD|That is not a time. Please fix it, then flip the switch again.
-SET_CANCEL|No time was entered, so nothing has changed. The clock carries on.
+SET_BAD|That is not a time.
+SET_CANCEL|Nothing has changed. The clock carries on.
+SET_SAVED|Settings saved.
+OFFLINE|Please set the time with the SET switch.
 
-# Spoken chimes (chime style "Spoken"). The TIME_ and NUM_ lines must stay in order 1..12.
+# SET menu pages (the button steps to the next page while the switch is at SET)
+PAGE_TIME|Time.
+PAGE_DATE|Date.
+PAGE_VOL|Volume.
+PAGE_QUIET|Quiet hours.
+PAGE_CHIME|Chimes.
+DATE_BAD|That is not a date.
+SOUND_OFF|Sound off.
+QUIET_FROM|Quiet from
+TO|until
+NEVER_QUIET|Never quiet.
+CH_QUARTER|Every quarter hour.
+CH_HALF|Every half hour.
+CH_HOUR|Every hour.
+CH_NONE|Announcements only.
+ZERO|It's quarter past {zero}.
+OH|oh
+HUNDRED|hundred
+
+# Spoken chimes (chime style "Spoken"). The TIME_, NUM_, TENS_ and MON_ lines must stay in order (NUM_ 1..19).
 TIME_1|It's one o'clock.
 TIME_2|It's two o'clock.
 TIME_3|It's three o'clock.
@@ -43,6 +64,29 @@ NUM_9|It's quarter past {nine}.
 NUM_10|It's quarter past {ten}.
 NUM_11|It's quarter past {eleven}.
 NUM_12|It's quarter past {twelve}.
+NUM_13|It's quarter past {thirteen}.
+NUM_14|It's quarter past {fourteen}.
+NUM_15|It's quarter past {fifteen}.
+NUM_16|It's quarter past {sixteen}.
+NUM_17|It's quarter past {seventeen}.
+NUM_18|It's quarter past {eighteen}.
+NUM_19|It's quarter past {nineteen}.
+TENS_2|It's quarter past {twenty}.
+TENS_3|It's quarter past {thirty}.
+TENS_4|It's quarter past {forty}.
+TENS_5|It's quarter past {fifty}.
+MON_1|The ninth of {January}.
+MON_2|The ninth of {February}.
+MON_3|The ninth of {March}.
+MON_4|The ninth of {April}.
+MON_5|The ninth of {May}.
+MON_6|The ninth of {June}.
+MON_7|The ninth of {July}.
+MON_8|The ninth of {August}.
+MON_9|The ninth of {September}.
+MON_10|The ninth of {October}.
+MON_11|The ninth of {November}.
+MON_12|The ninth of {December}.
 
 # Sun times (English voice, optional)
 SUNRISE|The sun has risen.

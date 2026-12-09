@@ -25,6 +25,10 @@
 #include <MD5Builder.h>
 
 static volatile bool pending_save = false, pending_sync = false, pending_params = false;
+static volatile bool pending_phone = false;           // /phonetime: the phone's clock as the real time
+static int64_t phone_utc_ms = 0;
+static uint32_t phone_at_ms = 0;
+static char phone_tz[48] = "";
 static volatile int pending_hand = 0, pending_chime_test = 0;
 static volatile bool pending_fw_check = false, pending_fw_install = false, pending_restart = false;
 static char pending_repo[sizeof(param_repo)];
@@ -137,6 +141,7 @@ static String status_json() {
   j += String("\"last_sync_s\":") + (last_sync_ms ? (long)((millis() - last_sync_ms) / 1000) : -1L) + ",";
   j += String("\"last_sync_ok\":") + (last_sync_ok ? "true" : "false") + ",";
   j += String("\"sync_fails\":") + _get(VAR_SYNC_FAILS) + ",";
+  j += String("\"offline\":") + (cparams.wifi ? "false" : "true") + ",";
   j += String("\"next_sync_s\":") + max(0, (int)_get(VAR_SLEEP_INTERVAL) - (int)_get(VAR_SLEEP_COUNT)) + ",";
   if (!bd.pmu && !bd_divider) j += "\"battery_mv\":null,";
   else j += String("\"battery_mv\":") + adc_to_voltage(_get(VAR_ADC_VDD)) * 2 + ",";
@@ -180,7 +185,8 @@ static String status_json() {
     int src = _get(VAR_TIME_SRC);
     time_t at = ((uint32_t)_get(VAR_TIME_AT_H) << 16) | _get(VAR_TIME_AT_L), now = time(NULL);
     String s = src == TIME_SRC_NTP ? String("NTP (") + ntp_server_label(_get(VAR_TIME_SRV)) + ")" :
-               src == TIME_SRC_HAND ? String("set by hand (SET switch)") : src == TIME_SRC_GPS ? String("GPS") : String("none yet");
+               src == TIME_SRC_HAND ? String("set by hand (SET switch)") : src == TIME_SRC_GPS ? String("GPS") :
+               src == TIME_SRC_PHONE ? String("a phone") : String("none yet");
     j += "\"time_source\":" + json_str(s.c_str()) + ",\"time_source_age_s\":" + (src && now >= at ? (long)(now - at) : -1L) + ",";
   }
   if (_get(VAR_XLOCK) == 2) {
@@ -224,7 +230,7 @@ static String config_json() {
        ",\"amrit\":" + (c.amrit ? 1 : 0) + ",\"rehras\":" + (c.rehras ? 1 : 0) + ",\"sohila\":" + (c.sohila ? 1 : 0) +
        ",\"sohila_t\":\"" + (c.sohila_min / 600) + (c.sohila_min / 60 % 10) + ":" + (c.sohila_min % 60 / 10) + (c.sohila_min % 10) + "\"" +
        ",\"loc\":\"" + (sun_location_set() ? String(c.lat, 4) + ", " + String(c.lon, 4) : String("")) + "\"" +
-       ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host);
+       ",\"auto_update\":" + (c.auto_update ? 1 : 0) + ",\"repo\":" + json_str(param_repo) + ",\"host\":" + json_str(param_host) + ",\"wifi\":" + (c.wifi ? 1 : 0);
   return j + "}";
 }
 
@@ -330,6 +336,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="digital" id="local">--:--:--</div>
  <div class="mute small" id="date">&nbsp;</div>
  <div class="mini"><div><span>Battery</span><b id="mbat">-</b></div><div><span>Time checked</span><b id="msync">-</b></div><div><span>Chimes</span><b id="mchime">-</b></div></div>
+ <div class="btns" id="phw" hidden><button class="go" id="bphone">Set to this phone&rsquo;s time</button></div>
  <div class="btns two"><button class="pri" id="bwiz">Set the hands</button><button class="go" id="bsync">Get the time</button></div>
  <div class="note small" id="win">&nbsp;</div>
 </section>
@@ -389,6 +396,11 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
  <div class="hint" id="hann"></div>
  <div class="btns"><button class="pri" type="submit">Save</button><button type="button" data-test="20">Hear the next announcement</button></div>
  <details><summary class="mute small">Install a voice file from this phone</summary><input type="file" id="vpfile" accept=".pak"><div class="btns"><button type="button" id="bvpu">Upload</button></div></details>
+</form></div></details>
+
+<details class="card"><summary>WiFi</summary><div class="in"><form id="fwifi" data-cfg>
+ <label class="sw"><div><b>Get the time over WiFi</b><span>Off where there is no WiFi: the clock keeps time by itself. Set it here with &ldquo;Set to this phone&rsquo;s time&rdquo; (join the clock&rsquo;s own WiFi: press the config button), or with the SET switch.</span></div><span class="tog"><input type="checkbox" name="wifi"><i></i></span></label>
+ <div class="btns"><button class="pri" type="submit">Save</button></div>
 </form></div></details>
 
 <details class="card"><summary>Time zone</summary><div class="in"><form id="ftime">
@@ -553,7 +565,7 @@ function friendly(j){const s=j.state||'';
  if(s=='Running')return['Your clock is on time','ok'];
  if(/^Catching up/.test(s))return['Catching up to the right time','warn'];
  if(/^Waiting/.test(s))return['Clock is ahead – waiting for the right time','warn'];
- if(s=='Paused')return['Clock is stopped','warn'];
+ if(s=='Paused')return[j.offline?'Waiting for the time – press “Set to this phone’s time”':'Clock is stopped','warn'];
  if(/^Setting/.test(s))return[s,'warn'];
  if(/battery change/.test(s))return['Ready – you can change the battery now','warn'];
  if(/^Moving/.test(s))return['Moving the second hand','warn'];
@@ -584,6 +596,7 @@ async function refresh(){
   $('tsrc').textContent=j.time_source+(j.time_source_age_s>=0?', '+ago(j.time_source_age_s):'');
   $('gps').textContent=j.gps||'-';
   $('board').textContent=j.board_name||j.board||'-';
+  $('phw').hidden=!j.offline;$('bsync').hidden=!!j.offline;
   $('pwrst').hidden=j.power==null;$('rretro').hidden=j.board=='tbeam';$('ramp').hidden=j.board!=='xtal';$('sdac').hidden=j.dac===false;$('cpwr').hidden=j.power==null;
   if(j.power!=null)$('pwr').textContent=(j.power=='usb'?'USB':'Battery')+(j.charging?', charging '+Math.abs(j.battery_ma)+' mA':
    j.battery_ma==null?', no battery':j.battery_ma<0?', using '+(-j.battery_ma)+' mA from the battery':j.power=='usb'?', battery full':', '+j.battery_ma+' mA');
@@ -620,6 +633,7 @@ async function saveTime(f,d){if(await post('/time',defined(d),0,f.querySelector(
 $('ftime').onsubmit=e=>{e.preventDefault();saveTime($('ftime'),{tz:$('tz').value.trim()})};
 $('fntp').onsubmit=e=>{e.preventDefault();saveTime($('fntp'),{ntp:$('ntp').value.trim()})};
 $('bsync').onclick=e=>post('/sync',{},0,e.currentTarget);
+$('bphone').onclick=e=>{let z='';try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(x){}post('/phonetime',{ms:Date.now(),tz:z},0,e.currentTarget)};
 $('bfwc').onclick=e=>post('/fw/check',{},0,e.currentTarget);
 $('bfwi').onclick=e=>{if(confirm('Install the update now? The clock restarts and then catches up.'))post('/fw/install',{},0,e.currentTarget)};
 $('bupl').onclick=e=>{const f=$('fwfile').files[0],b=e.currentTarget;if(!f){toast('Choose a .bin file first',1);return}if(b.disabled)return;b.disabled=true;
@@ -817,6 +831,7 @@ static void handle_config(AsyncWebServerRequest* req) {
   c.sweep = int_param(req, "sweep", c.sweep);
   c.wiggle = int_param(req, "wiggle", c.wiggle);
   c.auto_update = int_param(req, "auto_update", c.auto_update);
+  c.wifi = int_param(req, "wifi", c.wifi);
   c.qmarks = int_param(req, "qmarks", c.qmarks);
   c.lang = int_param(req, "lang", c.lang);
   c.sun_en = int_param(req, "sun_en", c.sun_en);
@@ -894,6 +909,21 @@ void settings_begin() {
   });
   server.on("/time", HTTP_POST, handle_time);
   server.on("/save", HTTP_POST, handle_time);   // older name
+  server.on("/phonetime", HTTP_POST, [](AsyncWebServerRequest* req) {
+    // The phone's own clock (Date.now()) and time zone: for clocks with no internet time
+    String ms = req->hasParam("ms", true) ? req->getParam("ms", true)->value() : String("");
+    String tz = req->hasParam("tz", true) ? req->getParam("tz", true)->value() : String("");
+    int64_t v = atoll(ms.c_str());
+    if (v < 1600000000000LL || v > 4000000000000LL) { send_err(req, 400, "That time isn't valid"); return; }
+    tz.trim();
+    if (tz.length() && !valid_chars(tz, "_+-/:<>,.", sizeof(phone_tz))) tz = "";
+    if (pending_phone) { send_err(req, 503, "Busy, try again"); return; }
+    phone_at_ms = millis();
+    phone_utc_ms = v;
+    strlcpy(phone_tz, tz.c_str(), sizeof(phone_tz));
+    pending_phone = true;
+    send_ok(req, "Setting the time...");
+  });
   server.on("/sync", HTTP_POST, [](AsyncWebServerRequest* req) { pending_sync = true; send_ok(req, "Syncing..."); });
   server.on("/config", HTTP_POST, handle_config);
   server.on("/hands", HTTP_POST, handle_hands);
@@ -1015,10 +1045,14 @@ void settings_begin() {
     send_ok(req, "ok");
   });
 #endif
-  server.onNotFound([](AsyncWebServerRequest* req) { req->send(404, "text/plain", "Not found"); });
+  server.onNotFound([](AsyncWebServerRequest* req) {
+    if (WiFi.getMode() & WIFI_AP) req->redirect("http://" + WiFi.softAPIP().toString() + "/");   // own hotspot: phones' captive checks open the page
+    else req->send(404, "text/plain", "Not found");
+  });
   server.begin();
   mdns_start();
-  debug("settings_begin(): settings page on http://%s/ and http://%s.local/", WiFi.localIP().toString().c_str(), clock_host());
+  debug("settings_begin(): settings page on http://%s/ and http://%s.local/",
+    (WiFi.getMode() & WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString().c_str(), clock_host());
 }
 
 // Sync now. A good sync after failures clears the warning and restores the normal schedule.
@@ -1096,7 +1130,7 @@ static void sync_wiggle() {
 
 // Call regularly from the main loop. Returns true if a change from the page was applied.
 bool settings_poll() {
-  bool active = pending_save || pending_sync || pending_params || pending_hand || pending_chime_test || pending_fw_check || pending_fw_install || pending_vp_get || pending_vp_install;
+  bool active = pending_phone || pending_save || pending_sync || pending_params || pending_hand || pending_chime_test || pending_fw_check || pending_fw_install || pending_vp_get || pending_vp_install;
   if (pending_vp_get) { vp_busy = true; pending_vp_get = false; vp_download(vp_want); }
   if (pending_vp_install) {
     bool ok = vp_install_tmp();
@@ -1119,6 +1153,22 @@ bool settings_poll() {
     debug("settings: tz=%s, ntp=%s", param_tz, param_url);
     if (do_sync()) set_msg(set_hands ? "Hands set, catching up" : "Saved and synced");
     save_config();
+  }
+  if (pending_phone) {
+    if (phone_tz[0] && strcmp(phone_tz, param_tz) != 0) { strlcpy(param_tz, phone_tz, sizeof(param_tz)); apply_timezone(); }
+    xtal_learn_manual(phone_utc_ms + (int32_t)(millis() - phone_at_ms), 7L * 86400);   // drift since the last setting
+    apply_utc((time_t)(phone_utc_ms / 1000), phone_utc_ms, phone_at_ms);
+    pending_phone = false;
+    note_time_source(TIME_SRC_PHONE);
+    note_sync_result(true);                          // the time is right again: release a :55 hold, LED code
+    if (offline_no_source()) { _set(VAR_SLEEP_INTERVAL, OFFLINE_WAKE_S); _set(VAR_SLEEP_COUNT, 0); }
+    if (time_waiting && !_get(VAR_RETRO_ACTIVE)) {   // stopped only for want of the time: start them
+      time_waiting = false;
+      _set(VAR_PAUSE_CLOCK, 0);
+    }
+    save_config();
+    debug("settings: time from the phone, tz=%s", param_tz);
+    set_msg("Time set from this phone, the hands are catching up");
   }
   if (pending_sync) {
     pending_sync = false;

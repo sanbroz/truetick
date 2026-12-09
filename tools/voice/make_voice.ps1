@@ -1,6 +1,6 @@
 # Builds src/voice_clips.h (spoken help) from tools\voice\lines.txt with a Windows speech voice.
-# Each line is rendered at 11025 Hz, 16-bit mono, then make_voice.py trims, normalises and packs it as
-# 4-bit IMA ADPCM (about 5.5 KB per second of speech).
+# Each line is rendered at 11025 Hz, 16-bit mono (the word timings used for cuts are right at this rate), then
+# make_voice.py trims, resamples to 8000 Hz, normalises and packs it as 4-bit IMA ADPCM (about 4 KB per second).
 #   .\tools\voice\make_voice.ps1                 voice: Microsoft Zira Desktop
 #   .\tools\voice\make_voice.ps1 -Voice 'Microsoft David Desktop'
 param([string]$Voice = 'Microsoft Zira Desktop', [int]$Rate = -1)

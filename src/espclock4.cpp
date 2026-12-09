@@ -41,7 +41,8 @@ void RTC_IRAM_ATTR esp_wake_deep_sleep(void) {
 
 // Ordinary variables - not persisted across deep sleep
 static bool shouldSaveConfig = false;
-static char param_tz[48] = "UTC", param_url[128] = DEFAULT_NTP_SERVER;
+static char param_tz[48] = "Asia/Kolkata",   // until set: a clock set by hand offline never learns it
+             param_url[128] = DEFAULT_NTP_SERVER;
 static char buf_timezone[48] = "", buf_clock_time[10] = "", buf_script_url[128] = DEFAULT_NTP_SERVER;
 static esp_sleep_wakeup_cause_t wake_cause;
 static int saved_slowclk = -1;   // slow clock source the saved ULP tuning was made with (0 = RC, 1 = crystal, -1 = unknown)
@@ -90,6 +91,9 @@ struct ClockParams {
   bool wiggle = true;                  // two quick ticks + pause after a successful manual sync
   // Firmware updates
   bool auto_update = true;             // check GitHub once a day after a successful sync and install newer releases
+  // No WiFi here (offline): no sync attempts, no :55 hold. Set by hand: SET switch and digit buttons, or a phone on
+  // the clock's own hotspot. Switched off when first setup finds no network.
+  bool wifi = true;
   // Boards with a power chip and GPS (T-Beam)
   int gps_mode = 1;                    // 0 = off, 1 = when WiFi or the time server fails, 2 = GPS only (no WiFi syncs)
   int batt_mah = 2600;                 // battery capacity for the days-left estimate (mAh)
@@ -501,7 +505,7 @@ void apply_timezone() {
 
 // Read config parameters from flash
 #define SKIP_RTC_VARS 1
-#define CONFIG_JSON_SIZE 2048            // all settings with room to spare: an overflow drops the keys saved last (time zone, hands)
+#define CONFIG_JSON_SIZE 3072            // all settings with room to spare: an overflow drops the keys saved last (time zone, hands)
 static bool config_has_hands = true;     // false: the settings file has no hand position (load_config)
 static bool config_bad = false;          // the settings file couldn't be read: don't write defaults over it
 static bool config_loaded = false;       // cparams hold the saved settings on this wake (not the defaults)
@@ -565,6 +569,10 @@ void load_config(int whichvars = 0) {
   if (dict.containsKey("sweep")) cparams.sweep = dict["sweep"];
   if (dict.containsKey("wiggle")) cparams.wiggle = dict["wiggle"];
   if (dict.containsKey("auto_update")) cparams.auto_update = dict["auto_update"];
+  if (dict.containsKey("wifi")) cparams.wifi = dict["wifi"];
+#ifdef FORCE_WIFI
+  cparams.wifi = true;                      // bench builds: back onto the router whatever was saved
+#endif
   if (dict.containsKey("repo")) strlcpy(param_repo, dict["repo"] | "", sizeof(param_repo));
   if (dict.containsKey("host")) strlcpy(param_host, dict["host"] | "", sizeof(param_host));
   if (dict.containsKey("upd_checked")) upd_checked = dict["upd_checked"];
@@ -588,12 +596,23 @@ void load_config(int whichvars = 0) {
       _set(VAR_CLK_SS, dict["ss"]);  
       _set(VAR_NET_SS, dict["ss"]);  
     }
+    // The date survives a power cut only here (the system clock restarts in 1970): a starting point offline
+    if (dict.containsKey("t") && time(NULL) < 1600000000L) {
+      struct timeval tv = { (time_t)(uint32_t)dict["t"], 0 };
+      settimeofday(&tv, NULL);
+    }
     if (dict.containsKey("tickpin")) {
       _set(VAR_TICKPIN, dict["tickpin"]);
     }
     if (dict.containsKey("tune_level")) {
       _set(VAR_TUNE_LEVEL, dict["tune_level"]);
       _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[_get(VAR_TUNE_LEVEL)]);
+    }
+    if (dict.containsKey("xt_ppm") && !_get(VAR_XT_N)) {
+      int32_t v = dict["xt_ppm"];
+      _set(VAR_XT_PPMH, ((uint32_t)v >> 16) & 0xffff);
+      _set(VAR_XT_PPML, (uint32_t)v & 0xffff);
+      _set(VAR_XT_N, (int)(dict["xt_n"] | 1));
     }
     if (dict.containsKey("ulp_timer")) {
       int ulp_timer = dict["ulp_timer"];
@@ -648,9 +667,11 @@ void save_config() {
   dict["sweep"] = cparams.sweep;
   dict["wiggle"] = cparams.wiggle;
   dict["auto_update"] = cparams.auto_update;
+  dict["wifi"] = cparams.wifi;
   dict["repo"] = param_repo;
   dict["host"] = param_host;
   dict["upd_checked"] = upd_checked;
+  if (time(NULL) >= 1600000000L) dict["t"] = (uint32_t)time(NULL);   // the date, for after a power cut
   dict["parked"] = _get(VAR_PARK) == 2;
   dict["tz"] = param_tz;
   dict["url"] = param_url;
@@ -661,6 +682,10 @@ void save_config() {
   dict["tune_level"] = _get(VAR_TUNE_LEVEL);
   dict["ulp_timer"] = VAR_ULP_TIMER();
   dict["slowclk"] = slowclk_is_xtal() ? 1 : 0;
+  if (_get(VAR_XT_N)) {                     // the crystal's measured error: kept through a battery change
+    dict["xt_ppm"] = (int32_t)((((uint32_t)_get(VAR_XT_PPMH) & 0xffff) << 16) | ((uint32_t)_get(VAR_XT_PPML) & 0xffff));
+    dict["xt_n"] = _get(VAR_XT_N);
+  }
   File file = FILESYS.open(CONFIG_FILE, FILE_WRITE);
   if (!file) fatal_error();
   if (dict.overflowed()) debug("save_config(): JSON document overflowed");
@@ -765,8 +790,9 @@ bool init_wifi(int timeout = 10) {
     debug("wifimgr.startConfigPortal()");
     led_cpu(2); // solid: WiFi setup portal
     voice_say(VOICE_SETUP, true);   // before the hotspot (~10 s): it's up by the time the phone's WiFi list is open
+    wifimgr.setConfigPortalTimeout(180);   // nobody joins: carry on without WiFi (startup()) instead of waiting forever
     success = wifimgr.startConfigPortal(getClockName());
-    parse_config();
+    if (success) parse_config();     // timed out: the form is empty (keep the default time zone)
     save_config();
     debug("wifimgr.startConfigPortal(); success = %d", success);
   }
@@ -879,7 +905,7 @@ void apply_utc(time_t utc, int64_t utc_ms = -1, uint32_t at_ms = 0);
 // measures over. The ULP's interval count isn't it: a failed sync restarts the count, and syncs from the
 // settings page come between scheduled ones. Kept in RTC memory through deep sleep; 0 = not known.
 RTC_DATA_ATTR static time_t net_set_at = 0;
-static void xtal_trim_update();
+static void xtal_trim_update(long min_s = -1);   // -1: XTRIM_MIN_S
 
 // Record where the time came from, for the status page
 void note_time_source(int src, int server = 0) {
@@ -1066,8 +1092,32 @@ void apply_utc(time_t utc, int64_t utc_ms, uint32_t at_ms) {
 
 #include "gps.h"
 
+// No WiFi here (cparams.wifi off) and no GPS to ask: the time comes only from the user (SET switch, phone)
+#define OFFLINE_WAKE_S (12*60*60)   // offline: a wake every 12 h keeps the date and the half of the day (clock_reanchor)
+static bool offline_no_source() { return !cparams.wifi && !(bd.gps && cparams.gps_mode); }
+// No WiFi here and the time isn't known (power cut): hands stopped until it's set (SET switch, phone, GPS)
+RTC_DATA_ATTR static bool time_waiting = false;
+
+// The firmware's build date: the earliest the date can be when nothing better is known
+static time_t build_epoch() {
+  static const char* M = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  char mon[4] = { __DATE__[0], __DATE__[1], __DATE__[2], 0 };
+  struct tm t = {};
+  t.tm_mon = (strstr(M, mon) - M) / 3;
+  t.tm_mday = atoi(__DATE__ + 4);
+  t.tm_year = atoi(__DATE__ + 7) - 1900;
+  t.tm_hour = 12; t.tm_isdst = -1;
+  return mktime(&t);
+}
+
 // Get the time: WiFi and NTP first, GPS (where fitted) when that fails
 bool sync_time() {
+  if (!cparams.wifi) {                               // no WiFi here: GPS where fitted, else nothing to try
+    if (!(bd.gps && cparams.gps_mode)) return false;
+    last_sync_ok = gps_get_time();
+    last_sync_ms = millis();
+    return last_sync_ok;
+  }
   if (bd.gps && cparams.gps_mode == 2) {             // GPS only: no WiFi (the settings page still brings WiFi up)
     last_sync_ok = gps_get_time();
     last_sync_ms = millis();
@@ -1144,18 +1194,22 @@ static void xtal_trim_apply() {
     ppm < 0 ? "adds a second (crystal slow)" : "drops a second (crystal fast)");
 }
 
-static void xtal_trim_update() {
+static void xtal_trim_update(long min_s) {
   if (!ntp_rx_fresh || !_get(VAR_XLOCK)) return;
   ntp_rx_fresh = false;
+  bool manual = min_s >= 0;                 // set by hand (phone, SET switch): a long baseline, a small error only
+  if (!manual) min_s = XTRIM_MIN_S;
   uint64_t a_rtc = ((uint64_t)W16(VAR_XA_RTC2) << 32) | (W16(VAR_XA_RTC1) << 16) | W16(VAR_XA_RTC0);
   int64_t a_ms = (int64_t)((W16(VAR_XA_SECH) << 16) | W16(VAR_XA_SECL)) * 1000 + W16(VAR_XA_MS);
   if (a_rtc && ntp_rx_rtc > a_rtc) {
     double dt = (ntp_rx_utc_ms - a_ms) / 1000.0;
-    if (dt < XTRIM_MIN_S) return;           // keep the older anchor: a longer baseline measures better
+    if (dt < min_s) return;                 // keep the older anchor: a longer baseline measures better
     double xs = (double)(ntp_rx_rtc - a_rtc) / (double)(1ULL << XLOCK_BIT);
     double ppm = (xs - dt) / dt * 1e6;
-    debug("xtal_trim_update(): crystal %+.2f ppm over %.0f s", ppm, dt);
-    if (fabs(ppm) < 200) {                  // a crystal is within ~50 ppm: anything bigger is a bad reading
+    debug("xtal_trim_update(): crystal %+.2f ppm over %.0f s%s", ppm, dt, manual ? " (set by hand)" : "");
+    // A crystal is within ~50 ppm: anything bigger is a bad reading. Set by hand, over 10 minutes out is a
+    // new setting (wrong time before, another time zone), not drift.
+    if (fabs(ppm) < (manual ? 100 : 200) && (!manual || fabs(xs - dt) < 600)) {
       int n = _get(VAR_XT_N);
       xtal_trim_ppm_set(n ? (xtal_trim_ppm_get() + ppm) / 2 : ppm);   // follows temperature changes, damps noise
       _set(VAR_XT_N, min(n + 1, 1000));
@@ -1169,6 +1223,17 @@ static void xtal_trim_update() {
   _set(VAR_XA_SECH, secs >> 16);
   _set(VAR_XA_SECL, secs & 0xffff);
   _set(VAR_XA_MS, (uint32_t)(ntp_rx_utc_ms % 1000));
+}
+
+// The time was set by hand to utc_ms (real time, now): learn the crystal's rate from it, like from NTP, when the
+// last known time is at least min_s ago. Offline clocks get their drift trimmed by their owners' corrections.
+void xtal_learn_manual(int64_t utc_ms, long min_s) {
+  if (!_get(VAR_XLOCK)) return;
+  ntp_rx_rtc = rtc_time_get();
+  ntp_rx_utc_ms = utc_ms;
+  ntp_rx_millis = millis();
+  ntp_rx_fresh = true;
+  xtal_trim_update(min_s);
 }
 
 // Seconds until the next scheduled sync. With the crystal trimmed it wakes every 12 hours (the ULP's
@@ -1274,7 +1339,9 @@ void startup() {
     _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[0]);
     _set(VAR_ULP_TIMERH, HI_WORD(DEF_ULP_TIMER));
     _set(VAR_ULP_TIMERL, LO_WORD(DEF_ULP_TIMER));
+    _set(VAR_XT_N, 0);                     // a crystal correction belongs to the crystal
   }
+  if (_get(VAR_XT_N) && slowclk_is_xtal()) xtal_trim_apply();   // saved correction: trims from the first second
 
   // Initialize ADC and GPIO
   init_adc(); _set(VAR_ADC_VDD, _get(VAR_ADC_VDDH));
@@ -1303,10 +1370,26 @@ void startup() {
     } else if (!FILESYS.exists(CONFIG_FILE)) {
       init_wifi();
       debug("startup(): factory reset");
+      if (!WiFi.isConnected()) {
+        // Nobody joined the setup hotspot (no WiFi here, or nobody with a phone): carry on without WiFi, hands
+        // stopped until the time is set with the SET switch (or a phone on the clock's hotspot)
+        cparams.wifi = false;
+        _set(VAR_PAUSE_CLOCK, 2);
+        skip_startup_sweep = true;
+        save_config();
+        debug("startup(): no WiFi set up: offline, waiting for the time");
+      }
+    } else if (!cparams.wifi) {
+      // No WiFi here: after a power cut the time isn't known. The hands wait where they were saved until it's
+      // set (or GPS gets it, where fitted).
+      _set(VAR_PAUSE_CLOCK, 2);
+      time_waiting = true;
+      skip_startup_sweep = true;
+      debug("startup(): offline, waiting for the time to be set");
     } else {
       debug("startup(): normal");
     }
-    // Schedule net time update in 5s
+    // Schedule net time update in 5s (offline: the power-on prompt only)
     _set(VAR_UPDATE_PENDING, 5);
   }
 }
@@ -1333,6 +1416,7 @@ void handle_chime(bool force_quarter = false, int forced = 0);
 void maybe_auto_update();
 
 static bool open_settings_window = false;  // set when the user pauses the clock with the button
+void retro_next_page();                     // retro.h: CONFIG pressed while at SET
 
 void wakeup_ulp() {
   if (bd.pmu) {
@@ -1381,7 +1465,21 @@ void wakeup_ulp() {
     }
     case WAKE_UPDATE_NETTIME: {
       int oldhh = _get(VAR_NET_HH), oldmm = _get(VAR_NET_MM), oldss = _get(VAR_NET_SS);
-      bool rc = sync_time();
+      bool rc = !offline_no_source() && sync_time();
+      if (rc && time_waiting) {                     // GPS found the time the clock was waiting for
+        time_waiting = false;
+        _set(VAR_PAUSE_CLOCK, 0);
+      }
+      if (!rc && !cparams.wifi) {
+        debug("wakeup_ulp(): no WiFi here, no time to get");
+        note_sync_result(true);                      // no failure count, LED code or :55 hold offline
+        _set(VAR_SLEEP_INTERVAL, OFFLINE_WAKE_S);
+        _set(VAR_SLEEP_COUNT, 0);
+        if (voice_poweron && _get(VAR_PAUSE_CLOCK)) voice_say(VOICE_OFFLINE);
+        voice_poweron = false;
+        save_config();
+        break;
+      }
       {
         char prefix[64];
         sprintf(prefix, "Update nettime (rc=%d; old_nt=%02d:%02d:%02d)", rc, oldhh, oldmm, oldss);
@@ -1410,6 +1508,13 @@ void wakeup_ulp() {
         debug("wakeup_ulp(): sync skipped (crystal trimmed, %+.1f ppm): next in %d s", xtal_trim_ppm_get(), sync_interval());
         break;
       }
+      if (offline_no_source()) {                    // no WiFi here: only the date keeping (clock_reanchor before sleep)
+        note_sync_result(true);
+        _set(VAR_SLEEP_INTERVAL, OFFLINE_WAKE_S);
+        _set(VAR_SLEEP_COUNT, 0);
+        save_config();
+        break;
+      }
       last_sync_ok = false;
       tune_ulp_timer();
       if (last_sync_ok) {                  // from NTP, or from GPS without WiFi
@@ -1417,6 +1522,10 @@ void wakeup_ulp() {
         _set(VAR_SYNC_SKIP, sync_interval() >= 12*60*60 ? 1 : 0);
         note_sync_result(true);
         maybe_auto_update();
+      } else if (!cparams.wifi) {                   // GPS failed indoors, no WiFi here: not a fault
+        note_sync_result(true);
+        _set(VAR_SLEEP_INTERVAL, OFFLINE_WAKE_S);
+        _set(VAR_SLEEP_COUNT, 0);
       } else {
         note_sync_result(false, WiFi.isConnected() ? SYNC_FAIL_TIME : SYNC_FAIL_WIFI);
       }
@@ -1424,6 +1533,11 @@ void wakeup_ulp() {
       break;
     }
     case WAKE_CONFIG_BUTTON: {
+      if (_get(VAR_RETRO_ACTIVE)) {                  // at SET: the button steps through the SET pages
+        open_settings_window = true;
+        retro_next_page();
+        break;
+      }
       debug("wakeup_ulp(): config button, opening the settings page");
       open_settings_window = true;   // clock keeps running
       if (_get(VAR_BATT_CHANGE)) {
@@ -1495,6 +1609,20 @@ void wakeup_ulp() {
 // Is the hour (0-23) inside the quiet period? quiet_from == quiet_to means never quiet.
 // Chime wakes on, unless the next chime falls in quiet hours: then off, and sun_schedule() wakes the CPU
 // when they end (EV_QUIET_END), which turns them back on. Saves the night's quarter wakes that play nothing.
+// Offline, the system clock is set only by hand and drifts in deep sleep; sun_now_noon() puts up with under 6 h of
+// it. Before each sleep (at least every 12 h), set it from the ULP's time: its date and half of the day, the ULP's
+// hour, minute and second.
+static void clock_reanchor() {
+  if (cparams.wifi || time(NULL) < 1600000000L || _get(VAR_PAUSE_CLOCK) || _get(VAR_RETRO_ACTIVE)) return;
+  int now_min;
+  time_t noon = sun_now_noon(now_min);
+  struct tm l;
+  localtime_r(&noon, &l);
+  l.tm_hour = now_min / 60; l.tm_min = now_min % 60; l.tm_sec = _get(VAR_NET_SS); l.tm_isdst = -1;
+  struct timeval tv = { mktime(&l), 0 };
+  settimeofday(&tv, NULL);
+}
+
 static void chime_arm() {
   if (!config_loaded) return;                        // a wake that didn't read the settings: leave it as it is
   int when = chime_when();
@@ -1550,6 +1678,7 @@ void handle_chime(bool force_quarter, int forced) {
     sun_schedule();
     if (!quarter && !event) return;
   }
+  if (cparams.chime_vol == 0) return;               // sound off
   ChimeReq r;
   r.style = cparams.chime_style;
   r.tune = cparams.chime_tune;
@@ -1597,6 +1726,26 @@ void maybe_auto_update() {
 #define SETTINGS_WINDOW_MS (5*60*1000UL)   // settings page stays available this long after power-on / button pause
 #endif
 
+// No WiFi here: the clock's own hotspot (open, named like the setup one) with the settings page, so a phone can
+// set the time and settings with no router or internet. Every address leads to the page (captive portal).
+static DNSServer* hotspot_dns = nullptr;
+static bool hotspot_on = false;
+static void hotspot_start() {
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(getClockName());
+  delay(100);
+  if (!hotspot_dns) hotspot_dns = new DNSServer();
+  hotspot_dns->start(53, "*", WiFi.softAPIP());
+  hotspot_on = true;
+  debug("hotspot_start(): '%s' on %s", getClockName(), WiFi.softAPIP().toString().c_str());
+}
+static void hotspot_stop() {
+  if (!hotspot_on) return;
+  hotspot_dns->stop();
+  WiFi.softAPdisconnect(true);
+  hotspot_on = false;
+}
+
 static bool ulp_wake_pending() { return READ_PERI_REG(RTC_CNTL_INT_RAW_REG) & RTC_CNTL_ULP_CP_INT_RAW; }
 
 // Handle a ULP wake request raised while the main CPU is awake (instead of a deep-sleep wake)
@@ -1624,7 +1773,16 @@ void awake_window(uint32_t duration_ms) {
       if (open_settings_window && duration_ms) awake_until_ms = millis() + duration_ms;
       settings_started = false; // WiFiManager may have reused the web server; re-register handlers
     }
-    if (!WiFi.isConnected() && FILESYS.exists(CONFIG_FILE) && (last_wifi_try == 0 || millis() - last_wifi_try > 60000)) {
+    // In SET (switch or session) the buttons come first: a WiFi try blocks the loop for 10 s or more
+    bool in_set = retro_set_switch() || _get(VAR_RETRO_ACTIVE);
+    // No WiFi here: the clock's own hotspot instead, at power-on and when the config button is pressed
+    if (!cparams.wifi && !in_set && !hotspot_on && (voice_button || wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED)) {
+      hotspot_start();
+      settings_started = false;
+      if (voice_button) { voice_button = false; voice_say(VOICE_SETUP); }
+    }
+    if (hotspot_on) hotspot_dns->processNextRequest();
+    if (cparams.wifi && !in_set && !hotspot_on && !WiFi.isConnected() && FILESYS.exists(CONFIG_FILE) && (last_wifi_try == 0 || millis() - last_wifi_try > 60000)) {
       // After power-on the user is probably nearby: if the saved WiFi fails, keep the setup portal up for 3 minutes
       init_wifi(last_wifi_try == 0 && wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED ? 180 : 10);
       last_wifi_try = millis() | 1;
@@ -1632,7 +1790,7 @@ void awake_window(uint32_t duration_ms) {
       settings_started = false;
     }
     // Settings page needs the network stack up, so start it once WiFi is connected
-    if (!settings_started && WiFi.isConnected()) {
+    if (!settings_started && (WiFi.isConnected() || hotspot_on)) {
       settings_begin();
       settings_started = true;
       if (voice_button) { voice_button = false; voice_say(VOICE_SETTINGS); }
@@ -1666,6 +1824,7 @@ void awake_window(uint32_t duration_ms) {
   }
   if (led_cpu_mode == 3) led_cpu(0);
   server.end();
+  hotspot_stop();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   debug("awake_window(): done, going to deep sleep");
@@ -1762,6 +1921,7 @@ void setup() {
     if (open_settings_window) awake_window(SETTINGS_WINDOW_MS);
   }
   chime_amp(false);                        // never sleep with the amp on (e.g. left in SET); held off
+  clock_reanchor();                        // offline: the system clock follows the hands' time (date, half of the day)
   chime_arm();                             // quarter wakes off in quiet hours
   sun_schedule();                          // the next pehar or sunrise for the ULP (time and settings may have changed)
   if (!_get(VAR_LED_CPU)) { led_set(false); rtc_gpio_hold_en(bd.led); }   // the ULP re-latches it as it flashes

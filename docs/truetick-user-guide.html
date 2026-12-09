@@ -130,6 +130,36 @@ footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-si
 <h3>The SET switch (if your clock has one)</h3>
 <p>Some clocks have a slide switch and four small buttons, so you can set them without a phone. Flip the switch to <b>SET</b> as the second hand reaches 12: the hands stop. Turn the knob on the back to put the hands where you like, then key in the time they show, in 24-hour format, with one button per digit (<b>H10</b>, <b>H1</b>, <b>M10</b>, <b>M1</b>; each press beeps). Flip the switch back and the clock runs on from there, catching up to the right time. If you flip to SET and back without pressing any button, nothing changes: the clock still knows where the hands are and carries on.</p>
 
+<h2>Without WiFi</h2>
+<p>Some places have no WiFi, and indoors GPS can't see the sky. The clock then keeps time by itself and you set it by hand. On the clock's page, under <b>WiFi</b>, switch <b>Get the time over WiFi</b> off. A new clock does this by itself when nobody joins its setup hotspot within 3 minutes. With WiFi off the clock never tries to sync, never parks the hands at :55, and doesn't say "I can't reach the WiFi".</p>
+<div class="two">
+  <div class="card"><h3>With a phone (no internet needed)</h3><ul>
+    <li>Press the config button. The clock says how to join its own WiFi, named <b>TrueTick-&hellip;</b>. Join it on your phone and the clock's page opens by itself.</li>
+    <li>Press <b>Set to this phone's time</b>. The clock takes the time, date and time zone from the phone, and the hands catch up. The status then shows <b>Time from: a phone</b>. It is good to within a second, as good as the phone's own clock.</li>
+    <li>Everything else on the page works too: chimes, volume, quiet hours, announcements, location. The hotspot closes after 5 minutes without use.</li>
+  </ul></div>
+  <div class="card"><h3>With the SET switch and buttons</h3><ul>
+    <li>Flip to <b>SET</b> and key in the time as described above. While at SET, the <b>config button</b> steps to the next page, and the clock says each page's name and value:</li>
+    <li><b>Time</b>: the four digit buttons, as above.</li>
+    <li><b>Date</b>: H10 and H1 key the day, M10 and M1 the month. The year follows by itself.</li>
+    <li><b>Volume</b>: the left buttons make it softer, the right ones louder, 0 to 10. At 0 the sound is off.</li>
+    <li><b>Quiet hours</b>: H10 and H1 move the start hour down and up, M10 and M1 the end hour. The same hour for both means never quiet.</li>
+    <li><b>Chimes</b>: any button steps through every quarter, every half hour, every hour and announcements only.</li>
+    <li>A second after you stop pressing, the clock reads the value back. Flip back to ON when done: "Settings saved". If you didn't key a time, the hands carry on as before.</li>
+  </ul></div>
+</div>
+<div class="two">
+  <div class="card"><h3>After a battery change</h3><ul>
+    <li>Use the config button's battery-change hold first. The hands are then saved, and with a new battery they wait at that position.</li>
+    <li>Without WiFi the clock can't know how long it was off, so it says "Please set the time with the SET switch" and waits. Set it with the switch or the phone, and the hands catch up from where they stopped.</li>
+  </ul></div>
+  <div class="card"><h3>How accurate it stays</h3><ul>
+    <li>With the 32 kHz crystal (standard on the minimum board) the aim is within about a minute a month. Clocks without the crystal can drift minutes a day, so offline clocks need it.</li>
+    <li>The clock learns its crystal's error each time you set it, if at least a week has passed (two weeks with the SET switch). Phone settings are exact to the second, so they teach it best.</li>
+    <li>Best of all: before installing, run the clock on WiFi for a day. It measures its crystal and keeps that through battery changes.</li>
+  </ul></div>
+</div>
+
 <h2>The clock's page</h2>
 <p>Open <code>http://truetick-xxxx.local/</code> in a browser on the same WiFi (the address is on the page itself and in your router's list). Give the clock a name under <b>Clock details</b>, for example <b>kitchen</b>, and it answers at <code>http://kitchen.local/</code>. Each clock in the house has its own.</p>
 <div class="two">

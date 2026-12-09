@@ -140,7 +140,7 @@ static void bell_strike(float freq, float gain, const Timbre& tb = TB_MELODY, fl
 }
 
 // ---- Speech mixed with the bells (spoken chimes) ---------------------------------------------
-// Clips are 11025 Hz 4-bit IMA ADPCM (voice_clips.h), played at 22050 Hz with linear interpolation.
+// Clips are VOICE_RATE 4-bit IMA ADPCM (voice_clips.h, 8000 Hz), played at 22050 Hz with linear interpolation.
 static const int8_t VOICE_IDX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
 static const int16_t VOICE_STEPS[89] = {
   7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
@@ -149,7 +149,7 @@ static const int16_t VOICE_STEPS[89] = {
   5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
   27086, 29794, 32767 };
 
-// Clips may come from the built-in English set (11025 Hz) or a voice pack (voice_pack.h, usually 8000 Hz):
+// Clips may come from the built-in English set (VOICE_RATE, 8000 Hz) or a voice pack (voice_pack.h, usually 8000 Hz):
 // any rate is resampled to the chime rate with linear interpolation. A short pause separates the clips.
 struct SpeechClip { const uint8_t* data; uint32_t bytes; };
 #define SPEECH_MAX 8
@@ -433,7 +433,7 @@ static void chime_speak(const int* ids, int count, float volume) {
     if (ids[i] < 0 || ids[i] >= VOICE_COUNT) return;
     c[i] = { VOICE_CLIPS[ids[i]].data, VOICE_CLIPS[ids[i]].bytes };
   }
-  chime_speak_clips(c, count, 11025, volume);
+  chime_speak_clips(c, count, VOICE_RATE, volume);
 }
 
 // ---- What plays when -----------------------------------------------------------------------

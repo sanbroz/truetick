@@ -14,6 +14,7 @@ TrueTick is based on [ESPCLOCK4](https://github.com/victor-chew/espclock4) by Vi
   - movement pulse tuning
   - chimes, battery options, firmware updates
 - **Chimes:** Westminster or Whittington, every quarter, every half hour or on the hour, with hour strikes. Plays through a MAX98357A I2S amp or a PAM8302 on the DAC, with quiet hours.
+- **Works without WiFi:** for places with no WiFi and no GPS signal, switch "Get the time over WiFi" off. Set the time from a phone joined to the clock's own hotspot ("Set to this phone's time", no internet needed), or with the SET switch and buttons. While at SET, the config button steps through spoken pages: time, date, volume, quiet hours and chimes. The clock keeps the date, AM/PM and the crystal correction through battery changes, and learns the crystal's error from each setting.
 - **Spoken help:** short English tips through the chime speaker when you're at the clock: first setup, the config button, battery change, SET mode, a failed first sync. Never on background wakes, never in quiet hours.
 - **One firmware for every board:** it finds the board at power-on (T-Beam power chip, 32 kHz crystal, battery divider) and uses that board's pins.
 - **Status shown with the hands:**
