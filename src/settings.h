@@ -399,7 +399,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 24px}
 </form></div></details>
 
 <details class="card"><summary>WiFi</summary><div class="in"><form id="fwifi" data-cfg>
- <label class="sw"><div><b>Get the time over WiFi</b><span>Off where there is no WiFi: the clock keeps time by itself. Set it here with &ldquo;Set to this phone&rsquo;s time&rdquo; (join the clock&rsquo;s own WiFi: press the config button), or with the SET switch.</span></div><span class="tog"><input type="checkbox" name="wifi"><i></i></span></label>
+ <label class="sw"><div><b>Get the time over WiFi</b><span>Off where there is no WiFi: the clock keeps time by itself. Set it here with &ldquo;Set to this phone&rsquo;s time&rdquo; (join the clock&rsquo;s own WiFi: press the config button), or with the SET switch. Switched on from the clock&rsquo;s own WiFi, it closes that and joins yours.</span></div><span class="tog"><input type="checkbox" name="wifi"><i></i></span></label>
  <div class="btns"><button class="pri" type="submit">Save</button></div>
 </form></div></details>
 

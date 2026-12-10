@@ -1764,7 +1764,7 @@ void awake_window(uint32_t duration_ms) {
   WRITE_PERI_REG(RTC_CNTL_INT_CLR_REG, RTC_CNTL_SAR_INT_CLR);
   awake_until_ms = duration_ms ? millis() + duration_ms : 0;
   led_attended = true;
-  bool settings_started = false;
+  bool settings_started = false, wifi_back_on = false;
   uint32_t window_start = millis(), last_report = millis(), last_wifi_try = 0;
   while (duration_ms == 0 || (int32_t)(awake_until_ms - millis()) > 0) {
     if (ulp_wake_pending()) {
@@ -1782,6 +1782,25 @@ void awake_window(uint32_t duration_ms) {
       if (voice_button) { voice_button = false; voice_say(VOICE_SETUP); }
     }
     if (hotspot_on) hotspot_dns->processNextRequest();
+    // WiFi switched back on from the hotspot page: close the hotspot and join the router now, not at the next
+    // wake (offline that can be 12 hours away)
+    if (hotspot_on && cparams.wifi) {
+      debug("awake_window(): WiFi switched on, closing the hotspot to join the router");
+      delay(1000);                                   // let the page's reply reach the phone first
+      hotspot_stop();
+      settings_started = false;
+      wifi_back_on = true;
+    }
+    if (wifi_back_on && WiFi.isConnected()) {
+      wifi_back_on = false;
+      if (do_sync()) {
+        note_sync_result(true);
+        if (time_waiting) { time_waiting = false; _set(VAR_PAUSE_CLOCK, 0); }   // hands waiting for the time
+        save_config();
+      }
+      _set(VAR_SLEEP_INTERVAL, TUNE_INTERVALS[_get(VAR_TUNE_LEVEL)]);          // back to the online schedule
+      _set(VAR_SLEEP_COUNT, 0);
+    }
     if (cparams.wifi && !in_set && !hotspot_on && !WiFi.isConnected() && FILESYS.exists(CONFIG_FILE) && (last_wifi_try == 0 || millis() - last_wifi_try > 60000)) {
       // After power-on the user is probably nearby: if the saved WiFi fails, keep the setup portal up for 3 minutes
       init_wifi(last_wifi_try == 0 && wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED ? 180 : 10);
